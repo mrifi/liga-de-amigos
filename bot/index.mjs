@@ -104,10 +104,14 @@ function watch(code) {
   col('subastas', q => { q.docs.forEach(d => { lg.auc[d.id] = dec(d.data()); }); q.docChanges().forEach(ch => aucNews(lg, ch.type, ch.doc.id, dec(ch.doc.data()))); });
   col('sobres', q => q.docChanges().forEach(ch => { if (ch.type === 'added') packNews(lg, ch.doc.id, dec(ch.doc.data())); }));
   col('ruleta', q => q.docChanges().forEach(ch => { if (ch.type === 'added') rulNews(lg, ch.doc.id, dec(ch.doc.data())); }));
-  col('miembros', q => q.docs.forEach(d => { lg.mem[d.id] = d.data(); }));
+  let memInit = false;
+  col('miembros', q => { q.docs.forEach(d => { lg.mem[d.id] = d.data(); });
+    if (memInit) q.docChanges().forEach(ch => { if (ch.type !== 'added') return; const m = dec(ch.doc.data()) || {}, n = String(m.name || 'Un nuevo míster').split(/[\s@]/)[0]; once(code + ':newmem:' + ch.doc.id, () => send(chatOf(code), `🆕 <b>${esc(n)}</b> se acaba de unir a la liga. ¡Bienvenido, míster! Elige un equipo libre y a competir.\n📘 Guía rápida: /tutorial`)); });
+    memInit = true; });
   // anuncios: texto (HTML de Telegram) y hasta 10 fotos por URL pública → álbum con el texto en la primera foto
   col('anuncios', q => q.docChanges().forEach(ch => {
     if (ch.type !== 'added') return; const p = dec(ch.doc.data()); if (!p || !p.t || p.t < lg.boot - 60000 || !p.txt) return;
+    if (p.tutorial) return once(code + ':ann:' + ch.doc.id, () => sendTutorial(lg, chatOf(code), { pin: true }));
     if (p.resumen) return once(code + ':ann:' + ch.doc.id, async () => {
       const im = Array.isArray(p.imgs) ? p.imgs.filter(u => /^https:\/\//.test(String(u))).slice(0, 10) : [], txt = String(p.txt).slice(0, im.length ? 1000 : 4000);
       if (im.length) { const r = await tg('sendMediaGroup', { chat_id: chatOf(code), media: im.map((u, i) => ({ type: 'photo', media: u, ...(i === 0 ? { caption: txt, parse_mode: 'HTML' } : {}) })) }); if (!r || !r.ok) await send(chatOf(code), txt); await sleep(3000); return sendResumen(lg, chatOf(code), null); }
@@ -569,6 +573,73 @@ async function sendResumen(lg, chat, intro) {
     }
   } catch (e) { console.warn('resumen', e.message); }
 }
+/* ---------- tutorial (fijado) y bienvenida ---------- */
+function tutorialText(lg) {
+  const c = lg.cfg, liga = esc(c.name || 'la liga'), hL = esc(c.hour || '21:00'), hC = hhmm(dayAt(lg, 1)), code = esc(lg.code);
+  return `📘 <b>CÓMO SE JUEGA · ${liga.toUpperCase()}</b>
+
+🎯 <b>El objetivo</b>
+Eres el míster de un club de fútbol. Gana la <b>liga</b> a tus amigos, levanta la <b>Copa</b> y la <b>Champions</b>, y convierte tu campo de regional en un estadio de primera.
+
+🚀 <b>Cómo entrar (2 minutos)</b>
+1. Abre ${SITE} en <b>Safari o Chrome</b> (no dentro de Telegram) y entra con tu cuenta de Google.
+2. Únete con el código <code>${code}</code> y elige un equipo libre (los que pone «IA»). Ese club pasa a ser tuyo.
+3. En el móvil: Compartir → <b>«Añadir a pantalla de inicio»</b> y lo tienes como una app.
+
+📅 <b>Calendario</b>
+• ⚽ <b>Liga:</b> un partido cada día a las <b>${hL}</b>.
+• 🏆 <b>Copa</b> y ⭐ <b>Champions:</b> en días alternos a las <b>${hC}</b>, a partido único.
+• Si no te conectas, tu equipo juega igual con tu última alineación.
+
+🔴 <b>Partidos en directo</b>
+• Duran unos <b>9 minutos</b> y todos veis lo mismo a la vez: el resultado se decide mientras se juega.
+• Si lo ves en directo tienes <b>+8 % de posesión</b>. Con el botón <b>CAMBIOS</b> haces sustituciones (máx. 5) y cambias la táctica.
+• <b>No hay empates:</b> se decide en penaltis. Si estás conectado los tiras y paras tú (8 segundos para elegir; si no eliges, sale un tiro malo).
+• Ganar = <b>3 puntos</b>, perder = 0.
+
+👕 <b>Tu equipo</b>
+• <b>Equipo → Alineación:</b> once, formación, mentalidad, presión y estilo.
+• Cada jugador tiene su posición y algunas <b>secundarias</b> (en gris). En ellas rinde al 100 %; fuera de sitio, menos.
+• Cada partido cansa (≈25 %) y se recupera ≈18 % al día: <b>rota</b> o llegarán fundidos.
+• Entrena cada día para subir la media.
+
+💰 <b>Mercado y club</b>
+• Subastas diarias (1 💎 por puja), jugadores libres, sobres y ofertas de la IA por tus estrellas.
+• <b>Héroe</b> cada 3 días y <b>Leyenda</b> los domingos a las 20:00.
+• Ruleta diaria gratis.
+• En <b>Club</b> amplías el estadio, pones precio a la entrada y construyes tienda, bares, centro médico…
+• Los 💎 tokens curan lesiones y recuperan forma.
+
+🔥 <b>Entre amigos</b>
+• Ganar un <b>derbi</b> a un amigo da prima doble y el doble de tokens.
+• <b>Champions:</b> 2 grupos de 4. Pasan los 2 primeros a semis (1.º contra 2.º del otro grupo) y luego final.
+
+🤖 <b>Comandos del bot</b>
+/proximos próximos partidos · /tabla clasificación · /resumen todo en imágenes · /noticias · /pique · /tutorial esta guía
+
+¿Dudas? Preguntad en el grupo. ¡Suerte, míster! ⚽`;
+}
+async function sendTutorial(lg, chat, { pin = false } = {}) {
+  try {
+    const buf = await renderNews('aviso', { kicker: 'BIENVENIDO, MÍSTER', titulo: 'Cómo se juega', color: '#14532d', lines: ['Gana la liga, la Copa y la Champions a tus amigos', 'Un partido de liga cada día a las ' + (lg.cfg.hour || '21:00'), 'Míralo en directo: +8 % de posesión y tiras tú los penaltis', 'Ficha, entrena y haz crecer tu estadio'], steps: ['Abre el enlace en Safari o Chrome y entra con Google', 'Únete con el código ' + lg.code + ' y elige un equipo libre', 'Pon tu alineación y mira el partido en directo'], pie: '📘 Toda la guía, justo debajo · /tutorial' });
+    await sendPhoto(chat, buf, '');
+  } catch (e) { console.warn('tutorial img', e.message); }
+  const r = await send(chat, tutorialText(lg));
+  const id = r && r.ok && r.result && r.result.message_id;
+  if (id && pin) {
+    const pr = await tg('pinChatMessage', { chat_id: chat, message_id: id, disable_notification: true });
+    if (pr && pr.ok) { ST.leagues[lg.code].tuto = id; save(); } else await send(chat, '⚠️ No he podido fijar el tutorial: hacedme <b>administrador</b> del grupo con permiso para <b>fijar mensajes</b> y escribid /tutorial otra vez.');
+  }
+  return id;
+}
+async function welcome(lg, chat, users) {
+  const names = users.filter(u => !u.is_bot).map(u => esc(u.first_name || u.username || 'míster')); if (!names.length) return;
+  const tid = ST.leagues[lg.code]?.tuto;
+  const txt = `👋 ¡Bienvenido${names.length > 1 ? 's' : ''}, <b>${names.join(', ')}</b>, a <b>${esc(lg.cfg.name || 'la liga')}</b>!\n\nAquí jugamos una liga de fútbol entre amigos: cada uno lleva su club. Para empezar:\n1. Abre ${SITE} en Safari o Chrome y entra con Google.\n2. Únete con el código <code>${esc(lg.code)}</code> y elige un equipo libre.\n\n📘 ${tid ? 'Tienes la guía completa en el mensaje fijado (o escribe /tutorial).' : 'Te dejo la guía completa justo aquí 👇'}`;
+  const r = await tg('sendMessage', { chat_id: chat, text: txt, parse_mode: 'HTML', disable_web_page_preview: true, ...(tid ? { reply_to_message_id: tid, allow_sending_without_reply: true } : {}) });
+  if (!tid) await sendTutorial(lg, chat, { pin: true });
+  return r;
+}
 async function sendCuadro(lg, chat, caption) { try { const buf = await renderNews('cuadro', cuadroData(lg)); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('cuadro', e.message); } }
 const cupAtR = (lg, r) => { const R = cupRounds(lg), T = total(lg), step = 4 * R <= T - 3 ? 4 : 2; return dayAt(lg, Math.min(T, 4 + step * r)); };
 const running = {};
@@ -757,6 +828,7 @@ async function cmd(msg) {
     const now = Date.now(), up = upcoming(lg).filter(e => e.at + LIVE > now && !lg[e.k][e.id]?.fin).slice(0, 5);
     return send(chat, up.length ? '<b>Próximos partidos</b>\n' + up.map(e => `${label[e.k]} ${esc(e.name)} · ${dayName(e.at)} ${hhmm(e.at)}${e.at <= now ? ' 🔴 en juego' : ''}${humanPairs(lg, e).length ? '\n   ' + humanPairs(lg, e).join('\n   ') : ''}`).join('\n') : 'No hay partidos pendientes esta temporada.');
   }
+  if (c === '/tutorial') { const now = Date.now(); if (lg.lastTuto && now - lg.lastTuto < 2 * 60000) return; lg.lastTuto = now; return sendTutorial(lg, chat, { pin: true }); }
   if (c === '/resumen') { const now = Date.now(); if (lg.lastRes && now - lg.lastRes < 10 * 60000) return send(chat, '⏳ El resumen se puede pedir cada 10 minutos.'); lg.lastRes = now; return sendResumen(lg, chat, '📦 Marchando resumen: liga, Copa, Champions y calendario…'); }
   if (c === '/noticias') return send(chat, digest(lg));
   if (c === '/pique') return send(chat, piqueNow(lg));
@@ -769,14 +841,14 @@ async function cmd(msg) {
 async function poll() {
   for (;;) {
     const j = await tg('getUpdates', { offset: ST.offset, timeout: 50, allowed_updates: ['message'] });
-    for (const u of j.result || []) { ST.offset = u.update_id + 1; save(); if (u.message?.text) cmd(u.message).catch(e => console.warn('cmd', e.message)); }
+    for (const u of j.result || []) { ST.offset = u.update_id + 1; save(); if (u.message?.text) cmd(u.message).catch(e => console.warn('cmd', e.message)); else if (u.message?.new_chat_members) { const ch = u.message.chat.id, code = Object.keys(ST.leagues).find(k => ST.leagues[k].chat === ch), lg = code && L[code]; if (lg && lg.cfg) welcome(lg, ch, u.message.new_chat_members).catch(e => console.warn('welcome', e.message)); } }
     if (!j.ok) await new Promise(r => setTimeout(r, 5000));
   }
 }
 
 await login();
 if (ST.groq) setAIKey(ST.groq);
-await tg('setMyCommands', { commands: [{ command: 'vincular', description: 'Vincular este chat a una liga (código de 6 letras)' }, { command: 'proximos', description: 'Próximos partidos' }, { command: 'resumen', description: 'Resumen con imágenes: liga, Copa, Champions y calendario' }, { command: 'tabla', description: 'Clasificación' }, { command: 'pique', description: 'Que el bot pique al grupo' }, { command: 'noticias', description: 'Noticias de la liga' }, { command: 'noticia', description: 'Una noticia en imagen de la prensa de la liga' }, { command: 'desvincular', description: 'Dejar de recibir avisos aquí' }] });
+await tg('setMyCommands', { commands: [{ command: 'vincular', description: 'Vincular este chat a una liga (código de 6 letras)' }, { command: 'proximos', description: 'Próximos partidos' }, { command: 'resumen', description: 'Resumen con imágenes: liga, Copa, Champions y calendario' }, { command: 'tutorial', description: 'Cómo se juega (guía para nuevos)' }, { command: 'tabla', description: 'Clasificación' }, { command: 'pique', description: 'Que el bot pique al grupo' }, { command: 'noticias', description: 'Noticias de la liga' }, { command: 'noticia', description: 'Una noticia en imagen de la prensa de la liga' }, { command: 'desvincular', description: 'Dejar de recibir avisos aquí' }] });
 for (const code in ST.leagues) watch(code);
 setTimeout(() => { for (const code in ST.leagues) announcePacks(code); }, 30000);
 setTimeout(() => { for (const code in ST.leagues) announceRuleta(code); }, 150000);
