@@ -108,6 +108,11 @@ function watch(code) {
   // anuncios: texto (HTML de Telegram) y hasta 10 fotos por URL pública → álbum con el texto en la primera foto
   col('anuncios', q => q.docChanges().forEach(ch => {
     if (ch.type !== 'added') return; const p = dec(ch.doc.data()); if (!p || !p.t || p.t < lg.boot - 60000 || !p.txt) return;
+    if (p.resumen) return once(code + ':ann:' + ch.doc.id, async () => {
+      const im = Array.isArray(p.imgs) ? p.imgs.filter(u => /^https:\/\//.test(String(u))).slice(0, 10) : [], txt = String(p.txt).slice(0, im.length ? 1000 : 4000);
+      if (im.length) { const r = await tg('sendMediaGroup', { chat_id: chatOf(code), media: im.map((u, i) => ({ type: 'photo', media: u, ...(i === 0 ? { caption: txt, parse_mode: 'HTML' } : {}) })) }); if (!r || !r.ok) await send(chatOf(code), txt); await sleep(3000); return sendResumen(lg, chatOf(code), null); }
+      return sendResumen(lg, chatOf(code), txt);
+    });
     const imgs = Array.isArray(p.imgs) ? p.imgs.filter(u => /^https:\/\//.test(String(u))).slice(0, 10) : [];
     once(code + ':ann:' + ch.doc.id, async () => {
       if (!imgs.length) return send(chatOf(code), String(p.txt).slice(0, 4000));
@@ -526,6 +531,44 @@ function clGroupsText(lg) {
   return '\n\n<b>Grupos</b> (los 2 primeros pasan a semis: 1.º contra 2.º del otro grupo)\n' + g.groups.map((rows, gi) => `<i>Grupo ${'AB'[gi]}</i>\n` + rows.map((r, i) => `${i + 1}. ${r.human ? '<b>' : ''}${esc(r.name)} · ${r.pts} pts${r.human ? '</b>' : ''}`).join('\n')).join('\n');
 }
 async function sendGrupos(lg, chat, caption) { try { const g = clGroupsData(lg); if (!g) return; const buf = await renderNews('grupos', { titulo: 'GRUPOS CHAMPIONS', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · JORNADA ' + g.jornada + ' DE 3', groups: g.groups, pie: g.jornada >= 3 ? 'Semis: 1.º A vs 2.º B · 1.º B vs 2.º A' : 'Los 2 primeros de cada grupo pasan a semis' }); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('grupos', e.message); } }
+// resumen completo: formato, liga, copa, champions y calendario de la temporada (texto + imágenes)
+function calendarItems(lg) {
+  const now = Date.now(), S = lg.cfg.season;
+  return upcoming(lg).map(ev => {
+    const d = lg[ev.k][ev.id], done = !!(d && d.fin && d.m), live = !done && now >= ev.at && now < ev.at + LIVE;
+    let fx = [];
+    if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + S)[ev.md - 1] || [];
+    else if (d && d.pairs) fx = d.pairs;
+    else if (ev.k === 'cup' && ev.id.endsWith('-r0')) fx = E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + S).first;
+    else if (ev.k === 'cl') { const sd = lg.sorteos['s' + S + '-cl'] || lg.cl['s' + S + '-r0'], r = +ev.id.split('-r')[1]; if (sd && sd.groups && r < 3) fx = sd.groups.flatMap(g => E.CL_RR[r].map(([a, b]) => [g[a], g[b]])); }
+    fx = fx.filter(p => p && p[0] != null && p[1] != null);
+    const nm = i => i < lg.cfg.n ? idxName(lg, i) : idxName(lg, i, d);
+    let lines = fx.filter(([h, a]) => isHuman(lg, h) || isHuman(lg, a)).map(([h, a]) => {
+      let res = ''; if (done) { const k = d.m.findIndex(m => m.h === h && m.a === a); if (k >= 0) { const m = d.m[k], pn = m.hg === m.ag && d.pens && E.pensOf(d, k); res = `${m.hg}-${m.ag}${pn ? ` (p ${pn[0]}-${pn[1]})` : ''}`; } }
+      return { txt: `${nm(h)} vs ${nm(a)}`, hum: true, derby: isHuman(lg, h) && isHuman(lg, a), res };
+    });
+    if (!lines.length) lines = [{ txt: ev.k === 'cl' && /-r[34]$/.test(ev.id) ? (ev.id.endsWith('-r3') ? '1.º A vs 2.º B · 1.º B vs 2.º A' : 'Ganadores de las semis') : ev.k === 'cup' ? 'Por decidir (según la ronda anterior)' : 'Sin equipos de amigos', hum: false }];
+    const mine = lines.some(l => l.hum);
+    return { at: ev.at, dia: new Date(ev.at).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }), hora: hhmm(ev.at), ico: label[ev.k], name: ev.name, done, live, mine, lines };
+  });
+}
+async function sendResumen(lg, chat, intro) {
+  try {
+    if (intro) await send(chat, intro);
+    const md = seasonDocs(lg).length, sub = (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · TEMPORADA ' + lg.cfg.season;
+    if (md) { const n = NEWS.clasificacion(lg, md); if (n) { await publishNews(chat, n); await sleep(2500); } }
+    await sendCuadro(lg, chat, '🏆 <b>Copa</b> · así está el cuadro'); await sleep(2500);
+    if (clGroupsData(lg)) { await sendGrupos(lg, chat, '⭐ <b>Champions</b> · grupos (pasan los 2 primeros a semis)'); await sleep(2500); }
+    // calendario troceado en imágenes que quepan (alto aproximado por tarjeta)
+    const items = calendarItems(lg), pages = []; let cur = [], h = 0;
+    for (const it of items) { const ih = 92 + 33 * it.lines.length; if (h + ih > 1090 && cur.length) { pages.push(cur); cur = []; h = 0; } cur.push(it); h += ih; }
+    if (cur.length) pages.push(cur);
+    for (let i = 0; i < pages.length; i++) {
+      const buf = await renderNews('calendario', { titulo: 'CALENDARIO', sub: sub + (pages.length > 1 ? ` · ${i + 1}/${pages.length}` : ''), items: pages[i] });
+      await sendPhoto(chat, buf, i === 0 ? '🗓️ <b>Calendario de la temporada</b> · liga, Copa y Champions (resultados de los amigos incluidos)' : ''); await sleep(2500);
+    }
+  } catch (e) { console.warn('resumen', e.message); }
+}
 async function sendCuadro(lg, chat, caption) { try { const buf = await renderNews('cuadro', cuadroData(lg)); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('cuadro', e.message); } }
 const cupAtR = (lg, r) => { const R = cupRounds(lg), T = total(lg), step = 4 * R <= T - 3 ? 4 : 2; return dayAt(lg, Math.min(T, 4 + step * r)); };
 const running = {};
@@ -714,6 +757,7 @@ async function cmd(msg) {
     const now = Date.now(), up = upcoming(lg).filter(e => e.at + LIVE > now && !lg[e.k][e.id]?.fin).slice(0, 5);
     return send(chat, up.length ? '<b>Próximos partidos</b>\n' + up.map(e => `${label[e.k]} ${esc(e.name)} · ${dayName(e.at)} ${hhmm(e.at)}${e.at <= now ? ' 🔴 en juego' : ''}${humanPairs(lg, e).length ? '\n   ' + humanPairs(lg, e).join('\n   ') : ''}`).join('\n') : 'No hay partidos pendientes esta temporada.');
   }
+  if (c === '/resumen') { const now = Date.now(); if (lg.lastRes && now - lg.lastRes < 10 * 60000) return send(chat, '⏳ El resumen se puede pedir cada 10 minutos.'); lg.lastRes = now; return sendResumen(lg, chat, '📦 Marchando resumen: liga, Copa, Champions y calendario…'); }
   if (c === '/noticias') return send(chat, digest(lg));
   if (c === '/pique') return send(chat, piqueNow(lg));
   if (c === '/noticia') { const now = Date.now(); if (lg.lastAsk && now - lg.lastAsk < 5 * 60000) return send(chat, '⏳ La redacción está escribiendo… espera unos minutos entre noticias.'); lg.lastAsk = now; send(chat, '🗞️ Marchando una noticia…'); return queueNews(chat, () => dailyNews(lg)); }
@@ -732,7 +776,7 @@ async function poll() {
 
 await login();
 if (ST.groq) setAIKey(ST.groq);
-await tg('setMyCommands', { commands: [{ command: 'vincular', description: 'Vincular este chat a una liga (código de 6 letras)' }, { command: 'proximos', description: 'Próximos partidos' }, { command: 'tabla', description: 'Clasificación' }, { command: 'pique', description: 'Que el bot pique al grupo' }, { command: 'noticias', description: 'Noticias de la liga' }, { command: 'noticia', description: 'Una noticia en imagen de la prensa de la liga' }, { command: 'desvincular', description: 'Dejar de recibir avisos aquí' }] });
+await tg('setMyCommands', { commands: [{ command: 'vincular', description: 'Vincular este chat a una liga (código de 6 letras)' }, { command: 'proximos', description: 'Próximos partidos' }, { command: 'resumen', description: 'Resumen con imágenes: liga, Copa, Champions y calendario' }, { command: 'tabla', description: 'Clasificación' }, { command: 'pique', description: 'Que el bot pique al grupo' }, { command: 'noticias', description: 'Noticias de la liga' }, { command: 'noticia', description: 'Una noticia en imagen de la prensa de la liga' }, { command: 'desvincular', description: 'Dejar de recibir avisos aquí' }] });
 for (const code in ST.leagues) watch(code);
 setTimeout(() => { for (const code in ST.leagues) announcePacks(code); }, 30000);
 setTimeout(() => { for (const code in ST.leagues) announceRuleta(code); }, 150000);
