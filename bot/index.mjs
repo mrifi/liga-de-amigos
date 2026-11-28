@@ -230,6 +230,7 @@ function onFinal(lg, k, id, d) {
   const code = lg.code, chat = chatOf(code); if (!chat || !lg.cfg) return;
   if (Date.now() - (d.at || 0) > 2 * DAY) return; // no repetir partidos antiguos al arrancar
   if (k === 'cup') once(code + ':cuadro:' + id, () => setTimeout(() => sendCuadro(lg, chat, '📋 <b>Así queda el cuadro de la Copa</b>'), 8000));
+  if (k === 'cl' && +String(id).split('-r')[1] < 3) once(code + ':grupos:' + id, () => setTimeout(() => sendGrupos(lg, chat, '⭐ <b>Así van los grupos de la Champions</b>'), 8000));
   once(code + ':fin:' + k + id, () => {
     const title = k === 'jor' ? `⚽ Resultados · Jornada ${d.md}` : k === 'cup' ? `🏆 Copa · ${E.cupRoundName(+String(id).split('-r')[1], E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds)}` : `⭐ Champions`;
     const lines = d.m.map((m, i) => {
@@ -243,6 +244,7 @@ function onFinal(lg, k, id, d) {
     if (k === 'jor') {
       const tb = E.table(lg.cfg.n, seasonDocs(lg, d.md));
       txt += '\n\n<b>Clasificación</b>\n' + tb.map((r, i) => `${i + 1}. ${isHuman(lg, r.t) ? '<b>' : ''}${esc(idxName(lg, r.t))} · ${r.pts}${isHuman(lg, r.t) ? '</b>' : ''}`).filter((_, i, a) => i < 5 || isHuman(lg, tb[i].t)).join('\n');
+    } else if (k === 'cl' && +String(id).split('-r')[1] < 3) { txt += clGroupsText(lg);
     }
     send(chat, txt);
     setTimeout(() => { const b = pique(lg, k, d); if (b.length) { send(chat, '🎙️ <b>El vestuario opina</b>\n\n' + b.join('\n\n')); storeNews(code, { kind: 'texto', caption: '🎙️ El vestuario opina · ' + (k === 'jor' ? 'Jornada ' + d.md : k === 'cup' ? 'Copa' : 'Champions') }, null, b.join('\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); } }, 15000);
@@ -511,6 +513,19 @@ function cuadroData(lg) {
   }
   return { titulo: 'CUADRO DE LA COPA', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · TEMPORADA ' + S, rounds, pie: champ != null ? 'Campeón: ' + (teamsArr(lg)[champ]?.name || '') : 'Eliminatorias a partido único · empate = penaltis' };
 }
+// clasificación de los grupos de la Champions (texto + imagen)
+function clGroupsData(lg) {
+  const S = lg.cfg.season, n = lg.cfg.n, r0 = lg.cl['s' + S + '-r0'], sd = lg.sorteos['s' + S + '-cl'], src = r0 && r0.groups ? r0 : sd; if (!src || !src.groups) return null;
+  const eu = src.qual ? E.euroClubs(lg.cfg.seed, S, 8 - src.qual.length, src.lvl) : [];
+  const docs = [0, 1, 2].map(r => lg.cl['s' + S + '-r' + r]).filter(x => x && x.fin && x.m);
+  const tm = i => { if (i < n) { const t = teamsArr(lg)[i] || {}, h = isHuman(lg, i); return { name: t.name || 'Equipo', colors: t.colors, human: h, nick: h ? (mgr(lg, i) || '') : 'IA' }; } const e = eu[i - n] || {}; return { name: e.name || 'Club europeo', colors: e.colors, human: false, nick: 'Europa' }; };
+  return { jornada: docs.length, groups: src.groups.map(g => E.groupTable(g, docs).map(r => ({ ...tm(r.t), ...r }))) };
+}
+function clGroupsText(lg) {
+  const g = clGroupsData(lg); if (!g) return '';
+  return '\n\n<b>Grupos</b> (el 1.º de cada grupo va a la final)\n' + g.groups.map((rows, gi) => `<i>Grupo ${'AB'[gi]}</i>\n` + rows.map((r, i) => `${i + 1}. ${r.human ? '<b>' : ''}${esc(r.name)} · ${r.pts} pts${r.human ? '</b>' : ''}`).join('\n')).join('\n');
+}
+async function sendGrupos(lg, chat, caption) { try { const g = clGroupsData(lg); if (!g) return; const buf = await renderNews('grupos', { titulo: 'GRUPOS CHAMPIONS', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · JORNADA ' + g.jornada + ' DE 3', groups: g.groups, pie: g.jornada >= 3 ? 'Los líderes se ven en la final' : 'El primero de cada grupo va a la final' }); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('grupos', e.message); } }
 async function sendCuadro(lg, chat, caption) { try { const buf = await renderNews('cuadro', cuadroData(lg)); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('cuadro', e.message); } }
 const cupAtR = (lg, r) => { const R = cupRounds(lg), T = total(lg), step = 4 * R <= T - 3 ? 4 : 2; return dayAt(lg, Math.min(T, 4 + step * r)); };
 const running = {};
@@ -552,8 +567,9 @@ function newsAfter(lg, chat, k, id, d) {
   } else {
     const R = k === 'cup' ? E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds : 4, r = +String(id).split('-r')[1], final = r === R - 1;
     const comp = k === 'cup' ? (final ? 'Final de Copa' : 'Copa') : (final ? 'Final de la Champions' : 'Champions');
-    if (final) queueNews(chat, () => NEWS.portada(lg, d, { comp }), 60000);
-    else if (Math.random() < .35) queueNews(chat, () => NEWS.radio(lg, { ...d, md: comp }), 60000);
+    const rn = k === 'cup' ? E.cupRoundName(r, R) : r < 3 ? 'jornada ' + (r + 1) : 'final';
+    queueNews(chat, () => NEWS.portada(lg, d, { comp: final ? comp : comp + ' · ' + rn }), 60000);
+    if (!final && Math.random() < .5) queueNews(chat, () => NEWS.radio(lg, { ...d, md: comp }), 4 * 60000);
   }
 }
 async function dailyNews(lg) {
