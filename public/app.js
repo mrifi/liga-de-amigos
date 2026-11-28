@@ -1115,9 +1115,12 @@ function ensureLin() {
 function fitClass(id, pos) { const f = E.fitP(E.player(id), pos); return f >= .99 ? '' : f >= .84 ? 'mid' : 'bad'; }
 function tokHTML(id, pos, k, i, style) {
   const sel = S.sel && S.sel.k === k && S.sel.i === i, t = D.my, c1 = t.colors[0], c2 = t.colors[1];
-  if (!id) return `<button class="tok empty ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="Puesto ${pos || 'suplente'} vacío"><span class="jw">${shirt('#ffffff22', '#ffffff', '+', 44)}</span><span class="n">${pos || 'Vacío'}</span></button>`;
+  // con un jugador elegido: en cada puesto del campo, cuánto encajaría él ahí
+  const sid = S.sel && selId(S.sel), hint = sid && !sel && pos ? Math.round(E.fitP(E.player(sid), pos) * 100) : null;
+  const hintB = hint != null ? `<span class="fitb ${hint >= 99 ? 'ok' : hint >= 84 ? 'mid' : 'bad'}">${hint}%</span>` : '';
+  if (!id) return `<button class="tok empty ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="Puesto ${pos || 'suplente'} vacío"><span class="jw">${shirt('#ffffff22', '#ffffff', '+', 44)}${hintB}</span><span class="n">${pos || 'Vacío'}</span></button>`;
   const p = E.player(id), st = status(id), c = cond(id), isGk = p.pos === 'POR', ek = p.esp;
-  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}"><span class="jw">${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 44) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 44)}</span><span class="n">${esc(surname(p.name))}</span><span class="e"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span></button>`;
+  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}"><span class="jw">${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 44) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 44)}<span class="tp">${pos || p.pos}</span>${hintB}</span><span class="n">${esc(surname(p.name))}</span><span class="e"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span></button>`;
 }
 /* perfil de la formación: qué gana y qué pierde en ataque, medio y defensa */
 function formProfHTML(f) {
@@ -1130,6 +1133,10 @@ function lineupView() {
   const nx = myNext();
   const toks = L.xi.map((id, i) => tokHTML(id, slots[i], 'xi', i, `left:${co[i][0]}%;top:${co[i][1]}%`)).join('');
   const bench = [...Array(7)].map((_, i) => tokHTML(L.bench[i] || null, '', 'bench', i, '')).join('');
+  const inL = new Set([...L.xi, ...L.bench].filter(Boolean)), resIds = t.squad.filter(id => !inL.has(id)).sort((a, b) => 'GDMA'.indexOf(lineOf(E.player(a).pos)) - 'GDMA'.indexOf(lineOf(E.player(b).pos)) || ovrOf(b, t) - ovrOf(a, t));
+  const res = resIds.map(id => tokHTML(id, '', 'res', t.squad.indexOf(id), '')).join('');
+  const sid = S.sel && selId(S.sel), sp = sid && E.player(sid);
+  const bar = S.sel ? `<div class="linbar">${sp ? `<span>Elegido <b>${esc(surname(sp.name))}</b>${S.sel.k === 'xi' ? ' (' + slots[S.sel.i] + ')' : ''}. · toca otro para <b>cambiarlos</b><small>% en el campo = lo que rendiría en cada puesto</small></span>` : `<span>Puesto vacío elegido. Toca al jugador que quieres poner.</span>`}<button class="btn sm ghost" data-act="unsel">Cancelar</button></div>` : '<div class="linbar idle"><span>👆 Toca un jugador y luego otro para <b>intercambiarlos</b> (campo, banquillo o reserva).</span></div>';
   const tac = t.tac || { ment: 'equ', press: 'med', est: 'mix' };
   const sel = (id, obj, v) => `<select id="${id}" data-chg="${id}">${Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const outXI = L.xi.filter(id => id && status(id)).length;
@@ -1137,22 +1144,37 @@ function lineupView() {
   <div class="fields" style="margin-bottom:12px"><label class="f">Formación<select id="t-form" data-chg="form">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
   <label class="f">Mentalidad${sel('t-ment', MENT, tac.ment)}</label><label class="f">Presión${sel('t-press', PRESS, tac.press)}</label><label class="f">Estilo${sel('t-est', EST, tac.est)}</label></div>${formProfHTML(L.form)}
   <label class="chk"><input type="checkbox" id="t-auto" data-chg="tauto" ${tac.auto !== false ? 'checked' : ''}> Cambios automáticos por cansancio si no haces ninguno</label>
+  ${S.sel ? '' : bar}
   <div class="pitch">${pitchLines()}${toks}</div>
-  <div class="grp">Banquillo</div><div class="bench">${bench}</div>
+  <div class="grp">Banquillo · ${L.bench.filter(Boolean).length}/7</div><div class="bench">${bench}</div>
+  ${resIds.length ? `<div class="grp">Reserva (no convocados) · ${resIds.length}</div><div class="bench resv">${res}</div>` : ''}
+  ${S.sel ? bar : ''}
   <div class="str"><div><b>${Math.round(str.A)}</b><span>Ataque</span></div><div><b>${Math.round(str.M)}</b><span>Medio</span></div><div><b>${Math.round(str.D)}</b><span>Defensa</span></div><div><b>${Math.round(str.G)}</b><span>Portería</span></div></div>
   ${outXI ? `<p class="note bad">Tienes ${outXI} jugador${outXI > 1 ? 'es' : ''} no disponible${outXI > 1 ? 's' : ''} en el once. Si no los cambias, entrará el mejor suplente.</p>` : ''}
-  <p class="small mute">Borde verde: juega en su puesto. Amarillo: puesto parecido. Rojo: fuera de sitio. La barrita es su forma física. Los cambios se guardan solos.</p></section>
+  <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. La barrita es su forma física. Los cambios se guardan solos.</p></section>
   <section class="panel">${pickerHTML(L)}</section></div>`;
 }
 function pitchLines() { return `<svg class="lines" viewBox="0 0 68 88" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff8c" stroke-width=".5"><rect x="2" y="2" width="64" height="84"/><line x1="2" y1="44" x2="66" y2="44"/><circle cx="34" cy="44" r="7"/><rect x="16" y="2" width="36" height="13"/><rect x="25" y="2" width="18" height="5"/><rect x="16" y="73" width="36" height="13"/><rect x="25" y="81" width="18" height="5"/></g></svg>`; }
 function pickerHTML(L) {
-  if (!S.sel) return `<h3>Cambiar jugadores</h3><p class="mute">Toca un puesto del campo o del banquillo y luego elige quién juega ahí.</p>${squadList(D.my, null)}`;
+  if (!S.sel || S.sel.k === 'res') return `<h3>Plantilla</h3><p class="mute">También puedes elegir un puesto del campo o del banquillo y escoger aquí, ordenado por rendimiento en ese puesto.</p>${squadList(D.my, null)}`;
   const pos = S.sel.k === 'xi' ? E.FORMS[L.form][S.sel.i] : null, ctx = D.ctx(D.my);
   const ids = D.my.squad.slice().sort((a, b) => pos ? ctx.eff(b, pos) - ctx.eff(a, pos) : ovrOf(b, D.my) - ovrOf(a, D.my));
   const cur = S.sel.k === 'xi' ? L.xi[S.sel.i] : L.bench[S.sel.i];
   return `<div class="ph"><h3>${pos ? 'Elige ' + pos : 'Elige suplente'}</h3><div style="display:flex;gap:6px">${cur ? `<button class="btn sm ghost" data-act="clearslot">Dejar vacío</button>` : ''}<button class="btn sm ghost" data-act="unsel">Cerrar</button></div></div>
   <div class="rows">${ids.map(id => { const p = E.player(id), where = L.xi.indexOf(id) >= 0 ? 'Titular' : L.bench.indexOf(id) >= 0 ? 'Banquillo' : '', st = status(id), f = pos ? Math.round(E.fitP(p, pos) * 100) : null;
     return `<button class="prow" data-act="assign" data-arg="${id}">${posTag(p)}<span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${where ? where + ' · ' : ''}${f != null ? 'Encaje ' + f + '% · ' : ''}Forma ${cond(id)}%</small></span><span class="val">${pos ? Math.round(ctx.eff(id, pos)) + ' ef.' : ''}</span><span class="ovr">${ovrOf(id, D.my)}</span></button>`; }).join('')}</div>`;
+}
+const selId = s => !s ? null : s.k === 'xi' ? S.lin.xi[s.i] : s.k === 'bench' ? (S.lin.bench[s.i] || null) : D.my.squad[s.i];
+function swapSel(a, b) {
+  const L = S.lin, ida = selId(a), idb = selId(b);
+  const put = (s, id) => { if (s.k === 'xi') L.xi[s.i] = id; else if (s.k === 'bench') { if (s.i < L.bench.length) L.bench[s.i] = id; else if (id) L.bench.push(id); } };
+  if (a.k === 'res' && b.k === 'res') { S.sel = b; return render(); }
+  // si uno viene de la reserva, el otro sale de la convocatoria
+  put(a, idb); put(b, ida);
+  const seen = new Set(); L.xi = L.xi.map(id => id && !seen.has(id) ? (seen.add(id), id) : (id && seen.has(id) ? null : id));
+  L.bench = L.bench.filter(id => id && !seen.has(id) && (seen.add(id), true)).slice(0, 7);
+  S.sel = null; saveLin(); render();
+  if (ida && idb) toast(`⇄ ${surname(E.player(ida).name)} por ${surname(E.player(idb).name)}`);
 }
 function saveLin() {
   const L = S.lin, t = D.my; if (!L || !t) return;
@@ -1806,7 +1828,10 @@ const ACT = {
   webswitch: () => WEB()?.switch(), weblogout: () => WEB()?.logout(),
   tutoagain: () => { S.modal = { type: 'tuto', i: 0 }; render(); }, ovclose: (a, el, e) => { if (e.target === el) ACT.close(); },
   confirm: async () => { const fn = S.modal?.fn; S.modal = null; render(); if (fn) await fn(); },
-  slot: a => { const [k, i] = a.split(':'); const s = { k, i: +i }; S.sel = S.sel && S.sel.k === s.k && S.sel.i === s.i ? null : s; render(); if (S.sel && innerWidth < 860) setTimeout(() => document.querySelector('.grid>section:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); },
+  slot: a => { const [k, i] = a.split(':'); const s = { k, i: +i };
+    if (S.sel && S.sel.k === s.k && S.sel.i === s.i) { S.sel = null; return render(); }
+    if (S.sel && (selId(S.sel) || selId(s))) return swapSel(S.sel, s);
+    S.sel = s; render(); },
   assign, unsel: () => { S.sel = null; render(); },
   clearslot: () => { const L = S.lin, s = S.sel; if (s.k === 'xi') L.xi[s.i] = null; else L.bench.splice(s.i, 1); S.sel = null; saveLin(); render(); },
   autoxi: () => { const a = E.autoXI(D.my.squad, S.lin.form, D.ctx(D.my)); S.lin.xi = a.xi; S.lin.bench = a.bench; S.sel = null; saveLin(); render(); },
