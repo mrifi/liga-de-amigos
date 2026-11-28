@@ -105,7 +105,7 @@ const withVivo = (col, id, d) => { const v = S.vivo[col + '_' + id]; if (!(v && 
 /* penaltis en directo: elecciones guardadas en vivo/<col>_<id> como pk_<partido>_<lanzamiento>_<s|d> = { v, t, by } */
 const pkStartAt = (at0, i) => at0 + E.PK_INTRO + i * E.PK_MS;
 function pkPicksOf(doc, k) {
-  const out = {}, pre = doc.pre[k], at0 = doc.at + E.MATCH_MS, own = [teamByIdx(pre.h), teamByIdx(pre.a)].map(t => t && t.owner);
+  const out = {}, pre = doc.pre[k], at0 = doc.at + E.MATCH_MS, own = [pre.h, pre.a].map(i => (S.teams['t' + i] || {}).owner || null); // sin depender de D: esto corre antes de que exista
   for (const f in doc.pkraw || {}) {
     const [, kk, ii, role] = f.split('_'); if (+kk !== k) continue; const i = +ii, x = doc.pkraw[f]; if (!x || i >= E.PK_LIVE) continue;
     const side = i % 2, by = role === 's' ? own[side] : own[1 - side];
