@@ -22,6 +22,7 @@ const fmtKick = t => new Date(t).toLocaleString('es-ES', { weekday: 'short', day
 function cdText(t) { const d = t - Date.now(); if (d <= 0) return 'ya'; const tm = Math.ceil(d / 60000), h = Math.floor(tm / 60), m = tm % 60; return h >= 24 ? 'en ' + Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? 'en ' + h + ' h' + (m ? ' ' + m + ' min' : '') : 'en ' + m + ' min'; }
 const surname = n => { const p = n.split(' '); if (p.length < 2) return n; return /^J[úu]nior$/.test(p[p.length - 1]) ? p[0] : p.slice(1).join(' '); };
 const lineOf = pos => E.LINE[pos];
+const posTag = p => `<span class="pos ${lineOf(p.pos)}">${p.pos}</span>${p.alt && p.alt.length ? `<span class="pos2" title="También juega de ${p.alt.join(', ')}">${p.alt.join('·')}</span>` : ''}`;
 const teamByIdx = i => i < D.n ? D.teams[i] : (clSetup()?.eu[i - D.n] || D.teams[0]);
 function toast(msg) { S.toast = msg; renderToast(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; renderToast(); }, 3200); }
 function renderToast() { let el = $('#toast'); if (!S.toast) { el && el.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = S.toast; }
@@ -177,6 +178,18 @@ setInterval(() => {
   S.db.doc('presencia/t' + D.myIdx).set({ t: now, by: S.me || '' }).catch(() => {});
 }, 3000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') presT = 0; });
+// si hay una versión nueva publicada, recargar (salvo viendo un partido): así nadie calcula partidos con código viejo
+let verT = 0;
+async function checkVersion() {
+  if (Date.now() - verT < 60000) return; verT = Date.now();
+  try {
+    const cur = (document.querySelector('script[src*="app.js"]') || {}).src || '', mv = cur.match(/v=(\d+)/); if (!mv) return;
+    const html = await (await fetch('/index.html?x=' + Date.now(), { cache: 'no-store' })).text(), nv = html.match(/app\.js\?v=(\d+)/);
+    if (nv && nv[1] !== mv[1] && !VW && !document.querySelector('.tacov,.pk-ov,.palco-ov')) location.reload();
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
+setInterval(checkVersion, 5 * 60000);
 function derive() {
   const c = S.cfg;
   if (!c || !c.started) { D = null; return; }
@@ -909,7 +922,7 @@ function auctionsView() {
   const list = Object.values(S.auctions), open = list.filter(a => a.status === 'open').sort((a, b) => (espOf(b.pid) === 'ley') - (espOf(a.pid) === 'ley') || !!espOf(b.pid) - !!espOf(a.pid) || a.ends - b.ends), done = list.filter(a => a.status !== 'open').sort((a, b) => b.ends - a.ends).slice(0, 6);
   const row = a => { const p = E.player(a.pid), tb = topBid(a), lead = tb ? S.teams[tb.team] : null, mine = tb && D.my && tb.team === D.my.id, nb = nextBid(a), seller = a.seller ? S.teams[a.seller] : null;
     const k = p.esp, cost = bidCost(a), disc = k === 'ley' && !a.seller && D.my && lastHuman() && lastHuman().id === D.my.id;
-    return `<div class="auc${k ? ' auc-' + k : ''}"><button class="prow" data-act="player" data-arg="${a.pid}"><span class="av">${k ? espCard(a.pid, 'xs') : `${shirt('#5b6b94', '#ffffff', '', 38)}<span class="pos ${lineOf(p.pos)}">${p.pos}</span>`}</span><span class="pname">${esc(p.name)} ${k ? flag(p.nat) : ''}<small>${k ? `${ESP_N[k]} · ${p.pos} · ${p.nat}` : `${stars(ovrOf(a.pid, seller))} · ${E.age(p, D.Sx)} años`} · ${seller ? 'Vende ' + esc(seller.name) : k ? 'Subasta especial' : 'Agente libre'}</small></span><span class="val">${tb ? money(tb.amt) : 'Salida ' + money(a.min)}</span><span class="ovr">${ovrOf(a.pid, seller)}</span></button>
+    return `<div class="auc${k ? ' auc-' + k : ''}"><button class="prow" data-act="player" data-arg="${a.pid}"><span class="av">${k ? espCard(a.pid, 'xs') : `${shirt('#5b6b94', '#ffffff', '', 38)}${posTag(p)}`}</span><span class="pname">${esc(p.name)} ${k ? flag(p.nat) : ''}<small>${k ? `${ESP_N[k]} · ${p.pos} · ${p.nat}` : `${stars(ovrOf(a.pid, seller))} · ${E.age(p, D.Sx)} años`} · ${seller ? 'Vende ' + esc(seller.name) : k ? 'Subasta especial' : 'Agente libre'}</small></span><span class="val">${tb ? money(tb.amt) : 'Salida ' + money(a.min)}</span><span class="ovr">${ovrOf(a.pid, seller)}</span></button>
     <div class="auc-b"><span class="small ${mine ? 'pos-amt' : 'mute'}">${aucTag(a, seller)} ${tb ? (mine ? 'Vas ganando' : 'Gana ' + esc(lead ? lead.name : '?')) : 'Sin pujas'}${aiBids(a).length ? ' · <b class="ai-int">la IA está interesada</b>' : ''} · termina <b data-cd="${a.ends}">${cdText(a.ends)}</b></span>${D.my && (!seller || seller.id !== D.my.id) ? `<button class="btn sm y" data-act="bid" data-arg="${a.id}" ${mine ? 'disabled' : ''}>Pujar ${money(nb)} · ${cost} ${IC.gem}</button>` : ''}${disc ? '<span class="small pos-amt" style="flex-basis:100%">Vas último entre los amigos: si ganas, pagas un 10% menos.</span>' : ''}</div></div>`; };
   return `<div class="grid"><section class="panel"><h3>Subastas abiertas</h3><ul class="facts"><li>Cada día: cracks, titulares, promesas, gangas y jugadores que vende la IA</li><li>Héroe cada 3 días · Leyenda los domingos a las 20:00</li><li>1 ${IC.gem} por puja (2 en leyendas)</li><li>Puja de último minuto: +1 min</li></ul><div class="rows">${open.map(row).join('') || '<p class="mute">No hay subastas abiertas ahora.</p>'}</div></section>
   <section class="panel"><h3>Últimas cerradas</h3><ul class="ledger">${done.map(a => `<li><span>${esc(E.player(a.pid).name)}</span><b>${a.winner ? esc(S.teams[a.winner]?.name || '?') + ' · ' + money(a.price) : 'Sin comprador'}</b></li>`).join('') || '<li><span class="mute">Todavía ninguna.</span></li>'}</ul></section></div>`;
@@ -1099,7 +1112,7 @@ function ensureLin() {
   }
   return S.lin;
 }
-function fitClass(id, pos) { const f = E.fit(E.player(id).pos, pos); return f >= .99 ? '' : f >= .84 ? 'mid' : 'bad'; }
+function fitClass(id, pos) { const f = E.fitP(E.player(id), pos); return f >= .99 ? '' : f >= .84 ? 'mid' : 'bad'; }
 function tokHTML(id, pos, k, i, style) {
   const sel = S.sel && S.sel.k === k && S.sel.i === i, t = D.my, c1 = t.colors[0], c2 = t.colors[1];
   if (!id) return `<button class="tok empty ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="Puesto ${pos || 'suplente'} vacío"><span class="jw">${shirt('#ffffff22', '#ffffff', '+', 44)}</span><span class="n">${pos || 'Vacío'}</span></button>`;
@@ -1138,8 +1151,8 @@ function pickerHTML(L) {
   const ids = D.my.squad.slice().sort((a, b) => pos ? ctx.eff(b, pos) - ctx.eff(a, pos) : ovrOf(b, D.my) - ovrOf(a, D.my));
   const cur = S.sel.k === 'xi' ? L.xi[S.sel.i] : L.bench[S.sel.i];
   return `<div class="ph"><h3>${pos ? 'Elige ' + pos : 'Elige suplente'}</h3><div style="display:flex;gap:6px">${cur ? `<button class="btn sm ghost" data-act="clearslot">Dejar vacío</button>` : ''}<button class="btn sm ghost" data-act="unsel">Cerrar</button></div></div>
-  <div class="rows">${ids.map(id => { const p = E.player(id), where = L.xi.indexOf(id) >= 0 ? 'Titular' : L.bench.indexOf(id) >= 0 ? 'Banquillo' : '', st = status(id), f = pos ? Math.round(E.fit(p.pos, pos) * 100) : null;
-    return `<button class="prow" data-act="assign" data-arg="${id}"><span class="pos ${lineOf(p.pos)}">${p.pos}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${where ? where + ' · ' : ''}${f != null ? 'Encaje ' + f + '% · ' : ''}Forma ${cond(id)}%</small></span><span class="val">${pos ? Math.round(ctx.eff(id, pos)) + ' ef.' : ''}</span><span class="ovr">${ovrOf(id, D.my)}</span></button>`; }).join('')}</div>`;
+  <div class="rows">${ids.map(id => { const p = E.player(id), where = L.xi.indexOf(id) >= 0 ? 'Titular' : L.bench.indexOf(id) >= 0 ? 'Banquillo' : '', st = status(id), f = pos ? Math.round(E.fitP(p, pos) * 100) : null;
+    return `<button class="prow" data-act="assign" data-arg="${id}">${posTag(p)}<span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${where ? where + ' · ' : ''}${f != null ? 'Encaje ' + f + '% · ' : ''}Forma ${cond(id)}%</small></span><span class="val">${pos ? Math.round(ctx.eff(id, pos)) + ' ef.' : ''}</span><span class="ovr">${ovrOf(id, D.my)}</span></button>`; }).join('')}</div>`;
 }
 function saveLin() {
   const L = S.lin, t = D.my; if (!L || !t) return;
@@ -1172,7 +1185,7 @@ function squadList(t, actPrefix) {
 function playerRow(id, t, extra) {
   const p = E.player(id), own = t || (D.owned.has(id) ? ownerOf(id) : null), st = D.owned.has(id) ? status(id) : null, o = ovrOf(id, own), v = E.value(o, E.age(p, D.Sx)), c = cond(id);
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'], gk = p.pos === 'POR', k = p.esp;
-  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}<span class="pos ${lineOf(p.pos)}">${p.pos}</span></span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? `<span class="cond"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
+  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? `<span class="cond"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
 }
 function squadView() {
   const t = D.my, avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length);
@@ -1188,7 +1201,7 @@ function trainView() {
   return `<div class="grid"><section class="panel"><h3>Sesión de hoy</h3><ul class="facts"><li>1 sesión al día</li><li>Los jóvenes suben más rápido</li><li>100 exp = +1 de media</li></ul>
   <div class="focus" style="margin:12px 0">${Object.entries(FOCUS).map(([k, [l, d]]) => `<button data-act="focus" data-arg="${k}" aria-pressed="${f === k}" ${done ? 'disabled' : ''}>${l}<small>${d}</small></button>`).join('')}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" data-act="train" ${done ? 'disabled' : ''}>${done ? 'Entrenado hoy' : 'Entrenar ahora'}</button>${done && t.lastTrain2 !== today() ? `<button class="btn" data-act="train2">Sesión extra · ${D.my.items?.entreno > 0 ? 'bono' : '2 tokens'}</button>` : ''}</div><p class="small mute" style="margin-top:8px">La ciudad deportiva (nivel ${E.facLvl(t, 'ent')}) da un ${E.facLvl(t, 'ent') * 15}% más de experiencia.</p></section>
-  <section class="panel"><h3>Progreso</h3><div class="rows" style="margin-top:6px">${ids.map(id => { const p = E.player(id), xp = t.xp?.[id] || 0, o = ovrOf(id, t), cap = Math.max(p.base, Math.floor(E.pot(p))), atMax = p.base + Math.floor(xp / 100) >= cap; return `<div class="prow" style="cursor:default"><span class="pos ${lineOf(p.pos)}">${p.pos}</span><span class="pname">${esc(p.name)}<small>${atMax ? 'En su techo' : (xp % 100) + '/100 exp.'}${gains && gains[id] ? ' · <b style="color:var(--good)">+' + gains[id] + '</b>' : ''}</small></span><span class="xp"><i style="width:${atMax ? 100 : xp % 100}%"></i></span><span class="ovr">${o}</span></div>`; }).join('')}</div></section></div>`;
+  <section class="panel"><h3>Progreso</h3><div class="rows" style="margin-top:6px">${ids.map(id => { const p = E.player(id), xp = t.xp?.[id] || 0, o = ovrOf(id, t), cap = Math.max(p.base, Math.floor(E.pot(p))), atMax = p.base + Math.floor(xp / 100) >= cap; return `<div class="prow" style="cursor:default">${posTag(p)}<span class="pname">${esc(p.name)}<small>${atMax ? 'En su techo' : (xp % 100) + '/100 exp.'}${gains && gains[id] ? ' · <b style="color:var(--good)">+' + gains[id] + '</b>' : ''}</small></span><span class="xp"><i style="width:${atMax ? 100 : xp % 100}%"></i></span><span class="ovr">${o}</span></div>`; }).join('')}</div></section></div>`;
 }
 async function doTrain() {
   const t = D.my, f = S.focus || t.lastFocus || 'general', day = today();
@@ -1264,11 +1277,11 @@ function marketView() {
   } else if (S.msub === 'ofertas') {
     const offs = Object.values(S.offers).sort((a, b) => b.t - a.t);
     const rec = offs.filter(o => o.to === D.my.id), sent = offs.filter(o => o.from === D.my.id);
-    const li = (o, mine) => { const p = E.player(o.pid), other = S.teams[mine ? o.to : o.from]; const exp = o.ai && o.status === 'pend' && Date.now() > o.exp, stt = exp ? 'Caducada' : { pend: 'Pendiente', ok: 'Aceptada', no: 'Rechazada' }[o.status] + (o.ai ? ' · IA' : ''); return `<div class="prow" style="cursor:default"><span class="pos ${lineOf(p.pos)}">${p.pos}</span><span class="pname">${esc(p.name)}<small>${mine ? 'A' : 'De'} ${esc(other?.name || '?')} · ${stt}</small></span><span class="val">${money(o.price)}</span><span>${o.status === 'pend' && !exp ? (mine ? `<button class="btn sm ghost" data-act="offcancel" data-arg="${o.id}">Retirar</button>` : `<button class="btn sm" data-act="offok" data-arg="${o.id}">Aceptar</button> <button class="btn sm ghost" data-act="offno" data-arg="${o.id}">No</button>`) : ''}</span></div>`; };
+    const li = (o, mine) => { const p = E.player(o.pid), other = S.teams[mine ? o.to : o.from]; const exp = o.ai && o.status === 'pend' && Date.now() > o.exp, stt = exp ? 'Caducada' : { pend: 'Pendiente', ok: 'Aceptada', no: 'Rechazada' }[o.status] + (o.ai ? ' · IA' : ''); return `<div class="prow" style="cursor:default">${posTag(p)}<span class="pname">${esc(p.name)}<small>${mine ? 'A' : 'De'} ${esc(other?.name || '?')} · ${stt}</small></span><span class="val">${money(o.price)}</span><span>${o.status === 'pend' && !exp ? (mine ? `<button class="btn sm ghost" data-act="offcancel" data-arg="${o.id}">Retirar</button>` : `<button class="btn sm" data-act="offok" data-arg="${o.id}">Aceptar</button> <button class="btn sm ghost" data-act="offno" data-arg="${o.id}">No</button>`) : ''}</span></div>`; };
     html += `<div class="grid"><section class="panel"><h3>Recibidas</h3><div class="rows">${rec.map(o => li(o, false)).join('') || '<p class="mute">Nadie ha pujado por tus jugadores todavía.</p>'}</div></section><section class="panel"><h3>Enviadas</h3><div class="rows">${sent.map(o => li(o, true)).join('') || '<p class="mute">No has enviado ofertas.</p>'}</div></section></div>`;
   } else {
     let ids = E.freeAgents(D.owned);
-    if (S.fpos) ids = ids.filter(id => E.player(id).pos === S.fpos);
+    if (S.fpos) ids = ids.filter(id => E.posList(E.player(id)).includes(S.fpos));
     if (S.q) { const q = S.q.toLowerCase(); ids = ids.filter(id => E.player(id).name.toLowerCase().includes(q)); }
     const sorters = { ovr: (a, b) => ovrOf(b) - ovrOf(a), precio: (a, b) => E.pval(a, D.Sx, 0) - E.pval(b, D.Sx, 0), edad: (a, b) => E.age(E.player(a), D.Sx) - E.age(E.player(b), D.Sx) };
     ids.sort(sorters[S.sort] || sorters.ovr);
@@ -1423,7 +1436,7 @@ function playerModal(id) {
   else if (D.my && own && !mine) acts = own.owner ? `<button class="btn y" data-act="offer" data-arg="${id}">Hacer oferta</button>` : `<button class="btn y" data-act="buyai" data-arg="${id}" ${canAfford(E.r1(v * 1.35)) && D.my.squad.length < SQ_MAX && own.squad.length > 17 ? '' : 'disabled'}>Comprar por ${money(E.r1(v * 1.35))}</button>${own.squad.length <= 17 ? '<p class="small mute">La IA no vende: se quedaría corta de plantilla.</p>' : ''}`;
   else if (mine) acts = `${ss && ss.why === 'Lesión' ? `<button class="btn y" data-act="heal" data-arg="${id}">Curar · ${D.my.items?.cura > 0 ? 'bono' : '4 tokens'}</button>` : ''}${!ss && cond(id) < 100 ? `<button class="btn y" data-act="boost" data-arg="${id}">Forma al 100% · ${D.my.items?.forma > 0 ? 'bono' : '2 tokens'}</button>` : ''}<button class="btn" data-act="auction" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Subastar 30 min</button>${espOf(id) ? '' : `<button class="btn ghost" data-act="release" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Liberar y cobrar ${money(E.r1(v * .5))}</button>`}`;
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'];
-  return `${p.esp ? `<div class="esp-modal">${espCard(id, 'mid', o)}<p class="small mute">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p></div>` : ''}<div class="pcard">${shirt(p.pos === 'POR' && own ? '#facc15' : cols[0], p.pos === 'POR' && own ? '#111111' : cols[1], '', 70)}<div style="flex:1"><h2>${esc(p.name)}</h2><div class="mute"><span class="pos ${lineOf(p.pos)}">${p.pos}</span> ${p.nat} · ${a} años · ${own ? esc(own.name) : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div></div><span class="ovr">${o}</span></div>
+  return `${p.esp ? `<div class="esp-modal">${espCard(id, 'mid', o)}<p class="small mute">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p></div>` : ''}<div class="pcard">${shirt(p.pos === 'POR' && own ? '#facc15' : cols[0], p.pos === 'POR' && own ? '#111111' : cols[1], '', 70)}<div style="flex:1"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${p.nat} · ${a} años · ${own ? esc(own.name) : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div></div><span class="ovr">${o}</span></div>
   ${ss ? `<p class="note bad">${ss.why}: ${ss.n} jornada${ss.n > 1 ? 's' : ''} más.</p>` : ''}
   <div class="attrs">${(() => { const at = E.attrs(id, o), ks = p.pos === 'POR' ? ['por', 'fis', 'pas', 'vel'] : E.ATR; return ks.map(k => `<div><span>${E.ATR_N[k]}</span><span class="ab"><i style="width:${at[k]}%;background:${at[k] >= 85 ? 'var(--good)' : at[k] >= 70 ? 'var(--gold)' : 'var(--warn)'}"></i></span><b>${at[k]}</b></div>`).join(''); })()}</div>
   <div class="kv" style="margin:14px 0"><div><b>${money(v)}</b><span>Valor</span></div><div><b>${moneyK(E.wage(v))}</b><span>Salario por jornada</span></div><div><b>~${Math.round(Math.min(95, Math.max(p.base, E.pot(p))))}</b><span>Techo estimado</span></div><div><b>${own ? cond(id) + '%' : '100%'}</b><span>Forma</span></div><div><b>${st.apps || 0}</b><span>Partidos</span></div><div><b>${st.g || 0} / ${st.a || 0}</b><span>Goles / asist.</span></div><div><b>${st.apps ? (st.rs / st.apps).toFixed(1) : '–'}</b><span>Nota media</span></div></div>
@@ -1638,7 +1651,7 @@ function openTacPanel(info, mg, okey) {
     const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', `left:${(7 + p.x * .86).toFixed(1)}%;top:${(5 + p.y * .88).toFixed(1)}%`, p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
     const btoks = bench.map(id => { const pl = E.player(id); return tokB({ id, pos: '', min0: info.mnow }, selP ? fitClass(id, selP.pos) : '', '', 'bn'); }).join('') || '<p class="small mute" style="margin:8px">No te quedan suplentes.</p>';
     const bp = st.bsel && E.player(st.bsel), sp = selP && E.player(selP.id);
-    const fitTxt = selP && st.bsel ? (() => { const f = E.fit(bp.pos, selP.pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; })() : '';
+    const fitTxt = selP && st.bsel ? (() => { const f = E.fitP(bp, selP.pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; })() : '';
     const bar = left <= 0 ? '<div class="tbar"><p>Ya has hecho los 5 cambios.</p></div>'
       : selP && st.bsel ? `<div class="tbar"><div class="tsw"><div><small>Sale</small><b>${esc(surname(sp.name))}</b><span>${selP.pos}</span></div><span class="tarr">⇄</span><div><small>Entra</small><b>${esc(surname(bp.name))}</b><span>${bp.pos} · ${fitTxt}</span></div></div>
           <div class="tbtns"><button class="btn ghost" data-ta="cancel">Cancelar</button><button class="btn" data-ta="sub">Confirmar cambio</button></div></div>`

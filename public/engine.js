@@ -18,6 +18,7 @@
     '4-3-3': ['POR', 'LD', 'DFC', 'DFC', 'LI', 'MCD', 'MC', 'MC', 'ED', 'DC', 'EI'],
     '4-4-2': ['POR', 'LD', 'DFC', 'DFC', 'LI', 'ED', 'MC', 'MC', 'EI', 'DC', 'DC'],
     '4-2-3-1': ['POR', 'LD', 'DFC', 'DFC', 'LI', 'MCD', 'MCD', 'ED', 'MCO', 'EI', 'DC'],
+    '4-2-3-1 (MC)': ['POR', 'LD', 'DFC', 'DFC', 'LI', 'MC', 'MC', 'ED', 'MCO', 'EI', 'DC'],
     '4-1-4-1': ['POR', 'LD', 'DFC', 'DFC', 'LI', 'MCD', 'ED', 'MC', 'MC', 'EI', 'DC'],
     '3-5-2': ['POR', 'DFC', 'DFC', 'DFC', 'LD', 'MCD', 'MC', 'MC', 'LI', 'DC', 'DC'],
     '5-3-2': ['POR', 'LD', 'DFC', 'DFC', 'DFC', 'LI', 'MC', 'MCD', 'MC', 'DC', 'DC'],
@@ -37,6 +38,7 @@
     '4-3-3': [...BACK4, [50, 58], [72, 45], [28, 45], [84, 23], [50, 15], [16, 23]],
     '4-4-2': [...BACK4, [86, 45], [62, 50], [38, 50], [14, 45], [62, 18], [38, 18]],
     '4-2-3-1': [...BACK4, [64, 58], [36, 58], [84, 33], [50, 36], [16, 33], [50, 14]],
+    '4-2-3-1 (MC)': [...BACK4, [64, 55], [36, 55], [84, 33], [50, 36], [16, 33], [50, 14]],
     '4-1-4-1': [...BACK4, [50, 60], [86, 40], [63, 44], [37, 44], [14, 40], [50, 15]],
     '3-5-2': [[50, 93], [75, 77], [50, 75], [25, 77], [89, 47], [50, 59], [68, 44], [32, 44], [11, 47], [62, 18], [38, 18]],
     '5-3-2': [[50, 93], [91, 64], [72, 76], [50, 74], [28, 76], [9, 64], [72, 46], [50, 55], [28, 46], [62, 18], [38, 18]],
@@ -53,7 +55,7 @@
   };
   // carácter de cada formación (ataque, medio, defensa): lo que gana en una línea lo pierde en otra
   const FMOD = {
-    '4-3-3': [1, 1, 1], '4-4-2': [1, 1.01, 1], '4-2-3-1': [1.01, 1.01, 1], '4-1-4-1': [.97, 1, 1.03],
+    '4-3-3': [1, 1, 1], '4-4-2': [1, 1.01, 1], '4-2-3-1': [1.01, 1.01, 1], '4-2-3-1 (MC)': [1.02, 1.01, .99], '4-1-4-1': [.97, 1, 1.03],
     '3-5-2': [1.01, 1.04, .98], '5-3-2': [.98, 1, 1.06], '4-3-3 ofensivo': [1, 1, 1], '4-4-2 rombo': [1, 1, 1],
     '4-2-2-2': [1.02, .99, 1], '4-5-1': [.95, 1.01, 1.04], '4-3-2-1': [1, 1, 1], '4-2-4': [1.05, .99, .97],
     '3-4-3': [1.03, 1.01, .98], '3-4-2-1': [1, 1, 1.01], '3-4-1-2': [1.01, 1.01, 1], '5-4-1': [.96, 1, 1.07]
@@ -62,6 +64,7 @@
     '4-3-3': 'Equilibrada. Necesita extremos rápidos.',
     '4-4-2': 'Clásica: dos delanteros y bandas. El medio sufre contra tres centrocampistas.',
     '4-2-3-1': 'Sólida con dos pivotes y un mediapunta que lo crea todo.',
+    '4-2-3-1 (MC)': 'El 4-2-3-1 con dos mediocentros en vez de pivotes: más balón y llegada, algo menos de muro.',
     '4-1-4-1': 'Prudente: el pivote protege y los extremos bajan a defender. Menos gol.',
     '3-5-2': 'Domina el medio. Los carrileros dejan espacio atrás.',
     '5-3-2': 'Muy defensiva con cinco atrás. Cuesta crear y marcar.',
@@ -93,6 +96,9 @@
     if (a === b) return .8;
     return ADJ[a].includes(b) ? .65 : .5;
   }
+  // encaje usando todas las posiciones del jugador (principal y secundarias)
+  function fitP(p, sp) { if (!p) return .5; let f = fit(p.pos, sp); if (f < 1 && p.alt) for (const a of p.alt) { const g = fit(a, sp); if (g > f) f = g; } return f; }
+  const posList = p => p ? [p.pos, ...(p.alt || [])] : [];
   function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) {
     let a = (typeof seed === 'string' ? hash(seed) : seed) >>> 0;
@@ -117,6 +123,8 @@
     const p = { id: 'r' + i, name, pos, by: +by, base: +o, nat, real: true, s0: 1 };
     P[p.id] = p; REAL.push(p);
   });
+  const ALT = {}; (G.REAL_ALT || '').trim().split('\n').filter(Boolean).forEach(l => { const [n, a] = l.split(';'); ALT[n] = a.split(',').map(x => x.trim()).filter(Boolean); });
+  REAL.forEach(p => { if (ALT[p.name]) p.alt = ALT[p.name]; });
   // cartas especiales (leyendas y héroes): edad fija de 28 años, no envejecen ni bajan de media
   const ESP = { ley: [], her: [] };
   (G.ESP_RAW || '').trim().split('\n').filter(Boolean).forEach(l => {
@@ -131,6 +139,9 @@
     else if (parts[0] === 'e') { s0 = +parts[1] || 1; pos = parts[3]; base = +parts[5] || 80; by = BASE_YEAR + s0 - 1 - (22 + Math.floor(r() * 10)); }
     else { s0 = +parts[1] || 1; pos = wpick(r, POS, p => p === 'POR' ? .8 : p === 'DFC' || p === 'MC' ? 2 : p === 'DC' ? 1.6 : 1.1); base = 54 + Math.floor(r() * 14) + 2 * (+parts[4] || 0) + (parts[5] === 'p' ? 5 : 0); by = BASE_YEAR + s0 - 1 - (17 + Math.floor(r() * 3)); }
     const p = { id, name: pick(r, N.first) + ' ' + pick(r, N.last), pos, by, base, nat: pick(r, N.nat), real: false, young: parts[0] === 'y', s0 };
+    // segunda posición por regla (con su propia semilla para no cambiar nada de lo anterior)
+    const ra = rng('alt' + id)(), AR = { MCD: ['MC'], MC: [ra < .5 ? 'MCD' : 'MCO'], MCO: ['MC'], ED: ra < .45 ? ['EI'] : [], EI: ra < .45 ? ['ED'] : [], LD: ra < .25 ? ['DFC'] : [], LI: ra < .25 ? ['DFC'] : [], DFC: ra < .15 ? ['MCD'] : [], DC: ra < .3 ? [ra < .15 ? 'EI' : 'ED'] : [] };
+    if (AR[pos] && AR[pos].length) p.alt = AR[pos];
     P[id] = p; return p;
   }
   const player = id => P[id] || genPlayer(id);
@@ -226,7 +237,7 @@
     const cache = {};
     const o = id => cache[id] ?? (cache[id] = ovr(id, S, team.xp?.[id] || 0));
     const cond = id => state[id]?.cond ?? 100;
-    return { ovr: o, cond, ok: id => !(state[id] && state[id].out >= md), eff: (id, pos) => o(id) * fit(player(id).pos, pos) * (.7 + .3 * cond(id) / 100) };
+    return { ovr: o, cond, ok: id => !(state[id] && state[id].out >= md), eff: (id, pos) => o(id) * fitP(player(id), pos) * (.7 + .3 * cond(id) / 100) };
   }
   function bestFor(pos, cands, ctx, used) { let best = null, bv = -1; for (const id of cands) { if (used.has(id)) continue; const v = ctx.eff(id, pos); if (v > bv) { bv = v; best = id; } } return best; }
   function fillBench(pool, used, pref, ctx) {
@@ -282,6 +293,8 @@
      si progresa, la jugada acaba en tiro, centro, regate, penalti o fuera de juego; si no, el rival roba (a veces con
      falta). Las tácticas se contrarrestan entre sí y las órdenes de los mánagers cambian el partido desde su minuto. */
   const KQ = { nor: 1, cab: .75, con: 1.35, fal: .55 };
+  // en partido: las secundarias solo cuentan en partidos creados con esta versión (pre.alt), para no cambiar los ya creados
+  const fitQ = (q, sp) => { let f = fit(q.pos0, sp); if (f < 1) for (const a of q.alt) { const g = fit(a, sp); if (g > f) f = g; } return f; };
   function simCore(pre, orders, lv) {
     // lv: partido en directo. Cada tramo de SEG minutos usa una semilla (lv.sl[i]) que se sortea justo antes de jugarse,
     // así nadie (ni el propio juego) conoce el resultado antes de tiempo. lv.pr[i] = equipos con el míster conectado.
@@ -290,13 +303,13 @@
     const stats = { rob: [0, 0], fal: [0, 0], cor: [0, 0], off: [0, 0] };
     const T = [0, 1].map(s => {
       const sd = pre.side[s], P = {};
-      for (const id in sd.p) { const [o, c] = sd.p[id]; P[id] = { id, o, c, a: attrs(id, o), pos0: player(id).pos }; }
+      for (const id in sd.p) { const [o, c] = sd.p[id]; P[id] = { id, o, c, a: attrs(id, o), pos0: player(id).pos, alt: pre.alt ? (player(id).alt || []) : [] }; }
       return { s, tac: { ...sd.tac }, mor: sd.mor, human: !!sd.human, auto: sd.auto !== false, med: sd.med || 0, subs: 0, manual: false, P, form: sd.form, bench: sd.bench.filter(id => P[id]), on: sd.xi.map((id, i) => id && P[id] ? { id, pos: FORMS[sd.form][i], from: 0, y: 0 } : null).filter(Boolean) };
     });
     T.forEach(t => t.on.forEach(x => { mins[t.s][x.id] = 0; lastPos[x.id] = x.pos; }));
     const ords = (orders || []).filter(o => o && o.m >= 1 && o.m <= 93).sort((a, b) => a.m - b.m || (a.t || 0) - (b.t || 0));
     const curCond = (t, x, m) => Math.max(20, t.P[x.id].c - (m - x.from) * (t.tac.press === 'alt' ? .16 : .12));
-    const eff = (t, x, m) => fit(t.P[x.id].pos0, x.pos) * (.7 + .3 * curCond(t, x, m) / 100) * t.mor;
+    const eff = (t, x, m) => fitQ(t.P[x.id], x.pos) * (.7 + .3 * curCond(t, x, m) / 100) * t.mor;
     function rate(t, m) {
       let crea = 0, wc = 0, fin = 0, wf = 0, de = 0, wd = 0, gk = 25, velA = 0, nA = 0, velD = 0, nD = 0, prs = 0, np = 0;
       for (const x of t.on) {
@@ -322,7 +335,7 @@
     const reRate = m => { R = [rate(T[0], m), rate(T[1], m)]; };
     const pick = (t, wf) => t.on.length ? wpick(r, t.on, wf) : null;
     function leave(t, x, m) { mins[t.s][x.id] = (mins[t.s][x.id] || 0) + Math.min(90, m) - x.from; t.on.splice(t.on.indexOf(x), 1); }
-    function bestBench(t, pos) { let b = null, bv = -1; for (const id of t.bench) { const v = t.P[id].o * fit(t.P[id].pos0, pos); if (v > bv) { bv = v; b = id; } } return b; }
+    function bestBench(t, pos) { let b = null, bv = -1; for (const id of t.bench) { const v = t.P[id].o * fitQ(t.P[id], pos); if (v > bv) { bv = v; b = id; } } return b; }
     function enter(t, id, pos, m, outId) { t.subs++; t.bench.splice(t.bench.indexOf(id), 1); t.on.push({ id, pos, from: m, y: 0 }); mins[t.s][id] = 0; lastPos[id] = pos; ev.push({ m, t: 'cam', s: t.s, p: id, q: outId }); }
     function sub(t, x, m) {
       const inId = t.subs < 5 ? bestBench(t, x.pos) : null, pos = x.pos;
@@ -349,13 +362,13 @@
       for (const { x, c } of tired) {
         if (n >= 2 || t.subs >= 5 || c > 72) break;
         const b = bestBench(t, x.pos); if (!b) break;
-        if (t.P[b].o * fit(t.P[b].pos0, x.pos) >= x.e * .9) { sub(t, x, m); n++; }
+        if (t.P[b].o * fitQ(t.P[b], x.pos) >= x.e * .9) { sub(t, x, m); n++; }
       }
     }
     function setForm(t, form) {
       const slots = FORMS[form], left = t.on.slice(), order = slots.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0));
       const used = new Set();
-      for (const { pos } of order) { let b = null, bv = -1; for (const x of left) { if (used.has(x)) continue; const v = t.P[x.id].o * fit(t.P[x.id].pos0, pos); if (v > bv) { bv = v; b = x; } } if (b) { used.add(b); b.pos = pos; lastPos[b.id] = pos; } }
+      for (const { pos } of order) { let b = null, bv = -1; for (const x of left) { if (used.has(x)) continue; const v = t.P[x.id].o * fitQ(t.P[x.id], pos); if (v > bv) { bv = v; b = x; } } if (b) { used.add(b); b.pos = pos; lastPos[b.id] = pos; } }
       t.form = form;
     }
     function applyOrder(o, m) {
@@ -559,7 +572,7 @@
   function buildPre(cfg, teams, h, a, S, md, state, formOf, seed, allDocs) {
     const side = [h, a].map(t => { const team = teams[t]; const ctx = makeCtx(team, S, state, md); const lin = resolveLineup(team, ctx); return { team, ctx, lin, str: lineStrength(lin, ctx), ...formOf(t) }; });
     return {
-      seed, h, a, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
+      seed, h, a, alt: 1, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
       side: side.map((sd, i) => {
         const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner && op.tac ? op.tac : null);
         const ids = [...sd.lin.xi.filter(Boolean), ...sd.lin.bench], p = {};
@@ -744,5 +757,5 @@
   const formProfile = form => { const w = [0, 0, 0], fm = FMOD[form] || [1, 1, 1]; (FORMS[form] || []).forEach(p => W[p].forEach((v, i) => { w[i] += v; })); return w.map((v, i) => Math.pow(v / K[i], .2) * fm[i]); };
   // minuto de partido (1-94) a partir de los ms transcurridos desde el inicio; el descanso se queda en el 45
   const minAt = ms => { const h1 = 45.5 / 94 * PLAY_MS; if (ms < h1) return Math.max(1, Math.min(45, Math.floor(ms / PLAY_MS * 94) + 1)); if (ms < h1 + HT_MS) return 45; return Math.max(46, Math.min(94, Math.floor((ms - HT_MS) / PLAY_MS * 94) + 1)); };
-  G.ENG = { shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

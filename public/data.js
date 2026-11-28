@@ -386,3 +386,165 @@ window.FLAGS = {
   SVK: '<rect width="30" height="20" fill="#ee1c25"/><rect width="30" height="13.33" fill="#0b4ea2"/><rect width="30" height="6.67" fill="#fff"/>',
   AUS: '<rect width="30" height="20" fill="#012169"/><path d="M7.5 0v10M0 5h15" stroke="#fff" stroke-width="3"/><path d="M7.5 0v10M0 5h15" stroke="#c8102e" stroke-width="1.5"/><g fill="#fff"><circle cx="22" cy="4" r=".9"/><circle cx="25" cy="8" r=".9"/><circle cx="22" cy="15" r="1"/><circle cx="7.5" cy="15" r="1.6"/></g>'
 };
+
+/* Posiciones secundarias de los jugadores reales (como en el FIFA): en ellas rinden al 100 %. nombre;POS,POS */
+window.REAL_ALT = `Joško Gvardiol;LI
+Micky van de Ven;LI
+Manuel Akanji;LD
+Ronald Araújo;LD
+Piero Hincapié;LI
+Lisandro Martínez;LI
+Riccardo Calafiori;LI
+Levi Colwill;LI
+John Stones;MCD
+Pierre Kalulu;LD
+Nathan Aké;LI
+Éder Militão;LD
+Achraf Hakimi;ED
+Jules Koundé;DFC
+Trent Alexander-Arnold;MC
+Jeremie Frimpong;ED
+Reece James;MC,DFC
+Denzel Dumfries;ED
+Giovanni Di Lorenzo;DFC
+Konrad Laimer;MC,LI
+Diogo Dalot;LI
+Noussair Mazraoui;LI
+Ben White;DFC
+Rico Lewis;MC
+Tino Livramento;LI
+Óscar Mingueza;DFC,LI
+Alphonso Davies;EI
+Jorrel Hato;DFC
+Nico O'Reilly;MC
+Rodri;MC
+Declan Rice;MC
+Joshua Kimmich;MC,LD
+Moisés Caicedo;MC
+Martín Zubimendi;MC
+Aurélien Tchouaméni;MC,DFC
+Ryan Gravenberch;MC
+Hakan Çalhanoğlu;MC
+Aleksandar Pavlović;MC
+Stanislav Lobotka;MC
+Morten Hjulmand;MC
+Manu Koné;MC
+Mateo Kovačić;MC
+Ederson Silva;MC
+Carlos Baleba;MC
+Adam Wharton;MC
+Manuel Locatelli;MC
+Nicolò Rovella;MC
+Marc Casadó;MC
+Boubacar Kamara;DFC
+Samuele Ricci;MC
+Casemiro;MC
+Pedri;MCO
+Vitinha;MCD
+Jude Bellingham;MCO
+Federico Valverde;ED,MCD
+João Neves;MCD
+Bruno Guimarães;MCD
+Frenkie de Jong;MCD
+Alexis Mac Allister;MCD
+Fabián Ruiz;MCD
+Nicolò Barella;MCO
+Kevin De Bruyne;MCO
+Bernardo Silva;MCO,ED
+Tijjani Reijnders;MCO
+Dominik Szoboszlai;MCO
+Scott McTominay;MCO
+Enzo Fernández;MCD
+Gavi;MCO
+Mikel Merino;MCD
+Sandro Tonali;MCD
+Eduardo Camavinga;MCD,LI
+Fermín López;MCO
+Pablo Barrios;MCD
+Aleix García;MCD
+Elliot Anderson;MCD
+Leon Goretzka;MCD
+Granit Xhaka;MCD
+Kobbie Mainoo;MCD
+Davide Frattesi;MCO
+Nico González;MCD
+Giovani Lo Celso;MCO
+Rodrigo De Paul;MCD
+Lucas Paquetá;MCO
+Dani Ceballos;MCO
+Koke;MCD
+Piotr Zieliński;MCO
+Luka Modrić;MCO
+Franck Kessié;MCD
+Florian Wirtz;MC
+Jamal Musiala;EI
+Cole Palmer;ED
+Martin Ødegaard;MC
+Bruno Fernandes;MC
+Dani Olmo;EI
+Lionel Messi;ED
+Phil Foden;EI
+Arda Güler;ED,MC
+Eberechi Eze;EI
+Xavi Simons;EI
+Morgan Rogers;EI
+Rayan Cherki;ED
+Oihan Sancet;MC
+Paulo Dybala;DC
+Nico Paz;MC
+Charles De Ketelaere;DC
+Morgan Gibbs-White;MC
+Brahim Díaz;ED
+James Maddison;MC
+Julian Brandt;MC
+Thiago Almada;MC
+Isco;MC
+Christopher Nkunku;DC
+Ousmane Dembélé;DC,EI
+Michael Olise;MCO
+Désiré Doué;EI
+Bryan Mbeumo;DC
+Rodrygo;EI
+Christian Pulisic;EI
+Jarrod Bowen;DC
+Antoine Semenyo;EI
+Mohammed Kudus;MCO
+Dejan Kulusevski;MCO
+Ferran Torres;DC
+Leroy Sané;EI
+David Neres;EI
+Anthony Elanga;EI
+Serge Gnabry;EI
+Yeremy Pino;EI
+Iñaki Williams;DC
+Vinícius Júnior;DC
+Raphinha;ED
+Luis Díaz;DC
+Nico Williams;ED
+Rafael Leão;DC
+Kenan Yıldız;MCO
+Bradley Barcola;ED
+Ademola Lookman;DC
+Jérémy Doku;ED
+Anthony Gordon;DC
+Álex Baena;MCO
+Son Heung-min;DC
+Marcus Rashford;DC
+Leandro Trossard;DC
+Kingsley Coman;ED
+Alejandro Garnacho;ED
+Jack Grealish;MCO
+Neymar;MCO
+Kylian Mbappé;EI
+Julián Álvarez;MCO
+Alexander Isak;EI
+Marcus Thuram;EI
+Hugo Ekitike;EI
+Matheus Cunha;MCO
+Mikel Oyarzabal;EI
+João Pedro;MCO
+Antoine Griezmann;MCO
+Loïs Openda;EI
+Randal Kolo Muani;ED
+Ayoze Pérez;EI
+Darwin Núñez;EI`;
