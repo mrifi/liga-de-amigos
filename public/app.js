@@ -22,7 +22,7 @@ const fmtKick = t => new Date(t).toLocaleString('es-ES', { weekday: 'short', day
 function cdText(t) { const d = t - Date.now(); if (d <= 0) return 'ya'; const tm = Math.ceil(d / 60000), h = Math.floor(tm / 60), m = tm % 60; return h >= 24 ? 'en ' + Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? 'en ' + h + ' h' + (m ? ' ' + m + ' min' : '') : 'en ' + m + ' min'; }
 const surname = n => { const p = n.split(' '); if (p.length < 2) return n; return /^J[úu]nior$/.test(p[p.length - 1]) ? p[0] : p.slice(1).join(' '); };
 const lineOf = pos => E.LINE[pos];
-const posTag = p => `<span class="pos ${lineOf(p.pos)}">${p.pos}</span>${p.alt && p.alt.length ? `<span class="pos2" title="También juega de ${p.alt.join(', ')}">${p.alt.join('·')}</span>` : ''}`;
+const posTag = p => p.alt && p.alt.length ? `<span class="posw"><span class="pos ${lineOf(p.pos)}">${p.pos}</span><span class="pos2" title="También juega de ${p.alt.join(', ')}">${p.alt.join('·')}</span></span>` : `<span class="pos ${lineOf(p.pos)}">${p.pos}</span>`;
 const teamByIdx = i => i < D.n ? D.teams[i] : (clSetup()?.eu[i - D.n] || D.teams[0]);
 function toast(msg) { S.toast = msg; renderToast(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; renderToast(); }, 3200); }
 function renderToast() { let el = $('#toast'); if (!S.toast) { el && el.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); } el.textContent = S.toast; }
@@ -179,6 +179,9 @@ setInterval(() => {
 }, 3000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') presT = 0; });
 // si hay una versión nueva publicada, recargar (salvo viendo un partido): así nadie calcula partidos con código viejo
+// el baúl caduca a las 72 h: se vende solo al 80 % (lo hace el dueño al entrar)
+async function baulExpire() { if (!D || !D.my || S.baulBusy) return; const old = (D.my.baul || []).filter(x => Date.now() > x.t + BAUL_MS); if (!old.length) return; S.baulBusy = true; try { const t = D.my; let led = t.ledger || []; old.forEach(x => { led = ledgerAdd({ ledger: led }, E.r1(E.pval(x.pid, D.Sx, 0) * .8), 'Baúl caducado: ' + E.player(x.pid).name); }); await saveTeam(t.id, { baul: (t.baul || []).filter(x => !old.includes(x)), ledger: led }); render(); toast('🧳 Se vendieron ' + old.length + ' jugador(es) del baúl que caducaron'); } finally { S.baulBusy = false; } }
+setInterval(baulExpire, 60000); setTimeout(baulExpire, 8000);
 let verT = 0;
 async function checkVersion() {
   if (Date.now() - verT < 60000) return; verT = Date.now();
@@ -203,7 +206,7 @@ function derive() {
   const revealed = cur.filter(d => now >= d.at + LIVE), live = cur.filter(d => now >= d.at && now < d.at + LIVE);
   const played = new Set(cur.map(d => d.md));
   let nextMd = 1; while (played.has(nextMd)) nextMd++;
-  const owned = new Set(); teams.forEach(t => t.squad.forEach(id => owned.add(id)));
+  const owned = new Set(); teams.forEach(t => { t.squad.forEach(id => owned.add(id)); (t.baul || []).forEach(b => owned.add(b.pid)); });
   const myIdx = S.me ? teams.findIndex(t => t.owner === S.me) : -1;
   D = { n, teams, Sx, total, all, cur, revealed, live, nextMd, state: E.deriveState(cur, E.adjOf(teams)), stats: E.deriveState(revealed), table: E.table(n, revealed), fx: E.fixtures(n, c.seed + ':' + Sx), owned, myIdx, my: myIdx >= 0 ? teams[myIdx] : null, done: revealed.length >= total };
   const cs = cupState(), cupP = {}; if (cs && cs.champ != null) { cupP[cs.champ] = 12; if (cs.finalist != null) cupP[cs.finalist] = 5; }
@@ -650,18 +653,18 @@ async function openPack(kind, pay) {
   if (pay === 'cash' && D.fin(D.myIdx).cash < P.cost.cash) return toast('No tienes dinero suficiente');
   S.opening = true;
   try {
-    const prizes = rollPack(kind, new Set()); let squad = [...t.squad], led = t.ledger || [], tok = t.tok || [], items = { ...(t.items || {}) };
+    const prizes = rollPack(kind, new Set()); let squad = [...t.squad], led = t.ledger || [], tok = t.tok || [], items = { ...(t.items || {}) }, baul = [...(t.baul || [])];
     const pk = { ...(t.packs || {}) }; if (kind === 'bronce') pk.free = today(); if (kind === 'oro' && pay !== 'vale') { pk.gold = (pk.week === isoWeek() ? pk.gold || 0 : 0) + 1; pk.week = isoWeek(); }
     if (pay === 'vale') pk.vale = { ...(pk.vale || {}), [kind]: vale - 1 };
     if (pay === 'tok') tok = tokAdd({ tok }, -P.cost.tok, P.name);
     if (pay === 'cash') led = ledgerAdd({ ledger: led }, -P.cost.cash, P.name);
     for (const x of prizes) {
-      if (x.k === 'jugador') { if (x.tag === 'crack') pk.crack = D.Sx; if (x.tag === 'ley') pk.leyS = D.Sx; if (squad.length >= SQ_MAX) { x.sold = E.r1(E.pval(x.pid, D.Sx, 0) * .8); led = ledgerAdd({ ledger: led }, x.sold, 'Sobre (plantilla llena): ' + E.player(x.pid).name); } else { squad.push(x.pid); led = ledgerAdd({ ledger: led }, 0, 'Sobre: ' + E.player(x.pid).name); } }
+      if (x.k === 'jugador') { if (x.tag === 'crack') pk.crack = D.Sx; if (x.tag === 'ley') pk.leyS = D.Sx; if (squad.length >= SQ_MAX && baul.length < BAUL_MAX) { baul.push({ pid: x.pid, t: Date.now(), src: P.name }); x.baul = 1; } else if (squad.length >= SQ_MAX) { x.sold = E.r1(E.pval(x.pid, D.Sx, 0) * .8); led = ledgerAdd({ ledger: led }, x.sold, 'Sobre (plantilla y baúl llenos): ' + E.player(x.pid).name); } else { squad.push(x.pid); led = ledgerAdd({ ledger: led }, 0, 'Sobre: ' + E.player(x.pid).name); } }
       if (x.k === 'dinero') led = ledgerAdd({ ledger: led }, x.v, P.name + ': premio');
       if (x.k === 'tokens') tok = tokAdd({ tok }, x.v, P.name);
       if (x.k === 'bono') items[x.it] = (items[x.it] || 0) + 1;
     }
-    await saveTeam(t.id, { squad, ledger: led, tok, items, packs: pk });
+    await saveTeam(t.id, { squad, ledger: led, tok, items, packs: pk, baul });
     const ref = S.db.collection('sobres').doc(); ref.set({ t: Date.now(), team: t.id, tipo: kind, premios: prizes }).catch(() => {});
     S.modal = { type: 'pack', kind, prizes, t0: Date.now() }; render();
   } finally { S.opening = false; }
@@ -676,7 +679,7 @@ function packArt(kind, big) {
 const rarity = o => o >= 86 ? 'crack' : o >= 80 ? 'oro' : o >= 75 ? 'plata' : 'bronce';
 function prizeCard(x) {
   if (x.k === 'jugador' && espOf(x.pid)) return `<div class="pz pz-esp">${espCard(x.pid, 'pzc')}</div>`;
-  if (x.k === 'jugador') { const p = E.player(x.pid); return `<div class="pz pz-${rarity(x.o)}"><span class="pz-o">${x.o}</span><span class="pz-pos">${esc(p.pos)}</span>${shirt('#1b2a4a', '#fff', '', 54)}<b>${esc(p.name)}</b><small>${E.age(p, D.Sx)} años${x.tag === 'crack' ? ' · ¡CRACK!' : x.tag === 'promesa' ? ' · promesa' : ''}</small>${x.sold ? `<small class="pz-sold">Plantilla llena: vendido por ${money(x.sold)}</small>` : ''}</div>`; }
+  if (x.k === 'jugador') { const p = E.player(x.pid); return `<div class="pz pz-${rarity(x.o)}"><span class="pz-o">${x.o}</span><span class="pz-pos">${esc(p.pos)}</span>${shirt('#1b2a4a', '#fff', '', 54)}<b>${esc(p.name)}</b><small>${E.age(p, D.Sx)} años${x.tag === 'crack' ? ' · ¡CRACK!' : x.tag === 'promesa' ? ' · promesa' : ''}</small>${x.sold ? `<small class="pz-sold">Plantilla y baúl llenos: vendido por ${money(x.sold)}</small>` : x.baul ? `<small class="pz-sold">Plantilla llena: guardado en tu baúl (72 h)</small>` : ''}</div>`; }
   if (x.k === 'dinero') return `<div class="pz pz-cash"><span class="pz-big">${money(x.v)}</span><b>Dinero</b><small>Para fichajes y obras</small></div>`;
   if (x.k === 'tokens') return `<div class="pz pz-tok"><span class="pz-big">+${x.v}</span><b>${x.v > 1 ? 'Tokens' : 'Token'}</b><small>Para pujar, curar o entrenar</small></div>`;
   return `<div class="pz pz-item"><span class="pz-big">🎟️</span><b>${esc(ITEM_N[x.it])}</b><small>Se usa gratis en lugar de tokens</small></div>`;
@@ -685,7 +688,7 @@ function packModal(m) {
   const el = (Date.now() - m.t0) / 1000, d = v => `${(v - el).toFixed(2)}s`;
   return `<div class="pack-open"><div class="pack-stage" style="animation-delay:${d(0)}">${packArt(m.kind, true)}</div>
     <div class="pz-row">${m.prizes.map((x, i) => `<div class="pz-flip" style="animation-delay:${d(1.6 + i * .75)}"><div class="pz-inner" style="animation-delay:${d(1.6 + i * .75)}"><div class="pz-back">${packArt(m.kind)}</div><div class="pz-front">${prizeCard(x)}</div></div></div>`).join('')}</div>
-    <button class="btn y pack-ok" data-act="close" style="animation-delay:${d(1.9 + m.prizes.length * .75)}">¡Genial!</button></div>`;
+    <div class="pack-ok" style="animation-delay:${d(1.9 + m.prizes.length * .75)};display:flex;gap:8px;justify-content:center">${m.prizes.some(x => x.baul) ? `<button class="btn" data-act="gobaul">Ir al baúl</button>` : ''}<button class="btn y" data-act="close">¡Genial!</button></div></div>`;
 }
 function packsView() {
   const t = D.my, st = packState(t), it = t.items || {};
@@ -700,7 +703,7 @@ function packsView() {
     <div class="packs">${['bronce', 'plata', 'oro'].map(card).join('')}</div>
     ${items.length ? `<p class="small" style="margin-top:12px">Tus bonos: ${items.map(([k, n]) => `<b>${ITEM_N[k]} ×${n}</b>`).join(' · ')}. Se usan solos en lugar de tokens.</p>` : ''}
     <details class="odds"><summary>Ver probabilidades</summary>${['bronce', 'plata', 'oro'].map(k => `<b>${PACKS[k].name}</b><ul>${PACK_ODDS[k].map(([l, p]) => `<li><span>${l}</span><span>${p}%</span></li>`).join('')}</ul>`).join('')}
-    <p class="small mute">Solo salen jugadores libres, nunca los de otro equipo. Con la plantilla llena (${SQ_MAX}), el jugador se vende solo al 80% de su valor. Los sobres se pagan con tokens o dinero del juego, nunca con dinero real.</p></details></section>`;
+    <p class="small mute">Solo salen jugadores libres, nunca los de otro equipo. Con la plantilla llena (${SQ_MAX}), el jugador va a tu baúl (máx. ${BAUL_MAX}, 72 h): fíchalo haciendo hueco o véndelo al 80 %. Si el baúl también está lleno, se vende solo al 80 %. Los sobres se pagan con tokens o dinero del juego, nunca con dinero real.</p></details></section>`;
 }
 
 /* ---------- ruleta diaria: 1 tirada gratis al día y hasta 3 más por 2 tokens (nunca dinero real) ---------- */
@@ -1044,6 +1047,7 @@ function homeView() {
   const avisos = [];
   D.my.squad.forEach(id => { const s = status(id); if (s) avisos.push(`<li>${ICONS[s.why === 'Lesión' ? 'les' : 'roja']} ${esc(E.player(id).name)}: ${s.why.toLowerCase()}, ${s.n} jornada${s.n > 1 ? 's' : ''}</li>`); });
   const tired = D.my.squad.filter(id => cond(id) < 75).length;
+  if ((D.my.baul || []).length) avisos.push(`<li>🧳 Tienes ${D.my.baul.length} jugador${D.my.baul.length > 1 ? 'es' : ''} en el baúl: fíchalo o véndelo antes de que caduque (Equipo → Plantilla).</li>`);
   if (tired) avisos.push(`<li>${tired} jugador${tired > 1 ? 'es' : ''} por debajo del 75% de forma: piensa en rotar.</li>`);
   if (D.my.lastTrain !== today()) avisos.push(`<li>Hoy aún no has entrenado. <button class="btn sm ghost" data-act="go" data-arg="equipo:train">Entrenar</button></li>`);
   if (pend) avisos.push(`<li>Tienes ${pend} oferta${pend > 1 ? 's' : ''} por tus jugadores. <button class="btn sm ghost" data-act="go" data-arg="mercado:ofertas">Ver</button></li>`);
@@ -1209,10 +1213,50 @@ function playerRow(id, t, extra) {
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'], gk = p.pos === 'POR', k = p.esp;
   return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? `<span class="cond"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
 }
+/* ---------- baúl: jugadores de sobres con la plantilla llena (máx. 3, 72 h; luego se venden al 80 %) ---------- */
+const BAUL_MAX = 3, BAUL_MS = 72 * 3600000;
+function baulHTML(t) {
+  const b = t.baul || []; if (!b.length) return '';
+  const left = ms => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor(ms % 3600000 / 60000)); return h ? h + ' h ' + m + ' min' : m + ' min'; };
+  return `<section class="panel baul"><div class="ph"><h3>🧳 Baúl · ${b.length}/${BAUL_MAX}</h3><span class="mute small">Te tocaron con la plantilla llena</span></div>
+    <p class="small mute" style="margin:0 0 10px">Aquí no juegan ni cobran. Haz hueco y fíchalos, o véndelos al 80 %. Si se acaba el tiempo, se venden solos al 80 %.</p>
+    <div class="rows">${b.map(x => { const p = E.player(x.pid), v = E.r1(E.pval(x.pid, D.Sx, 0) * .8), ms = x.t + BAUL_MS - Date.now();
+      return `<div class="baul-r"><button class="prow" data-act="player" data-arg="${x.pid}">${posTag(p)}<span class="pname">${esc(p.name)}${espBadge(x.pid)}<small>${E.age(p, D.Sx)} años · ${esc(x.src || 'Sobre')} · ⏳ ${left(ms)}</small></span><span class="ovr">${E.ovr(x.pid, D.Sx, 0)}</span></button>
+        <div class="baul-b"><button class="btn y sm" data-act="baulin" data-arg="${x.pid}">${t.squad.length < SQ_MAX ? 'Fichar' : 'Fichar (hacer hueco)'}</button><button class="btn ghost sm" data-act="baulsell" data-arg="${x.pid}">Vender · ${money(v)}</button></div></div>`; }).join('')}</div></section>`;
+}
+async function baulIn(pid, outId) {
+  const t = D.my, b = t.baul || [], it = b.find(x => x.pid === pid); if (!it) return;
+  if (espOf(pid) && espCount(t, espOf(pid)) >= ESP_MAX[espOf(pid)]) return toast('Ya tienes el máximo de cartas de ese tipo');
+  let squad = [...t.squad], led = t.ledger || [], xp = { ...(t.xp || {}) }, lineup = t.lineup;
+  if (squad.length >= SQ_MAX) {
+    if (!outId) { S.modal = { type: 'baulswap', pid }; return render(); }
+    if (espOf(outId)) return toast('Las leyendas y los héroes no se pueden liberar');
+    const v = E.r1(E.pval(outId, D.Sx, xp[outId] || 0) * .5); squad = squad.filter(x => x !== outId); delete xp[outId];
+    led = ledgerAdd({ ledger: led }, v, 'Liberado (hueco para ' + E.player(pid).name + '): ' + E.player(outId).name);
+    if (lineup) lineup = { ...lineup, xi: (lineup.xi || []).map(x => x === outId ? null : x), bench: (lineup.bench || []).filter(x => x !== outId) };
+    if (S.lin) { S.lin.xi = S.lin.xi.map(x => x === outId ? null : x); S.lin.bench = S.lin.bench.filter(x => x !== outId); }
+  }
+  squad.push(pid); led = ledgerAdd({ ledger: led }, 0, 'Del baúl: ' + E.player(pid).name);
+  await saveTeam(t.id, { squad, xp, lineup, ledger: led, baul: b.filter(x => x.pid !== pid) });
+  S.modal = null; toast('✅ ' + E.player(pid).name + ' ya está en tu plantilla'); render();
+}
+async function baulSell(pid, auto) {
+  const t = D.my, b = t.baul || [], it = b.find(x => x.pid === pid); if (!it) return;
+  const v = E.r1(E.pval(pid, D.Sx, 0) * .8);
+  await saveTeam(t.id, { baul: b.filter(x => x.pid !== pid), ledger: ledgerAdd(t, v, (auto ? 'Baúl caducado' : 'Vendido del baúl') + ': ' + E.player(pid).name) });
+  S.modal = null; if (!auto) toast('Vendido por ' + money(v)); render();
+}
+function baulSwapModal(pid) {
+  const t = D.my, p = E.player(pid), list = t.squad.filter(id => !espOf(id)).sort((a, b) => ovrOf(a, t) - ovrOf(b, t));
+  return `<h2>Hacer hueco para ${esc(p.name)}</h2><p class="mute">Tu plantilla está llena (${SQ_MAX}). Elige a quién liberas: cobras el 50 % de su valor y ${esc(surname(p.name))} (${E.posList(p).join('·')}, ${E.ovr(pid, D.Sx, 0)}) entra en su lugar.</p>
+    <div class="rows">${list.map(id => { const q = E.player(id), v = E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * .5);
+      return `<button class="prow" data-act="baulswap" data-arg="${pid}|${id}">${posTag(q)}<span class="pname">${esc(q.name)}<small>Forma ${cond(id)}% · cobras ${money(v)}</small></span><span class="ovr">${ovrOf(id, t)}</span></button>`; }).join('')}</div>
+    <div style="margin-top:12px"><button class="btn ghost" data-act="close">Cancelar</button></div>`;
+}
 function squadView() {
   const t = D.my, avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length);
   const wages = t.squad.reduce((a, id) => a + E.wage(E.pval(id, D.Sx, t.xp?.[id] || 0)), 0);
-  return `<div class="grid"><section class="panel"><div class="ph"><h3>Plantilla · ${t.squad.length}/${SQ_MAX}</h3><span class="mute small">Media ${avg}</span></div>${squadList(t)}</section>
+  return `${baulHTML(t)}<div class="grid"><section class="panel"><div class="ph"><h3>Plantilla · ${t.squad.length}/${SQ_MAX}</h3><span class="mute small">Media ${avg}</span></div>${squadList(t)}</section>
   <section class="panel"><h3>Resumen</h3><div class="kv" style="margin-top:10px"><div><b>${money(t.squad.reduce((a, id) => a + E.pval(id, D.Sx, t.xp?.[id] || 0), 0))}</b><span>Valor de la plantilla</span></div><div><b>${money(wages)}</b><span>Salarios por jornada</span></div><div><b>${t.squad.filter(id => status(id)).length}</b><span>Bajas</span></div></div>
   <p class="small mute" style="margin-top:12px">Toca un jugador para ver sus números, venderlo o liberarlo. Mínimo ${SQ_MIN} jugadores, máximo ${SQ_MAX}.</p></section></div>`;
 }
@@ -1431,6 +1475,7 @@ function modal() {
   if (m.type === 'espwin') { const p = E.player(m.pid); return `<div class="ov rl-ov" data-act="ovclose"><div class="esp-win esp-win-${p.esp}" role="dialog" aria-modal="true" aria-label="${esc(p.name)}"><div class="rl-rays"></div>${espCard(m.pid, 'big')}<h2>¡${esc(p.name)}!</h2><p>Nueva ${p.esp === 'ley' ? 'leyenda' : 'carta de héroe'} en tu plantilla.</p><button class="btn y" data-act="close">¡Vamos!</button></div></div>`; }
   if (m.type === 'pack') return `<div class="ov pack-ov"><div class="pack-sheet" role="dialog" aria-modal="true" aria-label="Abriendo ${PACKS[m.kind].name}">${packModal(m)}</div></div>`;
   if (m.type === 'player') inner = playerModal(m.id);
+  if (m.type === 'baulswap') inner = baulSwapModal(m.pid);
   if (m.type === 'auction') { const p = E.player(m.id), v = E.pval(m.id, D.Sx, D.my.xp?.[m.id] || 0); let dv = 720; try { dv = +localStorage.getItem('auc-dur') || 720; } catch (e) {}
     inner = `<h2>Subastar a ${esc(p.name)}</h2><p class="mute">Precio de salida: <b>${money(E.r1(v * .6))}</b> (60% de su valor). Pujan tus amigos y los equipos de la IA que necesiten un ${esc(p.pos)}. Se lo lleva la puja más alta.</p>
     <label class="f">Duración<select id="auc-dur">${AUC_DUR.map(([k, l]) => `<option value="${k}" ${k === dv ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1453,7 +1498,9 @@ function modal() {
 function playerModal(id) {
   const p = E.player(id), own = ownerOf(id), mine = own && D.my && own.id === D.my.id, o = ovrOf(id, own), a = E.age(p, D.Sx), v = E.value(o, a), st = D.stats[id] || {}, ss = own ? status(id) : null;
   let acts = '';
-  if (D.my && !own && p.esp) acts = `<p class="small mute">Solo se consigue en su subasta especial, en el sobre de oro o como premio de campeón.</p>`;
+  const inBaul = !own && D.teams.find(t => (t.baul || []).some(b => b.pid === id));
+  if (inBaul) acts = inBaul.id === D.my?.id ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" data-act="baulin" data-arg="${id}">Fichar desde el baúl</button><button class="btn ghost" data-act="baulsell" data-arg="${id}">Vender al 80 %</button></div>` : `<p class="small mute">🧳 Está en el baúl de ${esc(inBaul.name)}.</p>`;
+  else if (D.my && !own && p.esp) acts = `<p class="small mute">Solo se consigue en su subasta especial, en el sobre de oro o como premio de campeón.</p>`;
   else if (D.my && !own) acts = `<button class="btn y" data-act="buyfree" data-arg="${id}" ${canAfford(v) && D.my.squad.length < SQ_MAX ? '' : 'disabled'}>Fichar por ${money(v)}</button>`;
   else if (D.my && own && !mine) acts = own.owner ? `<button class="btn y" data-act="offer" data-arg="${id}">Hacer oferta</button>` : `<button class="btn y" data-act="buyai" data-arg="${id}" ${canAfford(E.r1(v * 1.35)) && D.my.squad.length < SQ_MAX && own.squad.length > 17 ? '' : 'disabled'}>Comprar por ${money(E.r1(v * 1.35))}</button>${own.squad.length <= 17 ? '<p class="small mute">La IA no vende: se quedaría corta de plantilla.</p>' : ''}`;
   else if (mine) acts = `${ss && ss.why === 'Lesión' ? `<button class="btn y" data-act="heal" data-arg="${id}">Curar · ${D.my.items?.cura > 0 ? 'bono' : '4 tokens'}</button>` : ''}${!ss && cond(id) < 100 ? `<button class="btn y" data-act="boost" data-arg="${id}">Forma al 100% · ${D.my.items?.forma > 0 ? 'bono' : '2 tokens'}</button>` : ''}<button class="btn" data-act="auction" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Subastar 30 min</button>${espOf(id) ? '' : `<button class="btn ghost" data-act="release" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Liberar y cobrar ${money(E.r1(v * .5))}</button>`}`;
@@ -1741,7 +1788,7 @@ const ledgerAdd = (t, amt, why) => capLog([...(t.ledger || []), { d: Date.now(),
 async function buyFree(pid) {
   if (espOf(pid)) return toast('Las leyendas y los héroes no se fichan como libres');
   const v = E.pval(pid, D.Sx, 0), t = D.my;
-  if (!canAfford(v) || t.squad.length >= SQ_MAX) return;
+  if (!canAfford(v) || t.squad.length >= SQ_MAX || D.owned.has(pid)) return;
   if (!(await lockPlayer(pid))) return toast('Otro mánager está fichándolo ahora mismo');
   if (D.owned.has(pid)) return toast('Ya lo ha fichado otro');
   await saveTeam(t.id, { squad: [...t.squad, pid], ledger: ledgerAdd(t, -v, 'Fichaje: ' + E.player(pid).name) });
@@ -1838,6 +1885,8 @@ const ACT = {
   focus: f => { S.focus = f; render(); }, train: doTrain,
   buyfree: id => { const p = E.player(id), v = E.pval(id, D.Sx, 0); ask('Fichar a ' + p.name, `Cuesta ${money(v)} y cobrará ${moneyK(E.wage(v))} por jornada. Te quedarán ${money(D.fin(D.myIdx).cash - v)}.`, 'Fichar', () => buyFree(id)); },
   buyai: id => { const own = ownerOf(id), price = E.r1(E.pval(id, D.Sx, own.xp?.[id] || 0) * 1.35); ask('Comprar a ' + E.player(id).name, `${own.name} lo vende por ${money(price)}. Te quedarán ${money(D.fin(D.myIdx).cash - price)}.`, 'Comprar', () => buyAI(id)); },
+  baulin: id => baulIn(id), baulsell: id => ask('Vender del baúl', `Vendes a ${E.player(id).name} por ${money(E.r1(E.pval(id, D.Sx, 0) * .8))} (80 % de su valor).`, 'Vender', () => baulSell(id)), baulswap: a => { const [pid, out] = a.split('|'); baulIn(pid, out); },
+  gobaul: () => { S.modal = null; S.view = 'equipo'; S.sub = 'squad'; render(); window.scrollTo(0, 0); },
   release: id => { const v = E.r1(E.pval(id, D.Sx, D.my.xp?.[id] || 0) * .5); ask('Liberar a ' + E.player(id).name, `Se va al mercado de agentes libres y cobras ${money(v)}. Cualquiera podrá ficharlo.`, 'Liberar', () => release(id), true); },
   offer: id => { S.modal = { type: 'offer', id, val: E.pval(id, D.Sx, ownerOf(id).xp?.[id] || 0) }; render(); },
   sendoffer: sendOffer, offok: acceptOffer, offno: id => setOffer(id, 'no'), offcancel: id => write('ofertas/' + id, () => S.db.doc('ofertas/' + id).delete()),
