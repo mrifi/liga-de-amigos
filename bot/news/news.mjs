@@ -19,6 +19,27 @@ const LINE = { POR: 'G', DFC: 'D', LD: 'D', LI: 'D', CAD: 'D', CAI: 'D', MCD: 'M
 /* ---------------- plantillas (HTML) ---------------- */
 const crest = (t, size = 150) => { const [a, b] = t?.colors || ['#334', '#fff']; return `<div style="width:${size}px;height:${Math.round(size * 1.13)}px;margin:0 auto;background:${esc(a)};color:${esc(b)};clip-path:polygon(50% 0,100% 12%,100% 60%,50% 100%,0 60%,0 12%);display:grid;place-items:center;font-family:Anton;font-size:${Math.round(size * .37)}px">${esc(t?.short || '???')}</div>`; };
 const T = {
+  /* posiciones secundarias: d = { titulo, sub, players: [{ name, team, pos: [..] }], pie } */
+  posiciones: d => { const C = { POR: '#f59e0b', DFC: '#2563eb', LD: '#2563eb', LI: '#2563eb', MCD: '#16a34a', MC: '#16a34a', MCO: '#16a34a', ED: '#dc2626', EI: '#dc2626', DC: '#dc2626' };
+    return `<section class="c pt" id="n24" style="background:radial-gradient(130% 80% at 80% 0%,#14532d 0%,#0a1f14 50%,#050d09 100%);color:#fff">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 26px)"></div>
+    <div style="position:absolute;left:64px;right:64px;top:70px"><div style="display:inline-block;background:#facc15;color:#111;font:800 24px P;letter-spacing:.16em;padding:8px 18px;border-radius:8px">${esc(d.kicker)}</div>
+      <div style="font:400 112px/0.95 Anton;margin-top:22px">${esc(d.titulo)}</div><div style="font:600 32px/1.3 P;color:#bbf7d0;margin-top:16px">${esc(d.sub)}</div></div>
+    <div style="position:absolute;left:64px;right:64px;top:470px;display:grid;grid-template-columns:1fr 1fr;gap:18px">${d.players.map(p => `<div style="background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.12);border-radius:18px;padding:18px 20px">
+      <div style="font:700 30px/1.1 P;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><div style="font:600 19px P;color:#94a3b8;margin:4px 0 12px">${esc(p.team || '')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${p.pos.map((x, i) => `<span style="font:400 30px/1 Anton;padding:8px 14px;border-radius:9px;background:${i ? 'transparent' : C[x]};border:3px solid ${C[x]};color:#fff">${x}</span>`).join('')}</div></div>`).join('')}</div>
+    <div style="position:absolute;left:64px;right:64px;bottom:60px;display:flex;align-items:center;gap:18px;background:rgba(250,204,21,.12);border:2px solid rgba(250,204,21,.5);border-radius:16px;padding:18px 22px"><span style="font:400 64px/1 Anton;color:#facc15">100%</span><span style="font:600 26px/1.3 P">${esc(d.pie)}</span></div></section>`; },
+  /* comparativa de formaciones: d = { titulo, sub, forms: [{ name, tag, slots: [[x, y, pos]] }], pie } */
+  formaciones: d => { const C = { POR: '#f59e0b', DFC: '#2563eb', LD: '#2563eb', LI: '#2563eb', MCD: '#0d9488', MC: '#16a34a', MCO: '#65a30d', ED: '#dc2626', EI: '#dc2626', DC: '#dc2626' };
+    const pitch = f => `<div style="flex:1;display:flex;flex-direction:column;gap:12px"><div style="text-align:center"><div style="font:400 50px/1 Anton">${esc(f.name)}</div><div style="font:700 20px P;color:${f.hl ? '#facc15' : '#94a3b8'};letter-spacing:.12em">${esc(f.tag)}</div></div>
+      <div style="position:relative;aspect-ratio:68/90;border-radius:16px;border:3px solid ${f.hl ? '#facc15' : 'rgba(255,255,255,.25)'};background:repeating-linear-gradient(0deg,#1f6b37 0 9%,#1b5e31 9% 18%);overflow:hidden">
+        <div style="position:absolute;left:0;right:0;top:50%;height:3px;background:rgba(255,255,255,.4)"></div><div style="position:absolute;left:50%;top:50%;width:90px;height:90px;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.4);border-radius:50%"></div>
+        <div style="position:absolute;left:25%;right:25%;top:0;height:14%;border:3px solid rgba(255,255,255,.4);border-top:0"></div><div style="position:absolute;left:25%;right:25%;bottom:0;height:14%;border:3px solid rgba(255,255,255,.4);border-bottom:0"></div>
+        ${f.slots.map(([x, y, pos]) => `<div style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:${C[pos]};border:3px solid ${f.diff && f.diff.includes(pos) ? '#facc15' : '#fff'};box-shadow:${f.diff && f.diff.includes(pos) ? '0 0 18px #facc15' : '0 3px 8px rgba(0,0,0,.5)'};display:grid;place-items:center;font:400 ${pos.length > 2 ? 21 : 25}px Anton;color:#fff">${pos}</div>`).join('')}</div></div>`;
+    return `<section class="c pt" id="n25" style="background:linear-gradient(180deg,#0b1a12 0%,#050d09 100%);color:#fff">
+    <div style="text-align:center;padding-top:50px"><div style="font:700 24px P;letter-spacing:.3em;color:#86efac">${esc(d.sub)}</div><div style="font:400 96px/1 Anton;margin-top:8px">${esc(d.titulo)}</div></div>
+    <div style="position:absolute;left:56px;right:56px;top:240px;display:flex;gap:30px">${d.forms.map(pitch).join('')}</div>
+    <div style="position:absolute;left:56px;right:56px;bottom:56px;text-align:center;font:600 28px/1.35 P;color:#e2e8f0">${esc(d.pie)}</div></section>`; },
   /* aviso genérico: d = { kicker, titulo, lines: [texto], pie, color } */
   aviso: d => `<section class="c pt" id="n22" style="background:radial-gradient(120% 75% at 50% 0%,${d.color || '#1e2a6b'} 0%,#0b1033 55%,#050817 100%);color:#fff">
     <div style="position:absolute;left:70px;right:70px;top:90px"><div style="display:inline-block;background:#facc15;color:#111;font:800 26px P;letter-spacing:.14em;padding:8px 18px;border-radius:8px">${esc(d.kicker)}</div>
