@@ -165,7 +165,7 @@ function upcoming(lg) {
   for (let md = 1; md <= T; md++) out.push({ k: 'jor', id: 's' + c.season + '-m' + md, at: kickAt(lg, md), name: 'Jornada ' + md, md });
   const R = E.cupBracket(c.n, c.seed + ':' + c.season).rounds, step = 4 * R <= T - 3 ? 4 : 2;
   for (let r = 0; r < R; r++) out.push({ k: 'cup', id: 's' + c.season + '-r' + r, at: dayAt(lg, Math.min(T, 4 + step * r)), name: 'Copa · ' + E.cupRoundName(r, R) });
-  if (T >= 9) for (let r = 0; r < 4; r++) out.push({ k: 'cl', id: 's' + c.season + '-r' + r, at: dayAt(lg, 3 + 2 * r), name: r < 3 ? 'Champions · jornada ' + (r + 1) : 'Final de la Champions' });
+  if (T >= 9) for (let r = 0; r < 5; r++) out.push({ k: 'cl', id: 's' + c.season + '-r' + r, at: dayAt(lg, 3 + 2 * r), name: r < 3 ? 'Champions · jornada ' + (r + 1) : r === 3 ? 'Semifinales de la Champions' : 'Final de la Champions' });
   return out.sort((a, b) => a.at - b.at);
 }
 const label = { jor: '⚽', cup: '🏆', cl: '⭐' };
@@ -232,7 +232,7 @@ function onFinal(lg, k, id, d) {
   if (k === 'cup') once(code + ':cuadro:' + id, () => setTimeout(() => sendCuadro(lg, chat, '📋 <b>Así queda el cuadro de la Copa</b>'), 8000));
   if (k === 'cl' && +String(id).split('-r')[1] < 3) once(code + ':grupos:' + id, () => setTimeout(() => sendGrupos(lg, chat, '⭐ <b>Así van los grupos de la Champions</b>'), 8000));
   once(code + ':fin:' + k + id, () => {
-    const title = k === 'jor' ? `⚽ Resultados · Jornada ${d.md}` : k === 'cup' ? `🏆 Copa · ${E.cupRoundName(+String(id).split('-r')[1], E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds)}` : `⭐ Champions`;
+    const title = k === 'jor' ? `⚽ Resultados · Jornada ${d.md}` : k === 'cup' ? `🏆 Copa · ${E.cupRoundName(+String(id).split('-r')[1], E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds)}` : `⭐ Champions · ${(r => r < 3 ? 'Jornada ' + (r + 1) + ' de grupos' : r === 3 ? 'Semifinales' : 'Final')(+String(id).split('-r')[1])}`;
     const lines = d.m.map((m, i) => {
       const hum = isHuman(lg, m.h) || isHuman(lg, m.a), derby = isHuman(lg, m.h) && isHuman(lg, m.a);
       const pn = d.pens && d.pens[i], pen = pn ? ` (pen. ${pn[0]}-${pn[1]})` : '';
@@ -476,7 +476,7 @@ async function clCeremony(lg, chat) {
   }
   const H = d.qual.filter(i => isHuman(lg, i)), same = [0, 1].map(g => H.filter(i => d.groups[g].includes(i)));
   let tail = same.filter(a => a.length >= 2).map(a => `🔥 ${a.map(i => nick(lg, i)).join(' vs ')}: derbi europeo asegurado.`);
-  if (!tail.length && H.length >= 2) tail.push(`🤝 ${H.map(i => nick(lg, i)).join(' y ')} en grupos distintos: solo os podéis ver en la final. Si llegáis.`);
+  if (!tail.length && H.length >= 2) tail.push(`🤝 ${H.map(i => nick(lg, i)).join(' y ')} en grupos distintos: solo os podéis ver en semis o en la final. Si llegáis.`);
   await send(chat, `📋 <b>ASÍ QUEDAN LOS GRUPOS</b>\n\n${d.groups.map((g, gi) => `<b>Grupo ${G[gi]}</b>\n${g.map(i => '• ' + whoAny(lg, i, d.eu)).join('\n')}`).join('\n\n')}\n\n${tail.join('\n')}${tail.length ? '\n' : ''}⭐ Primera jornada: ${dayName(dayAt(lg, 3))} a las ${hhmm(dayAt(lg, 3))}.\n${SITE}`);
 }
 async function cupCeremony(lg, chat) {
@@ -523,9 +523,9 @@ function clGroupsData(lg) {
 }
 function clGroupsText(lg) {
   const g = clGroupsData(lg); if (!g) return '';
-  return '\n\n<b>Grupos</b> (el 1.º de cada grupo va a la final)\n' + g.groups.map((rows, gi) => `<i>Grupo ${'AB'[gi]}</i>\n` + rows.map((r, i) => `${i + 1}. ${r.human ? '<b>' : ''}${esc(r.name)} · ${r.pts} pts${r.human ? '</b>' : ''}`).join('\n')).join('\n');
+  return '\n\n<b>Grupos</b> (los 2 primeros pasan a semis: 1.º contra 2.º del otro grupo)\n' + g.groups.map((rows, gi) => `<i>Grupo ${'AB'[gi]}</i>\n` + rows.map((r, i) => `${i + 1}. ${r.human ? '<b>' : ''}${esc(r.name)} · ${r.pts} pts${r.human ? '</b>' : ''}`).join('\n')).join('\n');
 }
-async function sendGrupos(lg, chat, caption) { try { const g = clGroupsData(lg); if (!g) return; const buf = await renderNews('grupos', { titulo: 'GRUPOS CHAMPIONS', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · JORNADA ' + g.jornada + ' DE 3', groups: g.groups, pie: g.jornada >= 3 ? 'Los líderes se ven en la final' : 'El primero de cada grupo va a la final' }); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('grupos', e.message); } }
+async function sendGrupos(lg, chat, caption) { try { const g = clGroupsData(lg); if (!g) return; const buf = await renderNews('grupos', { titulo: 'GRUPOS CHAMPIONS', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · JORNADA ' + g.jornada + ' DE 3', groups: g.groups, pie: g.jornada >= 3 ? 'Semis: 1.º A vs 2.º B · 1.º B vs 2.º A' : 'Los 2 primeros de cada grupo pasan a semis' }); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('grupos', e.message); } }
 async function sendCuadro(lg, chat, caption) { try { const buf = await renderNews('cuadro', cuadroData(lg)); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('cuadro', e.message); } }
 const cupAtR = (lg, r) => { const R = cupRounds(lg), T = total(lg), step = 4 * R <= T - 3 ? 4 : 2; return dayAt(lg, Math.min(T, 4 + step * r)); };
 const running = {};
@@ -565,9 +565,9 @@ function newsAfter(lg, chat, k, id, d) {
     let sent = 0;
     queueNews(chat, async () => { for (const o of order) { if (sent >= 2) break; const n = await o.f(); if (n) { sent++; await publishNews(chat, n); if (sent < 2) await sleep(60000); } } return null; }, 30000);
   } else {
-    const R = k === 'cup' ? E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds : 4, r = +String(id).split('-r')[1], final = r === R - 1;
+    const R = k === 'cup' ? E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).rounds : 5, r = +String(id).split('-r')[1], final = r === R - 1;
     const comp = k === 'cup' ? (final ? 'Final de Copa' : 'Copa') : (final ? 'Final de la Champions' : 'Champions');
-    const rn = k === 'cup' ? E.cupRoundName(r, R) : r < 3 ? 'jornada ' + (r + 1) : 'final';
+    const rn = k === 'cup' ? E.cupRoundName(r, R) : r < 3 ? 'jornada ' + (r + 1) : r === 3 ? 'semifinales' : 'final';
     queueNews(chat, () => NEWS.portada(lg, d, { comp: final ? comp : comp + ' · ' + rn }), 60000);
     if (!final && Math.random() < .5) queueNews(chat, () => NEWS.radio(lg, { ...d, md: comp }), 4 * 60000);
   }

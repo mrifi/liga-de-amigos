@@ -388,7 +388,7 @@ function trophies(i) {
     if (full && E.table(D.n, docs)[0].t === i) out.push({ k: 'liga', Sx });
     const R = E.cupBracket(D.n, S.cfg.seed + ':' + Sx).rounds, cf = S.cup['s' + Sx + '-r' + (R - 1)];
     if (cf && now >= cf.at + LIVE && E.cupWinner(cf, 0) === i) out.push({ k: 'copa', Sx });
-    const clf = S.cl['s' + Sx + '-r3']; if (clf && now >= clf.at + LIVE && E.cupWinner(clf, 0) === i) out.push({ k: 'champions', Sx });
+    const clf = S.cl['s' + Sx + '-r4']; if (clf && now >= clf.at + LIVE && E.cupWinner(clf, 0) === i) out.push({ k: 'champions', Sx });
     if (full) {
       const g = {}, apps = {}, rs = {}, teamOf = {};
       for (const d of docs) for (const m of d.m) {
@@ -496,9 +496,14 @@ function clState() {
   const gDocs = rounds.filter(R => R.revealed).map(R => R.doc);
   const tables = st.groups.map(g => E.groupTable(g, gDocs));
   const groupsDone = rounds.every(R => R.revealed);
-  const fdoc = S.cl['s' + D.Sx + '-r3'] || null;
-  const fpairs = groupsDone ? [[tables[0][0].t, tables[1][0].t]] : [[undefined, undefined]];
-  const F = { r: 3, name: 'Final', pairs: fdoc ? fdoc.pairs : fpairs, doc: fdoc, at: fdoc ? fdoc.at : clAt(3), revealed: !!fdoc && now >= fdoc.at + LIVE, ready: groupsDone };
+  // semifinales cruzadas: 1.º A contra 2.º B y 1.º B contra 2.º A; luego la final
+  const sdoc = S.cl['s' + D.Sx + '-r3'] || null;
+  const spairs = groupsDone ? [[tables[0][0].t, tables[1][1].t], [tables[1][0].t, tables[0][1].t]] : [[undefined, undefined], [undefined, undefined]];
+  const SF = { r: 3, name: 'Semifinales', pairs: sdoc ? sdoc.pairs : spairs, doc: sdoc, at: sdoc ? sdoc.at : clAt(3), revealed: !!sdoc && now >= sdoc.at + LIVE, ready: groupsDone, ph: [['1.º grupo A', '2.º grupo B'], ['1.º grupo B', '2.º grupo A']] };
+  rounds.push(SF);
+  const fdoc = S.cl['s' + D.Sx + '-r4'] || null;
+  const fpairs = SF.revealed ? [[E.cupWinner(SF.doc, 0), E.cupWinner(SF.doc, 1)]] : [[undefined, undefined]];
+  const F = { r: 4, name: 'Final', pairs: fdoc ? fdoc.pairs : fpairs, doc: fdoc, at: fdoc ? fdoc.at : clAt(4), revealed: !!fdoc && now >= fdoc.at + LIVE, ready: SF.revealed, ph: [['Ganador semi 1', 'Ganador semi 2']] };
   rounds.push(F);
   let champ = null, finalist = null;
   if (F.revealed) { champ = E.cupWinner(F.doc, 0); finalist = F.pairs[0].find(t => t !== champ); }
@@ -512,7 +517,7 @@ function clMoney(i) {
 }
 function clTokens(i) {
   const cs = clState(); if (!cs) return 0; let v = 0;
-  for (const R of cs.rounds) if (R.revealed) R.doc.m.forEach((m, k) => { const p = R.r === 3 && R.doc.pens[k]; const won = (m.h === i && (m.hg > m.ag || (p && p[0] > p[1]))) || (m.a === i && (m.ag > m.hg || (p && p[1] > p[0]))); if (won) v += CL_TOK.win; });
+  for (const R of cs.rounds) if (R.revealed) R.doc.m.forEach((m, k) => { const p = R.r >= 3 && R.doc.pens && R.doc.pens[k]; const won = (m.h === i && (m.hg > m.ag || (p && p[0] > p[1]))) || (m.a === i && (m.ag > m.hg || (p && p[1] > p[0]))); if (won) v += CL_TOK.win; });
   return v + (cs.champ === i ? CL_TOK.champ : 0);
 }
 async function clTick() {
@@ -536,7 +541,7 @@ async function clTick() {
 function clMatchRow(R, h, a, k) {
   const H = teamByIdx(h), A = teamByIdx(a), now = Date.now();
   let sc = new Date(R.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), btn = false;
-  if (R.doc && k >= 0 && now >= R.doc.at) { btn = true; const m = R.doc.m[k]; if (now < R.doc.at + LIVE) { const [x, y] = scoreAt(m, liveMinute(R.doc)); sc = `${x}-${y}<small>vivo</small>`; } else { const p = R.r === 3 && R.doc.pens[k]; sc = `${m.hg}-${m.ag}${p ? `<small>pen ${p[0]}-${p[1]}</small>` : ''}`; } }
+  if (R.doc && k >= 0 && now >= R.doc.at) { btn = true; const m = R.doc.m[k]; if (now < R.doc.at + LIVE) { const [x, y] = scoreAt(m, liveMinute(R.doc)); sc = `${x}-${y}<small>vivo</small>`; } else { const p = R.doc.pens && E.pensOf(R.doc, k); sc = `${m.hg}-${m.ag}${p ? `<small>pen ${p[0]}-${p[1]}</small>` : ''}`; } }
   const mine = D.my && (h === D.myIdx || a === D.myIdx);
   const inner = `<span class="h"><span>${esc(H.name)}</span>${crest(H, 24)}</span><span class="sc ${R.doc && now >= R.doc.at && now < R.doc.at + LIVE ? 'lv' : ''}">${sc}</span><span class="a">${crest(A, 24)}<span>${esc(A.name)}</span></span>`;
   return btn ? `<button class="mrow ${mine ? 'mine' : ''}" data-act="clmatch" data-arg="${R.r}-${k}">${inner}</button>` : `<div class="mrow ${mine ? 'mine' : ''}" style="cursor:default">${inner}</div>`;
@@ -546,14 +551,14 @@ function clView() {
   const cs = clState(), ours = new Set(cs.qual);
   if (clHidden()) {
     const pot = (ids, t) => `<div class="grp">${t}</div><div class="rows">${ids.map(i => { const x = teamByIdx(i); return `<div class="prow" style="cursor:default;grid-template-columns:auto 1fr">${crest(x, 24)}<span>${esc(x.name)}${D.my && i === D.myIdx ? ' <small class="mute">(tú)</small>' : ''}</span></div>`; }).join('')}</div>`;
-    return drawPanel('champions', cs.drawAt, `<p class="small mute" style="margin-top:6px">Dos grupos de 4. Los ganadores juegan la final.${cs.provisional ? ' Los clasificados de tu liga se cierran en el sorteo.' : ''}</p>${pot(cs.qual, 'Bombo 1 · tu liga')}${pot(cs.eu.map(t => t.idx), 'Bombo 2 · Europa')}`);
+    return drawPanel('champions', cs.drawAt, `<p class="small mute" style="margin-top:6px">Dos grupos de 4. Los dos primeros de cada grupo pasan a semifinales (1.º contra el 2.º del otro grupo) y los ganadores juegan la final.${cs.provisional ? ' Los clasificados de tu liga se cierran en el sorteo.' : ''}</p>${pot(cs.qual, 'Bombo 1 · tu liga')}${pot(cs.eu.map(t => t.idx), 'Bombo 2 · Europa')}`);
   }
   const tableHTML = (g, rows, gi) => `<section class="panel"><h3>Grupo ${'AB'[gi]}</h3><div class="scroll"><table><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead><tbody>${rows.map((r, i) => { const t = teamByIdx(r.t); return `<tr class="${D.my && r.t === D.myIdx ? 'me' : ''}"><td>${i + 1}</td><td><span class="tn">${crest(t, 22)}<span>${esc(t.name)}</span>${ours.has(r.t) ? '' : `<span class="tag ia">${esc(t.short)}</span>`}</span></td><td>${r.pj}</td><td>${r.gf - r.gc > 0 ? '+' : ''}${r.gf - r.gc}</td><td>${r.pts}</td></tr>`; }).join('')}</tbody></table></div></section>`;
   const qualTxt = cs.provisional ? 'Clasificados provisionales: se cierran al empezar la primera jornada.' : '';
   let html = `<section class="panel"><div class="comph">${compLogo('champions', 56)}<div><h3>Champions</h3><small class="mute">Temporada ${D.Sx}</small></div></div><ul class="facts"><li>${cs.qual.length} de tu liga + ${cs.eu.length} europeos</li><li>Ganar: +${money(CL_PRIZE.win)} y +${CL_TOK.win} ${IC.gem}</li><li>Campeón: ${money(CL_PRIZE.champ)} y +${CL_TOK.champ} ${IC.gem}</li><li>Finalista: ${money(CL_PRIZE.final)}</li></ul>${qualTxt ? `<p class="small mute">${qualTxt}</p>` : ''}
   ${cs.champ != null ? `<div class="champ" style="margin-top:12px">${prizeImg('champions', 110)}<div>${crest(teamByIdx(cs.champ), 48)}<h2>${esc(teamByIdx(cs.champ).name)}, campeón de la Champions</h2></div></div>` : ''}</section>`;
   html += `<div class="grid">${cs.groups.map((g, gi) => tableHTML(g, cs.tables[gi], gi)).join('')}</div>`;
-  html += `<section class="panel">${cs.rounds.map(R => `<div class="grp">${R.name} · ${fmtKick(R.at)}</div><div class="rows">${R.pairs.map(([h, a], k) => h === undefined ? `<div class="mrow" style="cursor:default"><span class="h"><span>Ganador grupo A</span></span><span class="sc">–</span><span class="a"><span>Ganador grupo B</span></span></div>` : clMatchRow(R, h, a, R.doc ? R.doc.pairs.findIndex(p => p[0] === h && p[1] === a) : -1)).join('')}</div>`).join('')}</section>`;
+  html += `<section class="panel">${cs.rounds.map(R => `<div class="grp">${R.name} · ${fmtKick(R.at)}</div><div class="rows">${R.pairs.map(([h, a], k) => h === undefined ? `<div class="mrow" style="cursor:default"><span class="h"><span>${(R.ph && R.ph[k] || ['Por decidir'])[0]}</span></span><span class="sc">–</span><span class="a"><span>${(R.ph && R.ph[k] || ['', 'Por decidir'])[1]}</span></span></div>` : clMatchRow(R, h, a, R.doc ? R.doc.pairs.findIndex(p => p[0] === h && p[1] === a) : -1)).join('')}</div>`).join('')}</section>`;
   return html;
 }
 /* próximos partidos del míster en las tres competiciones */
@@ -1805,7 +1810,7 @@ const ACT = {
   auction: pid => { S.modal = { type: 'auction', id: pid }; render(); },
   auctiongo: pid => { const m = +($('#auc-dur')?.value || 30); try { localStorage.setItem('auc-dur', m); } catch (e) {} auctionMine(pid, m); },
   cupmatch: a => { const [r, k] = a.split('-').map(Number), id = 's' + D.Sx + '-r' + r, doc = S.cup[id]; if (!doc) return; const m = doc.m[k]; openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts('cup', id, doc, k), speed: 4, manage: manageFor('cup', doc, k), summary: endSummary('cup', doc, { pens: doc.pens && doc.pens[k] }) }); },
-  clmatch: a => { const [r, k] = a.split('-').map(Number), id = 's' + D.Sx + '-r' + r, doc = S.cl[id]; if (!doc) return; const m = doc.m[k]; openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts('cl', id, doc, k), speed: 4, manage: manageFor('cl', doc, k), summary: endSummary('cl', doc, { pens: r === 3 ? doc.pens && doc.pens[k] : null, final: r === 3 }) }); },
+  clmatch: a => { const [r, k] = a.split('-').map(Number), id = 's' + D.Sx + '-r' + r, doc = S.cl[id]; if (!doc) return; const m = doc.m[k]; openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts('cl', id, doc, k), speed: 4, manage: manageFor('cl', doc, k), summary: endSummary('cl', doc, { pens: r === 3 ? doc.pens && doc.pens[k] : null, final: r === 4 }) }); },
   muro: async () => { const el = $('#muro-txt'), txt = (el && el.value || '').trim().slice(0, 180); if (!txt || !D.my) return; const ref = S.db.collection('muro').doc(); await write('muro/' + ref.id, () => ref.set({ id: ref.id, by: S.me, team: D.my.id, txt, t: Date.now() })); el.value = ''; },
   sponsor: id => { const t = D.my, o = E.sponsorOffers(t, D.Sx, D.fans(D.myIdx)).find(x => x.id === id); ask('Firmar con ' + o.name, `${money(o.pm)} por partido${o.pw ? ' y ' + money(o.pw) + ' extra por cada victoria' : ''}, toda la temporada ${D.Sx}.`, 'Firmar', () => saveTeam(t.id, { spon: { ...o, s: D.Sx } })); },
   build: k => { const t = D.my, l = (t.fac || {})[k] || 0, F = E.FAC[k], cost = F.cost[l]; ask(F.n + ' nivel ' + (l + 1), `Cuesta ${money(cost)} y tarda ${12 * (l + 1)} horas. ${F.d}`, 'Construir', () => saveTeam(t.id, { fac: { ...(t.fac || {}), [k]: l + 1 }, build: { k, lvl: l + 1, done: Date.now() + (l + 1) * 43200000 }, ledger: ledgerAdd(t, -cost, 'Obras: ' + F.n + ' ' + (l + 1)) })); },
