@@ -752,6 +752,21 @@ function rulWheel(rot, big, fast) {
     <img class="rl-ring" src="${rulImg(0)}" alt=""><svg class="rl-lights" viewBox="0 0 400 400"><defs><radialGradient id="rlb"><stop offset="0" stop-color="#fffbe6"/><stop offset=".35" stop-color="rgba(255,214,110,.9)"/><stop offset="1" stop-color="rgba(255,180,40,0)"/></radialGradient></defs>${bulbs}</svg>
     <img class="rl-hub" src="${rulImg(2)}" alt=""><img class="rl-ptr"${big ? ' id="rl-ptr"' : ''} src="${rulImg(1)}" alt=""></div>`;
 }
+/* ---------- recompensas de hoy: todo lo gratis del día en un sitio, para que nadie se lo deje ---------- */
+function dailyList(t) {
+  return [
+    { k: 'kit', ico: '🎁', n: 'Botiquín', d: `+${KIT_DAY.forma} bonos de forma ⚡ y +${KIT_DAY.cura} curación ✚`, done: t.botiq === today(), act: 'botiq', arg: '', btn: 'Recoger' },
+    { k: 'pack', ico: '🃏', n: 'Sobre bronce gratis', d: 'Jugador, dinero o un token', done: !packState(t).freeOk, act: 'pack', arg: 'bronce:free', btn: 'Abrir' },
+    { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
+    { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' }
+  ];
+}
+function dailyHTML() {
+  const L = dailyList(D.my), left = L.filter(x => !x.done).length;
+  if (!left) return `<section class="panel daily done"><p class="small" style="margin:0">✅ Recompensas de hoy recogidas. Mañana hay más.</p></section>`;
+  return `<section class="panel daily"><div class="ph"><h3>Recompensas de hoy</h3><span class="tag">${left} pendiente${left > 1 ? 's' : ''}</span></div>
+    ${L.map(x => `<div class="dl-r ${x.done ? 'ok' : ''}"><span class="dl-i">${x.ico}</span><span class="dl-t"><b>${x.n}</b><small>${x.d}</small></span>${x.done ? '<span class="dl-ok">✓</span>' : `<button class="btn y sm" data-act="${x.act}" data-arg="${x.arg}">${x.btn}</button>`}</div>`).join('')}</section>`;
+}
 function rulCard() {
   const st = rulState(D.my);
   return `<section class="panel rl-card"><div class="rl-mini">${rulWheel(S.rulRot ?? -18, false, false)}</div><div class="rl-ci"><h3>Ruleta diaria</h3><p class="small mute">${st.freeOk ? 'Tienes una tirada <b>gratis</b> hoy: dinero, tokens, bonos o un sobre de oro.' : `Gratis ya usada (vuelve mañana). Extra: ${RUL_COST} ${IC.gem}, te quedan ${RUL_MAXPAID - st.paid} hoy.`}</p><button class="btn y" data-act="rulopen">${st.freeOk ? '¡Girar gratis!' : 'Abrir la ruleta'}</button></div></section>`;
@@ -954,7 +969,8 @@ function header() {
   const my = D?.my, cash = my ? D.fin(D.myIdx).cash : null;
   const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>${esc(S.cfg.name)} · T${D.Sx} · J${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)}/${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
   const vales = D && D.my ? Object.values((D.my.packs || {}).vale || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0) : 0, nRul = D && D.my && rulState(D.my).freeOk ? 1 : 0;
-  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nRul ? '<span class="nbadge" aria-label="Tirada gratis en la ruleta">1</span>' : ''}</button>`).join('')}</nav>` : '';
+  const nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
+  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
   return `<header class="top"><div class="row"><div class="club">${title}</div>${cash != null ? `<button class="tokchip" data-act="go" data-arg="club:tok" aria-label="Tokens: ${D.tok(D.myIdx)}">${IC.gem}${D.tok(D.myIdx)}</button><div class="cash ${cash < 0 ? 'neg' : ''}" aria-label="Caja">${IC.coin}${money(cash)}</div>` : ''}</div>${tabs}</header>`;
 }
 function body() {
@@ -1052,13 +1068,12 @@ function homeView() {
   const tired = D.my.squad.filter(id => cond(id) < 75).length;
   if ((D.my.baul || []).length) avisos.push(`<li>🧳 Tienes ${D.my.baul.length} jugador${D.my.baul.length > 1 ? 'es' : ''} en el baúl: fíchalo o véndelo antes de que caduque (Equipo → Plantilla).</li>`);
   if (tired) avisos.push(`<li>⚡ ${tired} jugador${tired > 1 ? 'es' : ''} por debajo del 75 % de forma. Mira «Prepara la jornada» aquí arriba.</li>`);
-  if (D.my.botiq !== today()) avisos.push(`<li>🎁 Tienes el regalo diario del botiquín sin recoger. <button class="btn sm ghost" data-act="botiq">Recoger</button></li>`);
   if (D.my.lastTrain !== today()) avisos.push(`<li>Hoy aún no has entrenado. <button class="btn sm ghost" data-act="go" data-arg="equipo:train">Entrenar</button></li>`);
   if (pend) avisos.push(`<li>Tienes ${pend} oferta${pend > 1 ? 's' : ''} por tus jugadores. <button class="btn sm ghost" data-act="go" data-arg="mercado:ofertas">Ver</button></li>`);
   const cash = D.fin(D.myIdx).cash; if (cash < 0) avisos.push(`<li><b class="neg-amt">Saldo negativo.</b> Vende algún jugador o los salarios te hundirán.</li>`);
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  return `<div class="grid"><div class="stackp">${espClaimHTML()}${dailyHTML()}${liveCompHTML()}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
   <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section>${prensaHTML()}${muroHTML(4)}
   <section class="panel"><h3>Avisos del míster</h3>${avisos.length ? `<ul class="small" style="padding-left:18px;margin:8px 0 0">${avisos.join('')}</ul>` : '<p class="mute small">Todo en orden, míster.</p>'}</section></div></div>`;
 }
