@@ -220,6 +220,9 @@ const ovrOf = (id, t) => E.ovr(id, D.Sx, t?.xp?.[id] || 0);
 const ownerOf = id => D.teams.find(t => t.squad.includes(id)) || null;
 function status(id) { const st = D.state[id]; if (st && st.out >= D.nextMd) return { why: st.why, n: st.out - D.nextMd + 1 }; return null; }
 const cond = id => Math.round(D.state[id]?.cond ?? 100);
+// forma física: chip con rayo y color (no es una barra, para no confundirla con el progreso)
+const condCls = c => c < 60 ? 'r' : c < 80 ? 'a' : 'g';
+const condChip = c => `<span class="cchip ${condCls(c)}" title="Forma física ${c}%">⚡${c}%</span>`;
 function liveMinute(doc) { const now = Date.now(); if (S.rp && S.rp.key === doc.season + '-' + doc.md) { const el = now - S.rp.t0; if (el < 21000) return Math.min(94, Math.floor(el / 20000 * 94)); S.rp = null; } if (now >= doc.at + LIVE) return 99; return Math.max(0, E.minAt(now - doc.at) - 1); }
 function scoreAt(m, min) { let h = 0, a = 0; m.ev.forEach(e => { if (e.t === 'gol' && e.m <= min) e.s ? a++ : h++; }); return [h, a]; }
 
@@ -1048,15 +1051,44 @@ function homeView() {
   D.my.squad.forEach(id => { const s = status(id); if (s) avisos.push(`<li>${ICONS[s.why === 'Lesión' ? 'les' : 'roja']} ${esc(E.player(id).name)}: ${s.why.toLowerCase()}, ${s.n} jornada${s.n > 1 ? 's' : ''}</li>`); });
   const tired = D.my.squad.filter(id => cond(id) < 75).length;
   if ((D.my.baul || []).length) avisos.push(`<li>🧳 Tienes ${D.my.baul.length} jugador${D.my.baul.length > 1 ? 'es' : ''} en el baúl: fíchalo o véndelo antes de que caduque (Equipo → Plantilla).</li>`);
-  if (tired) avisos.push(`<li>${tired} jugador${tired > 1 ? 'es' : ''} por debajo del 75% de forma: piensa en rotar.</li>`);
+  if (tired) avisos.push(`<li>⚡ ${tired} jugador${tired > 1 ? 'es' : ''} por debajo del 75 % de forma. Mira «Prepara la jornada» aquí arriba.</li>`);
+  if (D.my.botiq !== today()) avisos.push(`<li>🎁 Tienes el regalo diario del botiquín sin recoger. <button class="btn sm ghost" data-act="botiq">Recoger</button></li>`);
   if (D.my.lastTrain !== today()) avisos.push(`<li>Hoy aún no has entrenado. <button class="btn sm ghost" data-act="go" data-arg="equipo:train">Entrenar</button></li>`);
   if (pend) avisos.push(`<li>Tienes ${pend} oferta${pend > 1 ? 's' : ''} por tus jugadores. <button class="btn sm ghost" data-act="go" data-arg="mercado:ofertas">Ver</button></li>`);
   const cash = D.fin(D.myIdx).cash; if (cash < 0) avisos.push(`<li><b class="neg-amt">Saldo negativo.</b> Vende algún jugador o los salarios te hundirán.</li>`);
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${main}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
   <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section>${prensaHTML()}${muroHTML(4)}
   <section class="panel"><h3>Avisos del míster</h3>${avisos.length ? `<ul class="small" style="padding-left:18px;margin:8px 0 0">${avisos.join('')}</ul>` : '<p class="mute small">Todo en orden, míster.</p>'}</section></div></div>`;
+}
+/* ---------- botiquín y preparación del partido de liga ---------- */
+const KIT_DAY = { forma: 2, cura: 1 }, KIT_MAX = { forma: 10, cura: 5 };
+function kitHTML(t) {
+  const it = t.items || {}, got = t.botiq === today();
+  return `<div class="kit"><span class="kc"><b>⚡ ${it.forma || 0}</b><small>Bonos de forma</small></span><span class="kc"><b>✚ ${it.cura || 0}</b><small>Curaciones</small></span><span class="kc"><b>🏋 ${it.entreno || 0}</b><small>Entrenos extra</small></span></div>
+    ${got ? `<p class="small mute" style="margin:6px 0 0">Regalo de hoy recogido. Mañana: +${KIT_DAY.forma} ⚡ y +${KIT_DAY.cura} ✚.</p>` : `<button class="btn y" style="width:100%;margin-top:8px" data-act="botiq">🎁 Recoger el regalo de hoy: +${KIT_DAY.forma} ⚡ y +${KIT_DAY.cura} ✚</button>`}`;
+}
+function prepHTML(nx) {
+  const t = D.my; if (!t) return '';
+  const ctx = D.ctx(t), lin = E.resolveLineup(t, ctx), slots = E.FORMS[lin.form], key = D.Sx + ':' + D.nextMd;
+  const boosted = id => (t.boost || {})[id] === key, it = t.items || {};
+  const rot = (lin.rot || []).map(([a, b, pos]) => `<li><b>${pos}</b>: entra ${esc(surname(E.player(b).name))} ${condChip(cond(b))} por ${esc(surname(E.player(a).name))} ${condChip(cond(a))}</li>`).join('');
+  const tired = lin.xi.map((id, i) => id && cond(id) < 80 ? { id, pos: slots[i] } : null).filter(Boolean).sort((a, b) => cond(a.id) - cond(b.id));
+  const inj = t.squad.filter(id => status(id)?.why === 'Lesión');
+  const row = (id, extra, btn) => `<div class="prep-r"><span>${posTag(E.player(id))}<b>${esc(surname(E.player(id).name))}</b> ${extra}</span>${btn}</div>`;
+  const live = nx && nx.live;
+  return `<section class="panel prep"><div class="ph"><h3>${live ? 'Botiquín' : nx ? 'Prepara la jornada ' + nx.md : 'Botiquín'}</h3><button class="btn sm ghost" data-act="go" data-arg="equipo:xi">Alineación</button></div>
+    ${kitHTML(t)}
+    ${!live && nx ? `<div class="grp">Rotación automática</div>
+      <label class="chk"><input type="checkbox" data-chg="trot" ${t.rot !== false ? 'checked' : ''}> Si un titular está por debajo del 80 %, entra el suplente más descansado que rinda más en su puesto</label>
+      ${t.rot !== false ? (rot ? `<ul class="small prep-l">${rot}</ul>` : '<p class="small mute" style="margin:4px 0 0">Con tu once de ahora no hace falta ningún cambio.</p>') : ''}
+      <div class="grp">Titulares cansados${tired.length ? ' · ' + tired.length : ''}</div>
+      ${tired.length ? tired.map(x => row(x.id, condChip(cond(x.id)), boosted(x.id) ? '<span class="small mute">Recargado</span>' : `<button class="btn sm" data-act="boost" data-arg="${x.id}">${it.forma > 0 ? '⚡ Recargar' : '⚡ 2 tokens'}</button>`)).join('')
+        + (tired.length > 1 && it.forma > 1 ? `<button class="btn ghost sm" style="margin-top:6px" data-act="boostall">⚡ Recargar a los ${Math.min(it.forma, tired.length)} más cansados</button>` : '')
+        : '<p class="small mute" style="margin:4px 0 0">Ningún titular por debajo del 80 %. 👌</p>'}` : ''}
+    ${inj.length ? `<div class="grp">Lesionados</div>${inj.map(id => row(id, `<span class="tag inj">${status(id).n}j</span>`, (t.heal || {})[id] === key ? '<span class="small mute">Curado</span>' : `<button class="btn sm" data-act="heal" data-arg="${id}">${it.cura > 0 ? '✚ Curar' : '✚ 4 tokens'}</button>`)).join('')}` : ''}
+    <p class="small mute" style="margin:10px 0 0">Solo cansa la <b>liga</b>: cada partido entero quita unos 26 puntos de forma (29 con presión alta) y entre jornada y jornada se recuperan 18. La Copa y la Champions <b>no cansan</b>. Un bono ⚡ deja al jugador al 100 % para la próxima jornada de liga.</p></section>`;
 }
 function nextBoard(nx) {
   const H = teamByIdx(nx.h), A = teamByIdx(nx.a);
@@ -1124,7 +1156,7 @@ function tokHTML(id, pos, k, i, style) {
   const hintB = hint != null ? `<span class="fitb ${hint >= 99 ? 'ok' : hint >= 84 ? 'mid' : 'bad'}">${hint}%</span>` : '';
   if (!id) return `<button class="tok empty ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="Puesto ${pos || 'suplente'} vacío"><span class="jw">${shirt('#ffffff22', '#ffffff', '+', 44)}${hintB}</span><span class="n">${pos || 'Vacío'}</span></button>`;
   const p = E.player(id), st = status(id), c = cond(id), isGk = p.pos === 'POR', ek = p.esp;
-  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}"><span class="jw">${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 44) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 44)}<span class="tp">${pos || p.pos}</span>${hintB}</span><span class="n">${esc(surname(p.name))}</span>${(() => { const pl = E.posList(p); return pl.length > 1 || (pos && pos !== p.pos) ? `<span class="pal" title="Sus posiciones">${pl.map(x => x === pos ? `<b>${x}</b>` : x).join('·')}</span>` : ''; })()}<span class="e"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span></button>`;
+  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}"><span class="jw">${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 44) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 44)}<span class="tp">${pos || p.pos}</span>${hintB}</span><span class="n">${esc(surname(p.name))}</span>${(() => { const pl = E.posList(p); return pl.length > 1 || (pos && pos !== p.pos) ? `<span class="pal" title="Sus posiciones">${pl.map(x => x === pos ? `<b>${x}</b>` : x).join('·')}</span>` : ''; })()}<span class="ce ${condCls(c)}" title="Forma física">⚡${c}</span></button>`;
 }
 /* perfil de la formación: qué gana y qué pierde en ataque, medio y defensa */
 function formProfHTML(f) {
@@ -1147,6 +1179,7 @@ function lineupView() {
   return `<div class="grid"><section class="panel"><div class="ph"><h3>${nx && !nx.live ? 'Para la jornada ' + nx.md : 'Tu once'}</h3><div style="display:flex;gap:6px"><button class="btn sm ghost" data-act="autoxi">Automática</button></div></div>
   <div class="fields" style="margin-bottom:12px"><label class="f">Formación<select id="t-form" data-chg="form">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
   <label class="f">Mentalidad${sel('t-ment', MENT, tac.ment)}</label><label class="f">Presión${sel('t-press', PRESS, tac.press)}</label><label class="f">Estilo${sel('t-est', EST, tac.est)}</label></div>${formProfHTML(L.form)}
+  ${presetsHTML(L.form, tac)}
   <label class="chk"><input type="checkbox" id="t-auto" data-chg="tauto" ${tac.auto !== false ? 'checked' : ''}> Cambios automáticos por cansancio si no haces ninguno</label>
   ${S.sel ? '' : bar}
   <div class="pitch">${pitchLines()}${toks}</div>
@@ -1155,8 +1188,17 @@ function lineupView() {
   ${S.sel ? bar : ''}
   <div class="str"><div><b>${Math.round(str.A)}</b><span>Ataque</span></div><div><b>${Math.round(str.M)}</b><span>Medio</span></div><div><b>${Math.round(str.D)}</b><span>Defensa</span></div><div><b>${Math.round(str.G)}</b><span>Portería</span></div></div>
   ${outXI ? `<p class="note bad">Tienes ${outXI} jugador${outXI > 1 ? 'es' : ''} no disponible${outXI > 1 ? 's' : ''} en el once. Si no los cambias, entrará el mejor suplente.</p>` : ''}
-  <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. La barrita es su forma física. Los cambios se guardan solos.</p></section>
+  <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. ⚡ es la forma física (verde 80 % o más, ámbar 60-79 %, rojo menos de 60 %). Los cambios se guardan solos.</p></section>
   <section class="panel">${pickerHTML(L)}</section></div>`;
+}
+/* ---------- tácticas guardadas: hasta 3 (formación + mentalidad, presión y estilo), se ponen con un toque ---------- */
+const PRESET_N = ['A', 'B', 'C'];
+const presetTxt = p => `${p.form} · ${MENT[p.tac.ment]} · presión ${PRESS[p.tac.press].toLowerCase()} · ${EST[p.tac.est].toLowerCase()}`;
+const presetSame = (p, form, tac) => p && p.form === form && ['ment', 'press', 'est'].every(k => p.tac[k] === tac[k]);
+function presetsHTML(form, tac) {
+  const ps = D.my.presets || [];
+  return `<div class="grp">Tácticas guardadas <span class="mute small">· un toque para ponerla, 💾 para guardar la actual</span></div><div class="presets">${PRESET_N.map((n, i) => { const p = ps[i];
+    return `<div class="pre ${presetSame(p, form, tac) ? 'on' : ''}">${p ? `<button class="pre-b" data-act="preset" data-arg="${i}"><b>${n}</b><span>${esc(presetTxt(p))}</span></button>` : `<span class="pre-b empty"><b>${n}</b><span>Vacía</span></span>`}<button class="pre-s" data-act="presetsave" data-arg="${i}" title="Guardar la táctica actual en ${n}" aria-label="Guardar la táctica actual en ${n}">💾</button></div>`; }).join('')}</div>`;
 }
 function pitchLines() { return `<svg class="lines" viewBox="0 0 68 88" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff8c" stroke-width=".5"><rect x="2" y="2" width="64" height="84"/><line x1="2" y1="44" x2="66" y2="44"/><circle cx="34" cy="44" r="7"/><rect x="16" y="2" width="36" height="13"/><rect x="25" y="2" width="18" height="5"/><rect x="16" y="73" width="36" height="13"/><rect x="25" y="81" width="18" height="5"/></g></svg>`; }
 function pickerHTML(L) {
@@ -1211,7 +1253,7 @@ function squadList(t, actPrefix) {
 function playerRow(id, t, extra) {
   const p = E.player(id), own = t || (D.owned.has(id) ? ownerOf(id) : null), st = D.owned.has(id) ? status(id) : null, o = ovrOf(id, own), v = E.value(o, E.age(p, D.Sx)), c = cond(id);
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'], gk = p.pos === 'POR', k = p.esp;
-  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? `<span class="cond"><i style="width:${c}%;${c < 75 ? 'background:var(--warn)' : ''}"></i></span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
+  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? condChip(c) : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
 }
 /* ---------- baúl: jugadores de sobres con la plantilla llena (máx. 3, 72 h; luego se venden al 80 %) ---------- */
 const BAUL_MAX = 3, BAUL_MS = 72 * 3600000;
@@ -1710,12 +1752,15 @@ function openTacPanel(info, mg, okey) {
     const pl = E.player(p.id), gk = p.pos === 'POR', en = energy(p), sel = st.sel === p.id || st.bsel === p.id;
     return `<button class="tok tt ${cls} ${sel ? 'sel' : ''}" style="${style}" data-tp="${key}:${p.id}" aria-label="${esc(pl.name)}, ${p.pos || pl.pos}">
       <span class="jw">${shirt(gk ? '#facc15' : c1, gk ? '#111111' : c2, ovrOf(p.id, t), key === 'bn' ? 40 : 42)}${p.badge ? `<span class="tbadge ${p.badge.c}">${p.badge.t}</span>` : ''}<span class="tp">${p.pos || pl.pos}${p.arrow || ''}</span></span>
-      <span class="n">${esc(surname(pl.name))}</span><span class="e"><i style="width:${en}%;${en < 60 ? 'background:var(--red)' : en < 75 ? 'background:var(--amber)' : ''}"></i></span></button>`;
+      <span class="n">${esc(surname(pl.name))}</span><span class="ce ${condCls(en)}" title="Forma física">⚡${en}</span></button>`;
   };
   function render() {
     const outs = outIds(), ins = inIds(), used = info.used + pend.length, left = Math.max(0, 5 - used);
     const field = info.on.filter(p => !outs.has(p.id)).map(p => ({ ...p }));
     pend.forEach(x => { const o = info.on.find(p => p.id === x.out); if (o) field.push({ ...o, id: x.in, min0: x.m, badge: { c: 'pend', t: 'min ' + x.m } }); });
+    // formación elegida pero aún sin aplicar: se dibuja ya cómo quedaría cada uno en la nueva pizarra
+    if (st.form !== info.form && E.FORMS[st.form]) { const sl = E.FORMS[st.form], co = E.COORD[st.form], done = new Set();
+      sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0)).forEach(({ pos, i }) => { let b = null, bv = -1; for (const p of field) { if (done.has(p)) continue; const pl = E.player(p.id), v = (pl.base || 75) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } } if (b) { done.add(b); b.pos = pos; b.x = co[i][0]; b.y = co[i][1]; } }); }
     const selP = field.find(p => p.id === st.sel), bench = info.bench.filter(id => !ins.has(id));
     const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', `left:${(7 + p.x * .86).toFixed(1)}%;top:${(5 + p.y * .88).toFixed(1)}%`, p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
     const btoks = bench.map(id => { const pl = E.player(id); return tokB({ id, pos: '', min0: info.mnow }, selP ? fitClass(id, selP.pos) : '', '', 'bn'); }).join('') || '<p class="small mute" style="margin:8px">No te quedan suplentes.</p>';
@@ -1729,10 +1774,11 @@ function openTacPanel(info, mg, okey) {
     const tacDirty = ['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k]) || st.form !== info.form;
     ov.innerHTML = `<div class="tacbox">
       <div class="tach"><div><b>Tácticas y cambios</b><small>Minuto ${info.mnow}' · Cambios ${used}/5 · lo que hagas entra en el minuto ${info.next}</small></div><button class="mvx" data-ta="close" aria-label="Cerrar">${IC.x}</button></div>
-      <div class="pitch tpitch">${pitchLines()}${toks}</div>
+      ${st.form !== info.form ? `<p class="small" style="margin:0 0 6px;color:var(--amber)">Vista previa con ${st.form}: pulsa «Aplicar táctica» para que entre en el partido.</p>` : ''}<div class="pitch tpitch">${pitchLines()}${toks}</div>
       <div class="grp">Banquillo · ${left} cambio${left === 1 ? '' : 's'} disponible${left === 1 ? '' : 's'}</div><div class="tbench">${btoks}</div>
       ${bar}
       <div class="grp">Táctica</div>
+      ${(D.my.presets || []).some(Boolean) ? `<div class="presets live">${(D.my.presets || []).map((p, i) => p ? `<div class="pre ${presetSame(p, info.form, info.tac) ? 'on' : ''}"><button class="pre-b" data-tpre="${i}"><b>${PRESET_N[i]}</b><span>${esc(presetTxt(p))}</span></button></div>` : '').join('')}</div>` : '<p class="small mute" style="margin:0 0 8px">Consejo: guarda hasta 3 tácticas en Alineación y aquí las pones con un toque.</p>'}
       <div class="ttac"><label>Mentalidad</label>${seg('ment', MENT)}<label>Presión</label>${seg('press', PRESS)}<label>Estilo</label>${seg('est', EST)}
         <label>Formación</label><div class="tseg tform">${Object.keys(E.FORMS).map(f => `<button data-tf="${f}" aria-pressed="${st.form === f}">${f}</button>`).join('')}</div>
         <button class="btn" data-ta="tac" ${tacDirty ? '' : 'disabled'}>${tacDirty ? 'Aplicar táctica' : 'Sin cambios en la táctica'}</button></div></div>`;
@@ -1753,6 +1799,13 @@ function openTacPanel(info, mg, okey) {
     }
     if (b.dataset.tk) { const [k, v] = b.dataset.tk.split(':'); st.tac[k] = v; return render(); }
     if (b.dataset.tf) { st.form = b.dataset.tf; return render(); }
+    if (b.dataset.tpre != null) {
+      const p = (D.my.presets || [])[+b.dataset.tpre]; if (!p) return;
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      if (['ment', 'press', 'est'].some(k => p.tac[k] !== info.tac[k])) mg.onOrder({ k: 'tac', tac: { ...p.tac }, m: m0 });
+      if (p.form !== info.form) mg.onOrder({ k: 'form', form: p.form, m: m0 });
+      st.tac = { ...p.tac }; st.form = p.form; info.tac = { ...p.tac }; info.form = p.form; toast('Táctica ' + PRESET_N[+b.dataset.tpre] + ': entra en el minuto ' + m0); return render();
+    }
     const a = b.dataset.ta;
     if (a === 'close') return close();
     if (a === 'cancel') { st.sel = st.bsel = null; return render(); }
@@ -1904,6 +1957,12 @@ const ACT = {
   finishbuild: () => { const t = D.my, b = t.build; if (!b) return; const n = Math.ceil((b.done - Date.now()) / 43200000) * 2; spendTok(n, 'Terminar obras', { build: { ...b, done: Date.now() - 1 } }); },
   daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = Math.min(5, streak); saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario') }).then(() => toast('+' + n + ' tokens')); },
   boost: id => (D.my.items?.forma > 0 ? saveTeam(D.my.id, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd }, items: { ...D.my.items, forma: D.my.items.forma - 1 } }) : spendTok(2, 'Forma: ' + E.player(id).name, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd } })).then(x => x !== null && toast(E.player(id).name + ' llegará al 100% al próximo partido')),
+  botiq: () => { const t = D.my; if (t.botiq === today()) return; const it = { ...(t.items || {}) }; it.forma = Math.min(KIT_MAX.forma, (it.forma || 0) + KIT_DAY.forma); it.cura = Math.min(KIT_MAX.cura, (it.cura || 0) + KIT_DAY.cura); saveTeam(t.id, { botiq: today(), items: it }).then(() => toast('🎁 +' + KIT_DAY.forma + ' ⚡ y +' + KIT_DAY.cura + ' ✚')); },
+  preset: i => { const p = (D.my.presets || [])[+i]; if (!p) return; if (p.form !== S.lin.form) changeForm(p.form); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ...p.tac } }).then(() => { toast('Táctica ' + PRESET_N[+i] + ' puesta'); render(); }); },
+  presetsave: i => { const L = S.lin, tac = D.my.tac || { ment: 'equ', press: 'med', est: 'mix' }, ps = [...(D.my.presets || [])]; while (ps.length < +i) ps.push(null); ps[+i] = { form: L.form, tac: { ment: tac.ment, press: tac.press, est: tac.est } }; saveTeam(D.my.id, { presets: ps }).then(() => { toast('💾 Guardada como táctica ' + PRESET_N[+i]); render(); }); },
+  boostall: () => { const t = D.my, ctx = D.ctx(t), lin = E.resolveLineup(t, ctx), key = D.Sx + ':' + D.nextMd, it = { ...(t.items || {}) }, b = { ...(t.boost || {}) };
+    const ids = lin.xi.filter(id => id && cond(id) < 80 && b[id] !== key).sort((x, y) => cond(x) - cond(y)).slice(0, it.forma || 0); if (!ids.length) return;
+    ids.forEach(id => { b[id] = key; }); it.forma -= ids.length; saveTeam(t.id, { boost: b, items: it }).then(() => toast('⚡ ' + ids.length + ' jugadores al 100 %')); },
   heal: id => (D.my.items?.cura > 0 ? saveTeam(D.my.id, { heal: { ...(D.my.heal || {}), [id]: D.Sx + ':' + D.nextMd }, items: { ...D.my.items, cura: D.my.items.cura - 1 } }) : spendTok(4, 'Curación: ' + E.player(id).name, { heal: { ...(D.my.heal || {}), [id]: D.Sx + ':' + D.nextMd } })).then(x => x !== null && toast(E.player(id).name + ' estará disponible')),
   train2: () => { if (D.my.lastTrain2 === today()) return; if (D.my.items?.entreno > 0) return saveTeam(D.my.id, { lastTrain2: today(), lastTrain: '', items: { ...D.my.items, entreno: D.my.items.entreno - 1 } }); spendTok(2, 'Entrenamiento extra', { lastTrain2: today(), lastTrain: '' }); },
   color: i => { S.pickColor = +i; document.querySelectorAll('.colors button').forEach((b, k) => b.setAttribute('aria-pressed', k === +i)); },
@@ -1922,6 +1981,7 @@ document.addEventListener('change', e => {
   if (k === 'form') return changeForm(v);
   if (k.startsWith('t-')) { const tac = { ...(D.my.tac || { ment: 'equ', press: 'med', est: 'mix' }), [k.slice(2)]: v }; saveTeam(D.my.id, { tac }); return; }
   if (k === 'price') { clearTimeout(ACT.pt); ACT.pt = setTimeout(() => saveTeam(D.my.id, { price: +v }), 300); return; }
+  if (k === 'trot') { saveTeam(D.my.id, { rot: e.target.checked }); return; }
   if (k === 'tauto') { saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), auto: e.target.checked } }); return; }
   if (k === 'fpos') S.fpos = v; if (k === 'sort') S.sort = v; if (k === 'mteam') S.otherTeam = v;
   render();

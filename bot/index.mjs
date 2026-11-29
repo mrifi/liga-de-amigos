@@ -178,6 +178,21 @@ function upcoming(lg) {
   return out.sort((a, b) => a.at - b.at);
 }
 const label = { jor: '⚽', cup: '🏆', cl: '⭐' };
+// aviso de cansancio antes de la jornada de liga: titulares por debajo del 80 % (después de la rotación automática)
+function tiredLines(lg, ev) {
+  if (ev.k !== 'jor') return [];
+  try {
+    const S = lg.cfg.season, docs = Object.values(lg.jor || {}).filter(d => d && d.fin && +d.season === +S && +d.md < ev.md && Array.isArray(d.m)).sort((a, b) => a.md - b.md);
+    const teams = teamsArr(lg), state = E.deriveState(docs, E.adjOf(teams)), fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + S)[ev.md - 1] || [];
+    const out = [];
+    fx.flat().filter(i => isHuman(lg, i)).forEach(i => {
+      const t = teams[i]; if (!t) return;
+      const ctx = E.makeCtx(t, S, state, ev.md), lin = E.resolveLineup(t, ctx), tired = lin.xi.filter(id => id && ctx.cond(id) < 80).length, rot = (lin.rot || []).length;
+      if (tired || rot) out.push(`⚡ <b>${esc(t.name)}</b>: ${tired ? `${tired} titular${tired > 1 ? 'es' : ''} por debajo del 80 %` : 'once descansado'}${rot ? ` (la rotación automática hace ${rot} cambio${rot > 1 ? 's' : ''})` : ''}`);
+    });
+    return out;
+  } catch (e) { console.error('tiredLines', e.message); return []; }
+}
 function humanPairs(lg, ev) {
   let fx = [];
   if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season)[ev.md - 1] || [];
@@ -221,8 +236,8 @@ function tick() {
       const store = lg[ev.k]; if (store[ev.id]?.fin) continue;
       const dt = ev.at - now;
       if (dt <= 10 * 60000 && dt > 7 * 60000) once(code + ':pre:' + ev.k + ev.id, () => {
-        const ps = humanPairs(lg, ev);
-        send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}\nVedlo en directo: quien esté conectado juega con <b>+8% de posesión</b>.\n${SITE}`);
+        const ps = humanPairs(lg, ev), tl = tiredLines(lg, ev);
+        send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado juega con <b>+8% de posesión</b>.\n${SITE}`);
       });
       if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
       if (ev.k === 'jor' && dt <= 3 * 3600000 && dt > 20 * 60000) { const pv = previa(lg, ev); if (pv) once(code + ':pv:' + ev.id, () => { send(chat, pv); derbyPairs(lg, ev).forEach(([h, a]) => queueNews(chat, () => NEWS.caraacara(lg, ev, h, a), 20000)); }); }

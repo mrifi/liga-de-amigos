@@ -41,6 +41,8 @@
   }
   function segDist(ax, ay, bx, by, px, py) { const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, f = clamp(((px - ax) * dx + (py - ay) * dy) / L2, 0, 1); return { d: Math.hypot(ax + dx * f - px, ay + dy * f - py), f }; }
 
+  // dónde juega un jugador en el segundo t (tras los cambios de formación que haya habido)
+  const curSpot = (p, t) => { let c = p.b0 || p; for (const x of p.sch || []) if (x.t <= t) c = x; return c; };
   function build(m) {
     const R = E.rng('viz2:' + (m.sd || '') + ':' + m.h + ':' + m.a);
     const P = {}, side = [[], []];
@@ -50,6 +52,7 @@
         if (!id) return; const pos = slots[i];
         let num = (STD[pos] || []).find(n => !used.has(n)); if (num == null) { num = 12; while (used.has(num)) num++; } used.add(num);
         const p = { id, s, pos, w: co[i][0] / 100, d: (100 - co[i][1]) / 100, num, from: -1, to: 1e9, h: (E.hash(id) % 1000) / 1000 * 6.28, fwd: /DC|ED|EI|MCO/.test(pos) };
+        p.b0 = { pos: p.pos, w: p.w, d: p.d, fwd: p.fwd }; p.sch = [];
         P[id] = p; side[s].push(p);
       });
       side[s].used = used;
@@ -58,9 +61,20 @@
     const evT = evs.map(e => { k = e.m === lastM ? k + 1 : 0; lastM = e.m; let tt = rOf(e.m) + k * 2.6; if (tt > RH - 3 && tt < RH + HT_S + 5) tt = e.m <= 45 ? Math.min(tt, RH - 3) : RH + HT_S + 5 + k * 2.6; return { ...e, tt }; });
     for (const e of evT) {
       if (e.t === 'cam' && P[e.q]) {
-        const out = P[e.q]; out.to = e.tt; const used = side[e.s].used; let num = 12; while (used.has(num)) num++; used.add(num);
-        const p = { id: e.p, s: e.s, pos: out.pos, w: out.w, d: out.d, num, from: e.tt, to: 1e9, h: (E.hash(e.p) % 1000) / 1000 * 6.28, fwd: out.fwd };
+        const out = P[e.q], oc = curSpot(out, e.tt); out.to = e.tt; const used = side[e.s].used; let num = 12; while (used.has(num)) num++; used.add(num);
+        const p = { id: e.p, s: e.s, pos: oc.pos, w: oc.w, d: oc.d, num, from: e.tt, to: 1e9, h: (E.hash(e.p) % 1000) / 1000 * 6.28, fwd: oc.fwd };
+        p.b0 = { pos: p.pos, w: p.w, d: p.d, fwd: p.fwd }; p.sch = [];
         P[e.p] = p; side[e.s].push(p);
+      }
+      // cambio de formación en pleno partido: cada jugador pasa al puesto de la nueva pizarra (igual que hace el motor)
+      if (e.t === 'tac' && e.form && E.FORMS[e.form]) {
+        const sl = E.FORMS[e.form], co = E.COORD[e.form], act = side[e.s].filter(p => p.from <= e.tt && e.tt < p.to), done = new Set();
+        const ord = sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0));
+        for (const { pos, i } of ord) {
+          let b = null, bv = -1;
+          for (const p of act) { if (done.has(p)) continue; const pl = E.player(p.id), v = (pl.base || 75) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } }
+          if (b) { done.add(b); b.sch.push({ t: e.tt, pos, w: co[i][0] / 100, d: (100 - co[i][1]) / 100, fwd: /DC|ED|EI|MCO/.test(pos) }); }
+        }
       }
       if (e.t === 'roja' && P[e.p]) P[e.p].to = e.tt + 3;
     }
@@ -650,6 +664,7 @@
     for (let f = 0; f < N; f++) {
       const t = f * DT;
       activate(t);
+      for (const q of Q) { const sc = q.p.sch; if (!sc || !sc.length) continue; q.si = q.si || 0; while (q.si < sc.length && sc[q.si].t <= t) { const x = sc[q.si++]; q.p.pos = x.pos; q.p.w = x.w; q.p.d = x.d; q.p.fwd = x.fwd; } }
       if (pending.length) { const due = pending.filter(p => t >= p.at); if (due.length) { pending = pending.filter(p => t < p.at); due.forEach(p => p.fn(t)); } }
       if (!ended) {
         if (!halfDone && t >= RH - .4 && !(pi < plays.length && plays[pi].h1 === true && t < RH + 25) && (!script || t >= RH + (SHORT ? 14 : 2)) && (!SHORT || (!ball.fl && !ball.net && !pending.some(p => p.tag === 'ko')) || t >= RH + 25)) {
@@ -1263,7 +1278,7 @@
     function tacInfo() {
       const s2 = MG.side, mnow = minuteAt(r), evNow = m.ev.filter(e => e.s === s2 && e.m <= mnow);
       const rt = id => m.rat[id] && mnow > 30 ? (m.rat[id] >= 7 ? ' ⬆' : m.rat[id] < 6 ? ' ⬇' : '') : '';
-      const on = tl.side[s2].filter(p => p.from <= r && r < p.to).map(p => ({ id: p.id, pos: p.pos, x: Math.round(p.w * 100), y: Math.round(100 - p.d * 100), min0: p.from < 0 ? 0 : minuteAt(p.from), inj: evNow.some(e => e.t === 'les' && e.p === p.id), ama: evNow.some(e => e.t === 'ama' && e.p === p.id), arrow: rt(p.id) }));
+      const on = tl.side[s2].filter(p => p.from <= r && r < p.to).map(p => { const c = curSpot(p, r); return { id: p.id, pos: c.pos, x: Math.round(c.w * 100), y: Math.round(100 - c.d * 100), min0: p.from < 0 ? 0 : minuteAt(p.from), inj: evNow.some(e => e.t === 'les' && e.p === p.id), ama: evNow.some(e => e.t === 'ama' && e.p === p.id), arrow: rt(p.id) }; });
       const entered = new Set(tl.side[s2].filter(p => p.from <= r).map(p => p.id)), bench = (MG.bench || []).filter(id => !entered.has(id));
       let tac = m.tc[s2], form = m.fm[s2]; for (const e of m.ev) if (e.t === 'tac' && e.s === s2 && e.m <= mnow) { if (e.tac) tac = e.tac; if (e.form) form = e.form; }
       return { side: s2, mnow, next: Math.min(93, mnow + 1), at: o.live ? o.live.at : Date.now(), on, bench, used: evNow.filter(e => e.t === 'cam').length, tac: { ment: tac.ment, press: tac.press, est: tac.est }, form };

@@ -148,6 +148,25 @@ input[type=checkbox]{accent-color:var(--pitch)}
 .pname small{display:block;font-weight:500;color:var(--mute);font-size:13px}
 .ovr{font-family:var(--disp);font-weight:900;font-size:28px;text-align:right;min-width:1.6em;color:var(--ink);font-variant-numeric:tabular-nums}
 .val{font-size:14px;color:var(--mute);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cchip{display:inline-flex;align-items:center;gap:1px;font:800 11px/1 var(--body);padding:3px 6px;border-radius:999px;margin-top:4px;letter-spacing:.01em;border:1px solid}
+.cchip.g{color:var(--good);background:rgba(75,212,116,.1);border-color:rgba(75,212,116,.35)}.cchip.a{color:var(--amber);background:rgba(255,178,28,.1);border-color:rgba(255,178,28,.4)}.cchip.r{color:#ff7b82;background:rgba(236,77,85,.14);border-color:rgba(236,77,85,.5)}
+.prep-l .cchip,.prep-r .cchip{margin-top:0}
+.tok .ce{font:800 10px/1 var(--body);padding:2px 5px;border-radius:999px;margin-top:1px;background:rgba(0,0,0,.55);border:1px solid}
+.tok .ce.g{color:var(--good);border-color:rgba(75,212,116,.5)}.tok .ce.a{color:var(--amber);border-color:rgba(255,178,28,.6)}.tok .ce.r{color:#ff7b82;border-color:rgba(236,77,85,.7);background:rgba(90,10,16,.8)}
+.kit{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.kc b{font:900 22px/1 var(--disp)}.kc small{color:var(--mute);font-size:11px;text-align:center}
+.prep-r{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.prep-r>span{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}.prep-r .posw{flex-direction:row;gap:3px}
+.prep-l{margin:6px 0 0;padding-left:18px}.prep-l li{margin:4px 0}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.presets.live{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.pre{display:flex;border-radius:10px;border:1px solid var(--line2);background:var(--surface2);overflow:hidden}
+.pre.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
+.pre-b{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+.pre-b b{font:900 18px/1 var(--disp);color:var(--amber)}.pre-b span{font-size:11px;line-height:1.25;color:var(--mute)}
+.pre-b.empty{cursor:default;opacity:.6}
+.pre-s{width:34px;flex:none;border:0;border-left:1px solid var(--line);background:rgba(255,255,255,.03);cursor:pointer;font-size:14px}
 .cond{display:block;width:60px;height:5px;border-radius:2px;background:rgba(242,245,238,.12);margin-top:4px;overflow:hidden}
 .cond i{display:block;height:100%;background:var(--good)}
 .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:4px;padding:0 6px;margin-left:4px;vertical-align:1px;letter-spacing:.02em}
@@ -791,9 +810,9 @@ body.gated #app{display:none}
 <div id="app"><div class="boot">Cargando la liga…</div></div>
 <script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>
 <script type="module" src="web.js"></script>
-<script src="data.js?v=1795907658"></script>
-<script src="engine.js?v=1795907658"></script>
-<script src="matchviz.js?v=1795907658"></script>
-<script src="app.js?v=1795907658"></script>
+<script src="data.js?v=1795967616"></script>
+<script src="engine.js?v=1795967616"></script>
+<script src="matchviz.js?v=1795967616"></script>
+<script src="app.js?v=1795967616"></script>
 </body>
 </html>

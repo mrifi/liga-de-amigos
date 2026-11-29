@@ -255,6 +255,7 @@
   }
   const xiScore = (l, ctx) => l.xi.reduce((a, id, i) => a + (id ? ctx.eff(id, FORMS[l.form][i]) : 0), 0);
   function aiLineup(squad, ctx) { let best = null, bs = -1; for (const f in FORMS) { const l = autoXI(squad, f, ctx); const s = xiScore(l, ctx); if (s > bs) { bs = s; best = l; } } return best; }
+  const ROT_MIN = 80;
   function resolveLineup(team, ctx) {
     const L = team.lineup;
     if (!team.owner || !L || !FORMS[L.form]) return aiLineup(team.squad, ctx);
@@ -262,7 +263,16 @@
     (L.xi || []).forEach((id, i) => { if (i < 11 && id && sq.has(id) && ctx.ok(id) && !used.has(id)) { xi[i] = id; used.add(id); } });
     const pref = (L.bench || []).filter(id => sq.has(id) && ctx.ok(id) && !used.has(id));
     xi.forEach((id, i) => { if (!id) { const c = bestFor(slots[i], pref.filter(x => !used.has(x)).length ? pref : pool, ctx, used) || bestFor(slots[i], pool, ctx, used); if (c) { xi[i] = c; used.add(c); } } });
-    return { form: L.form, xi, bench: fillBench(pool, used, pref, ctx) };
+    // rotación automática (activada salvo que el dueño la apague): un titular por debajo del 80 % de forma deja su sitio
+    // al jugador más descansado que rinda más que él en ese puesto (sin sacar a nadie de su posición)
+    const rot = [];
+    if (team.rot !== false) xi.forEach((id, i) => {
+      if (!id || ctx.cond(id) >= ROT_MIN) return;
+      const pos = slots[i]; let b = null, bv = ctx.eff(id, pos);
+      for (const c of pool) { if (used.has(c) || ctx.cond(c) < ROT_MIN + 5 || fitP(player(c), pos) < .84) continue; const v = ctx.eff(c, pos); if (v > bv + .5) { bv = v; b = c; } }
+      if (b) { used.delete(id); used.add(b); xi[i] = b; rot.push([id, b, pos]); }
+    });
+    return { form: L.form, xi, bench: fillBench(pool, used, [...pref, ...rot.map(r => r[0])], ctx), rot };
   }
   function lineStrength(lin, ctx) {
     let a = 0, wa = 0, m = 0, wm = 0, d = 0, wd = 0, g = 30;
@@ -569,12 +579,18 @@
     const tab = table(n, prev);
     return t => { const row = tab.find(x => x.t === t); const f = row.form.slice(-5); if (!f.length) return { mor: 1, fill: .5 }; const avg = f.reduce((a, x) => a + (x === 'G' ? 3 : x === 'E' ? 1 : 0), 0) / f.length; return { mor: .97 + .02 * avg, fill: avg / 3 }; };
   }
+  // la táctica que usó un equipo en su último partido de liga (lo que la IA puede "ojear"; nunca la que tienes puesta ahora)
+  function prevTac(allDocs, ti) {
+    let best = null, bt = -1;
+    for (const d of allDocs || []) (d.pre || []).forEach(p => [p.h, p.a].forEach((x, k) => { if (x === ti && p.side && p.side[k] && p.side[k].tac && (d.at || 0) >= bt) { bt = d.at || 0; best = p.side[k].tac; } }));
+    return best;
+  }
   function buildPre(cfg, teams, h, a, S, md, state, formOf, seed, allDocs) {
     const side = [h, a].map(t => { const team = teams[t]; const ctx = makeCtx(team, S, state, md); const lin = resolveLineup(team, ctx); return { team, ctx, lin, str: lineStrength(lin, ctx), ...formOf(t) }; });
     return {
       seed, h, a, alt: 1, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
       side: side.map((sd, i) => {
-        const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner && op.tac ? op.tac : null);
+        const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner ? prevTac(allDocs, [h, a][1 - i]) : null);
         const ids = [...sd.lin.xi.filter(Boolean), ...sd.lin.bench], p = {};
         ids.forEach(id => { p[id] = [sd.ctx.ovr(id), Math.round(sd.ctx.cond(id))]; });
         const eco = ecoOf([h, a][i], sd.team, allDocs || [], S);
@@ -757,5 +773,5 @@
   const formProfile = form => { const w = [0, 0, 0], fm = FMOD[form] || [1, 1, 1]; (FORMS[form] || []).forEach(p => W[p].forEach((v, i) => { w[i] += v; })); return w.map((v, i) => Math.pow(v / K[i], .2) * fm[i]); };
   // minuto de partido (1-94) a partir de los ms transcurridos desde el inicio; el descanso se queda en el 45
   const minAt = ms => { const h1 = 45.5 / 94 * PLAY_MS; if (ms < h1) return Math.max(1, Math.min(45, Math.floor(ms / PLAY_MS * 94) + 1)); if (ms < h1 + HT_MS) return 45; return Math.max(46, Math.min(94, Math.floor((ms - HT_MS) / PLAY_MS * 94) + 1)); };
-  G.ENG = { fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { ROT_MIN, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);
