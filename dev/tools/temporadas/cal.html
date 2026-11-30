@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.days{position:relative;display:flex;flex-direction:column;gap:12px;padding-left:8px}
+.days:before{content:'';position:absolute;left:62px;top:20px;bottom:20px;width:6px;border-radius:3px;background:linear-gradient(#ffcc1a,#ff7a3c 45%,#4b8cff 75%,#4bd474)}
+.d{display:grid;grid-template-columns:110px 210px 1fr;align-items:center;gap:18px;min-height:74px}
+.n{width:110px;display:flex;justify-content:center;position:relative;z-index:1}
+.n b{width:72px;height:72px;border-radius:50%;background:#0b1020;border:5px solid #ffcc1a;display:flex;align-items:center;justify-content:center;font:400 36px Anton}
+.d.big .n b{background:#ffcc1a;color:#111}
+.dt{font:700 28px/1.15 P}.dt small{display:block;font:400 22px P;color:#8d98b5}
+.ev{display:flex;gap:10px;flex-wrap:wrap}
+.d.fin .n b{border-color:#4bd474}
+</style></head><body><section>
+<span class="k">LIGA DE LOS PANAS · CALENDARIO</span>
+<h1>Así es una temporada</h1>
+<p class="sub"><b>15 días</b>: 14 jornadas de liga, una cada día a las 21:00, con la <b>Copa</b> y la <b>Champions</b> por la tarde (16:00), y un día de descanso. Ejemplo con la <b>temporada 2</b>:</p>
+<div class="days" id="days"></div>
+<div class="pie">Al día siguiente empieza la temporada 3 · vie 25 dic<span>⭐ Liga de los Panas</span></div>
+</section>
+<script>
+const W=['dom','lun','mar','mié','jue','vie','sáb'];
+const ev={3:[['ucl','⭐ Champions · grupos 1']],4:[['copa','🏆 Copa · cuartos']],5:[['ucl','⭐ Champions · grupos 2']],6:[['copa','🏆 Copa · semifinales']],7:[['ucl','⭐ Champions · grupos 3']],8:[['copa','🏆 Copa · FINAL']],9:[['ucl','⭐ Champions · semifinales']],11:[['ucl','⭐ Champions · FINAL']]};
+let h='';for(let d=1;d<=15;d++){const dt=new Date(2026,11,9+d);const lab=W[dt.getDay()]+' '+dt.getDate()+' dic';
+ const tags=d<15?[['liga','⚽ Liga · J'+d+(d===14?' · última':'')],...(ev[d]||[])]:[['rest','🏅 Descanso: premios y +1 año']];
+ h+=`<div class="d ${d===14||d===8||d===11?'big':''} ${d===15?'fin':''}"><span class="n"><b>${d}</b></span><span class="dt">${lab}<small>Día ${d}</small></span><span class="ev">${tags.map(([c,t])=>`<span class="tag ${c}">${t}</span>`).join('')}</span></div>`}
+document.getElementById('days').innerHTML=h;
+</script></body></html>

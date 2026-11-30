@@ -135,7 +135,14 @@ function watch(code) {
   try {
     const list = JSON.parse(fs.readFileSync('./encuestas.json', 'utf8'));
     for (const e of list) {
-      if (!e || !e.id || (e.code && e.code !== code) || !e.q || !Array.isArray(e.ops) || e.ops.length < 2 || !chatOf(code)) continue;
+      if (!e || !e.id || (e.code && e.code !== code) || !chatOf(code)) continue;
+      // álbum de imágenes con texto (sin encuesta)
+      if (Array.isArray(e.imgs) && e.imgs.length && !e.q) {
+        const im = e.imgs.filter(u => /^https:\/\//.test(String(u))).slice(0, 10), cap = String(e.txt || '').slice(0, 1000);
+        once(code + ':pollfile:' + e.id, async () => { const r = await tg('sendMediaGroup', { chat_id: chatOf(code), media: im.map((u, i) => ({ type: 'photo', media: u, ...(i === 0 && cap ? { caption: cap, parse_mode: 'HTML' } : {}) })) }); if ((!r || !r.ok) && cap) await send(chatOf(code), cap); });
+        continue;
+      }
+      if (!e.q || !Array.isArray(e.ops) || e.ops.length < 2) continue;
       once(code + ':pollfile:' + e.id, async () => {
         if (e.intro) { await send(chatOf(code), String(e.intro).slice(0, 4000)); await sleep(2000); }
         await tg('sendPoll', { chat_id: chatOf(code), question: String(e.q).slice(0, 300), options: e.ops.slice(0, 10).map(o => ({ text: String(o).slice(0, 100) })), is_anonymous: e.anon === true, allows_multiple_answers: false });
