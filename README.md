@@ -43,3 +43,12 @@ En Telegram: añade el bot a vuestro grupo y escribe `/vincular CODIGO`.
 
 ## Actualización automática
 El VPS baja los cambios de GitHub cada minuto (deploy/auto.sh) y deja el estado en /estado.json.
+
+## Desarrollo (`dev/`)
+Las fuentes viven en `dev/` y `public/` se genera con `sh dev/build.sh` (desde la raíz).
+- `dev/liga/`: el juego (index.html, app.js, engine.js, matchviz.js, data.js). Edita aquí, nunca en `public/`.
+- `dev/web/`: capa web (Firebase, pantalla de acceso). `dev/ciudad/`: Palco 3D (`PALCO=1 sh dev/build.sh`).
+- `public/img` y `public/lib` solo viven en `public/`.
+- Pruebas: `sh dev/test/preview.sh` (vista previa sin Firebase en :8766) y `python3 dev/test/smk2.py`.
+- Imagen de anuncio: `sh dev/tools/aviso.sh <nombre> spec.json`.
+Solo se sirve `public/`; el servidor se despliega solo con cada push a main.

@@ -1,0 +1,6 @@
+(function(){const store=new Map(),subs=[];const clone=x=>JSON.parse(JSON.stringify(x));const notify=()=>subs.forEach(s=>s());
+function snap(p){const h=store.has(p);return{id:p.split('/').pop(),exists:h,data:()=>h?clone(store.get(p)):undefined,metadata:{fromCache:false}}}
+function docRef(p){return{id:p.split('/').pop(),path:p,async get(){return snap(p)},async set(d){store.set(p,clone(d));setTimeout(notify,0)},async update(d){const c=store.get(p);for(const k in d)c[k]=clone(d[k]);setTimeout(notify,0)},async delete(){store.delete(p);setTimeout(notify,0)},async acquire(){return{acquired:true}},onSnapshot(n){const f=()=>n(snap(p));subs.push(f);setTimeout(f,0);return()=>{}}}}
+function colRef(p){const q={path:p,doc:id=>docRef(p+'/'+(id||Math.random().toString(36).slice(2))),async get(){const docs=[...store.keys()].filter(k=>k.startsWith(p+'/')&&k.split('/').length===p.split('/').length+1).sort().map(snap);return{docs,size:docs.length,empty:!docs.length}},onSnapshot(n){const f=async()=>n(await q.get());subs.push(f);setTimeout(f,0);return()=>{}}};return q}
+const user={id:async()=>'u1',isOwner:async()=>true,can:async()=>true,canEdit:async()=>true,profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:'Rifi'}]))};
+window.claude={use:async n=>n==='db'?{doc:docRef,collection:colRef}:n==='user'?user:null};})();

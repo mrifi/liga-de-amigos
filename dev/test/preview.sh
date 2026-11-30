@@ -1,0 +1,16 @@
+#!/bin/sh
+# Vista previa local SIN Firebase (fake.js) en http://localhost:8766/preview.html, en /tmp/gt
+# Uso, desde la raíz del repo:  sh dev/test/preview.sh   (repetir tras cada cambio en dev/liga)
+set -e
+R=$(cd "$(dirname "$0")/../.." && pwd); G=/tmp/gt; mkdir -p $G
+cp -r "$R/public/img" "$R/public/lib" "$R/public/palco" $G/ 2>/dev/null || true
+cp "$R/dev/liga/"*.js "$R/dev/liga/index.html" "$R/dev/test/fake.js" $G/
+# gancho de pruebas: expone el estado interno de app.js como window.__t
+python3 - <<'PY'
+p='/tmp/gt/app.js'; s=open(p).read(); i=s.rstrip().rfind('}')
+s=s[:i]+"window.__t={E,get D(){return D},get S(){return S},teamByIdx,openViewer,openTacPanel,clState,clView,openPack,saveTeam,baulIn,baulSell,render,ACT};\n"+s[i:]
+open(p,'w').write(s)
+PY
+sed 's#<script src="data.js"></script>#<script src="fake.js"></script><script src="data.js"></script>#' $G/index.html > $G/preview.html
+pgrep -f "http.server 8766" >/dev/null || (cd $G && setsid nohup python3 -m http.server 8766 >/dev/null 2>&1 &)
+echo "preview: http://localhost:8766/preview.html"
