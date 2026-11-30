@@ -589,6 +589,16 @@ function upcoming() {
   const cl = clState(); if (cl && !clHidden() && cl.qual.includes(i)) for (const R of cl.rounds) { const p = R.pairs.find(x => x[0] === i || x[1] === i); if (p && !R.revealed) { out.push({ c: 'Champions', at: R.at, h: p[0], a: p[1], tag: R.r < 3 ? 'Grupos' : 'Final' }); break; } }
   return out.sort((x, y) => x.at - y.at);
 }
+// si antes de la liga juegas Copa o Champions, ese partido va primero en Inicio
+function firstCompHTML(nx) {
+  const u = upcoming()[0]; if (!u || u.c === 'Liga' || (nx && nx.live) || u.at <= Date.now()) return '';
+  if (nx && nx.at != null && nx.at <= u.at) return '';
+  const H = teamByIdx(u.h), A = teamByIdx(u.a), mine = t => t.idx === D.myIdx ? 'Tú' : t.owner ? 'Amigo' : 'IA';
+  return `<section class="panel firstc"><div class="ph"><h3>${compLogo(u.c === 'Copa' ? 'copa' : 'champions', 28)} Tu próximo partido: ${u.c}</h3><span class="tag">${esc(u.tag)}</span></div>
+    <div class="fc-row"><span class="fc-t">${crest(H, 44)}<b>${esc(H.name)}</b><small>${mine(H)}</small></span><span class="fc-m"><b data-cd="${u.at}">${cdText(u.at)}</b><small>${fmtKick(u.at)}</small></span><span class="fc-t">${crest(A, 44)}<b>${esc(A.name)}</b><small>${mine(A)}</small></span></div>
+    <p class="small mute" style="margin:8px 0 0">Juega con tu alineación y tu táctica de siempre. La ${u.c} no cansa: no gasta forma para la liga.</p>
+    <div class="acts" style="margin-top:10px"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button></div></section>`;
+}
 function upcomingHTML() {
   const up = upcoming(); if (!up.length) return '';
   return `<section class="panel"><h3>Próximos partidos</h3><div class="rows">${up.map(u => { const op = teamByIdx(u.h === D.myIdx ? u.a : u.h), home = u.h === D.myIdx; return `<div class="prow" style="cursor:default;grid-template-columns:auto minmax(0,1fr) auto"><span class="compl">${compLogo(u.c === 'Liga' ? 'liga' : u.c === 'Copa' ? 'copa' : 'champions', 36)}<small>${u.c}</small></span><span class="pname">${home ? '' : '@ '}${esc(op.name)}<small>${esc(u.tag)} · ${fmtKick(u.at)}</small></span><b class="small" data-cd="${u.at}">${cdText(u.at)}</b></div>`; }).join('')}</div></section>`;
@@ -753,8 +763,26 @@ function rulWheel(rot, big, fast) {
     <img class="rl-hub" src="${rulImg(2)}" alt=""><img class="rl-ptr"${big ? ' id="rl-ptr"' : ''} src="${rulImg(1)}" alt=""></div>`;
 }
 /* ---------- recompensas de hoy: todo lo gratis del día en un sitio, para que nadie se lo deje ---------- */
+// token diario: 1 al día y 3 el séptimo día seguido (la racha se pierde si un día no entras)
+const dailyTok = streak => streak % 7 === 0 ? 3 : 1;
+const streakNow = t => { const d = t.daily || {}; return d.d === today() ? d.streak || 1 : d.d === yesterday() ? (d.streak || 0) + 1 : 1; };
+const streakTxt = (st, got) => { const k = ((st - 1) % 7) + 1, left = 7 - k; return `Racha: día ${k} de 7${got ? '' : ` (hoy +${dailyTok(st)})`}. ${left ? `Dentro de ${left} día${left > 1 ? 's' : ''} seguido${left > 1 ? 's' : ''}: +3.` : 'Hoy toca el premio gordo: +3.'}`; };
+// cuánto da cada instalación y en cuántas temporadas se paga (14 jornadas, 7 en casa)
+function facIncHTML(k, l, cost) {
+  const inc = E.FAC_INC[k]; if (!inc) return '';
+  const per = k === 'tie' ? 'por jornada' : 'por partido en casa', n = k === 'tie' ? 14 : 7, now = inc[l], nx = l < 4 ? inc[l + 1] - inc[l] : 0;
+  const back = nx ? (cost / ((nx - E.MANT.fac) * n)).toFixed(1).replace('.', ',') : '';
+  return `<p class="facinc">${now ? `Ahora: <b>+${money(now)}</b> ${per}` : 'Aún no te da nada'}${nx ? `<br>Nivel ${l + 1}: <b>+${money(nx)}</b> más ${per} · se paga en ~${back} temporadas` : ''}</p>`;
+}
+function stadiumGainHTML(t, lvl, nextL) {
+  const eco = E.ecoOf(D.myIdx, t, D.all, D.Sx), a = E.matchIncome({ ...eco, price: E.STADIUM[lvl].fair }, true, .5, false, false, .5), b = E.matchIncome({ ...eco, sl: lvl + 1, cap: nextL.cap, fair: nextL.fair, price: nextL.fair, fans: Math.round(eco.fans * (1 + .1 * (lvl + 1)) / (1 + .1 * lvl)) }, true, .5, false, false, .5);
+  const g = (b.d.tix + b.d.bar + b.d.park) - (a.d.tix + a.d.bar + a.d.park), full = eco.fans * .85 > E.STADIUM[lvl].cap;
+  return `<small class="facinc" style="display:block;white-space:normal">${g > .005 ? `Con tus ${eco.fans.toLocaleString('es-ES')} aficionados: <b>+${money(g)}</b> por partido en casa${g * 7 > 0 ? ` · se paga en ~${(nextL.cost / (g * 7)).toFixed(1).replace('.', ',')} temporadas` : ''}` : `Con ${eco.fans.toLocaleString('es-ES')} aficionados aún no llenas el estadio actual: amplía cuando se te quede pequeño.`}${full ? ' · ¡Tu estadio ya se llena!' : ''}</small>`;
+}
 function dailyList(t) {
+  const st = streakNow(t), tokDone = (t.daily || {}).d === today();
   return [
+    { k: 'tok', ico: '💎', n: 'Token diario' + (tokDone ? '' : ' · +' + dailyTok(st)), d: streakTxt(st, tokDone), done: tokDone, act: 'daily', arg: '', btn: 'Recoger' },
     { k: 'kit', ico: '🎁', n: 'Botiquín', d: `+${KIT_DAY.forma} bonos de forma ⚡ y +${KIT_DAY.cura} curación ✚`, done: t.botiq === today(), act: 'botiq', arg: '', btn: 'Recoger' },
     { k: 'pack', ico: '🃏', n: 'Sobre bronce gratis', d: 'Jugador, dinero o un token', done: !packState(t).freeOk, act: 'pack', arg: 'bronce:free', btn: 'Abrir' },
     { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
@@ -1073,7 +1101,7 @@ function homeView() {
   const cash = D.fin(D.myIdx).cash; if (cash < 0) avisos.push(`<li><b class="neg-amt">Saldo negativo.</b> Vende algún jugador o los salarios te hundirán.</li>`);
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${dailyHTML()}${liveCompHTML()}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  return `<div class="grid"><div class="stackp">${espClaimHTML()}${dailyHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
   <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section>${prensaHTML()}${muroHTML(4)}
   <section class="panel"><h3>Avisos del míster</h3>${avisos.length ? `<ul class="small" style="padding-left:18px;margin:8px 0 0">${avisos.join('')}</ul>` : '<p class="mute small">Todo en orden, míster.</p>'}</section></div></div>`;
 }
@@ -1444,18 +1472,18 @@ function clubView() {
     <div class="ladder" aria-label="Nivel ${lvl + 1} de ${E.STADIUM.length}">${E.STADIUM.map((x, i) => `<i class="${i <= lvl ? 'on' : stB && i === b.lvl ? 'wip' : ''}"></i>`).join('')}</div>
     <div class="fanbar"><b>${fans.toLocaleString('es-ES')}</b><span class="mute">aficionados${full ? ' · se te queda gente fuera: toca ampliar' : ''}</span></div>
     ${b ? `<p class="note" style="margin-top:12px">En obras: <b>${esc(bName)}</b>. Termina ${cdText(b.done)}. <button class="btn sm y" data-act="finishbuild">Terminar ya · ${Math.ceil((b.done - now) / 43200000) * 2} ${IC.gem}</button></p>` : ''}
-    ${nextL ? `<div class="prow" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;margin-top:8px;border-top:1px solid var(--line)"><span class="pname" style="white-space:normal">Siguiente: ${esc(nextL.n)}<small style="white-space:normal">${esc(nextL.d)} ${nextL.cap.toLocaleString('es-ES')} asientos · ${nextL.h} h de obra</small></span><button class="btn" data-act="stadium" ${b || !canAfford(nextL.cost) ? 'disabled' : ''}>${IC.build}${money(nextL.cost)}</button></div>` : '<p class="mute">Estadio al máximo.</p>'}
+    ${nextL ? `<div class="prow" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;margin-top:8px;border-top:1px solid var(--line)"><span class="pname" style="white-space:normal">Siguiente: ${esc(nextL.n)}<small style="white-space:normal">${esc(nextL.d)} ${nextL.cap.toLocaleString('es-ES')} asientos · ${nextL.h} h de obra</small>${stadiumGainHTML(t, lvl, nextL)}</span><button class="btn" data-act="stadium" ${b || !canAfford(nextL.cost) ? 'disabled' : ''}>${IC.build}${money(nextL.cost)}</button></div>` : '<p class="mute">Estadio al máximo.</p>'}
     </section>
     <section class="panel"><h3>Precio de la entrada</h3><div class="price"><input type="range" id="c-price" min="5" max="150" step="1" value="${price}" data-chg="price" aria-label="Precio de la entrada"><b>${price} €</b></div>
     <p class="small mute">Precio justo para tu estadio: <b>${fair} €</b>. Con ${price} € esperas <b>${est.att.toLocaleString('es-ES')}</b> espectadores y <b>${money(est.d.tix + est.d.bar + est.d.park)}</b> entre taquilla, bares y parking por partido en casa.</p></section></div>
-    <div class="stackp"><section class="panel"><h3>Instalaciones</h3><div class="facs">${Object.entries(E.FAC).map(([k, F]) => { const l = (t.fac || {})[k] || 0, act = E.facLvl(t, k), cost = F.cost[l], wip = b && b.k === k; return `<div class="facc"><div class="im" style="background-image:url(img/inst/${k}${act >= 3 ? '' : '1'}.webp);${act ? '' : 'filter:grayscale(1) brightness(.45)'}">${wip ? `<span class="crane" style="position:absolute;top:8px;left:8px;background:var(--tape);color:var(--tape-ink);font-family:var(--disp);font-weight:900;padding:1px 8px;text-transform:uppercase">En obras</span>` : ''}</div><div class="bd"><b>${esc(F.n)}</b><span class="pips" aria-label="Nivel ${act} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= act ? 'on' : ''}"></i>`).join('')}</span><p>${esc(F.d)}</p><div class="row2">${l < 4 ? `<span class="small mute">Nivel ${l + 1} · ${12 * (l + 1)} h</span><button class="btn sm" data-act="build" data-arg="${k}" ${b || !canAfford(cost) ? 'disabled' : ''}>${money(cost)}</button>` : '<span class="tag sus">Máximo</span>'}</div></div></div>`; }).join('')}</div></section></div></div>`;
+    <div class="stackp"><section class="panel"><h3>Instalaciones</h3><div class="facs">${Object.entries(E.FAC).map(([k, F]) => { const l = (t.fac || {})[k] || 0, act = E.facLvl(t, k), cost = F.cost[l], wip = b && b.k === k; return `<div class="facc"><div class="im" style="background-image:url(img/inst/${k}${act >= 3 ? '' : '1'}.webp);${act ? '' : 'filter:grayscale(1) brightness(.45)'}">${wip ? `<span class="crane" style="position:absolute;top:8px;left:8px;background:var(--tape);color:var(--tape-ink);font-family:var(--disp);font-weight:900;padding:1px 8px;text-transform:uppercase">En obras</span>` : ''}</div><div class="bd"><b>${esc(F.n)}</b><span class="pips" aria-label="Nivel ${act} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= act ? 'on' : ''}"></i>`).join('')}</span><p>${esc(F.d)}</p>${facIncHTML(k, l, cost)}<div class="row2">${l < 4 ? `<span class="small mute">Nivel ${l + 1} · ${12 * (l + 1)} h</span><button class="btn sm" data-act="build" data-arg="${k}" ${b || !canAfford(cost) ? 'disabled' : ''}>${money(cost)}</button>` : '<span class="tag sus">Máximo</span>'}</div></div></div>`; }).join('')}</div></section></div></div>`;
   } else if (sub === 'vit') {
     html += vitrinaHTML(D.myIdx);
   } else if (sub === 'tok') {
     const d = t.daily || {}, todayK = today(), claimed = d.d === todayK, streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1;
     const shop = [['Forma al 100%', '2 ' + IC.gem, 'En la ficha del jugador'], ['Curar una lesión', '4 ' + IC.gem, 'En la ficha del jugador'], ['Entreno extra', '2 ' + IC.gem, 'En Equipo · Entreno'], ['Ojeador premium', '3 ' + IC.gem, 'En Club · Mi club'], ['Terminar obras', '2 ' + IC.gem + ' / 12 h', 'En Club · Estadio']];
-    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+2 por victoria</li><li>+1 por empate</li><li>+20 por ganar la liga</li><li>Premio diario</li></ul>
-    <button class="btn y" data-act="daily" ${claimed ? 'disabled' : ''}>${claimed ? 'Premio de hoy recogido' : `Recoger premio diario · +${Math.min(5, streak)}`}</button>${!claimed && streak > 1 ? `<p class="small mute">Racha de ${streak} días seguidos.</p>` : ''}</section>
+    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+2 por victoria</li><li>+1 por empate</li><li>+20 por ganar la liga</li><li>Token diario: +1, y +3 el 7.º día seguido</li></ul>
+    <button class="btn y" data-act="daily" ${claimed ? 'disabled' : ''}>${claimed ? 'Premio de hoy recogido' : `Recoger premio diario · +${dailyTok(streak)}`}</button><p class="small mute">${streakTxt(streak, claimed)}</p></section>
     <section class="panel"><h3>En qué gastarlos</h3><ul class="ledger">${shop.map(([a, b2, c]) => `<li><span><b>${a}</b><br><span class="small mute">${c}</span></span><b class="tk">${b2}</b></li>`).join('')}</ul></section></div>`;
   } else {
     html += `<div class="grid"><div class="stackp"><section class="panel"><h3>Ojeador</h3><ul class="facts"><li>Promesa de 17-19 años</li><li>1 al día · ${money(SCOUT_COST)}</li><li>Cantera nivel ${E.facLvl(t, 'can')}</li></ul><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="scout" ${t.lastScout === today() || !canAfford(SCOUT_COST) || t.squad.length >= SQ_MAX ? 'disabled' : ''}>${t.lastScout === today() ? 'Ya buscó hoy' : 'Enviar al ojeador'}</button><button class="btn y" data-act="scout" data-arg="p" ${t.lastScout === today() || !canAfford(SCOUT_COST) || t.squad.length >= SQ_MAX || tok < 3 ? 'disabled' : ''}>Premium · 3 tokens</button></div></section>
@@ -1970,7 +1998,7 @@ const ACT = {
   sponsor: id => { const t = D.my, o = E.sponsorOffers(t, D.Sx, D.fans(D.myIdx)).find(x => x.id === id); ask('Firmar con ' + o.name, `${money(o.pm)} por partido${o.pw ? ' y ' + money(o.pw) + ' extra por cada victoria' : ''}, toda la temporada ${D.Sx}.`, 'Firmar', () => saveTeam(t.id, { spon: { ...o, s: D.Sx } })); },
   build: k => { const t = D.my, l = (t.fac || {})[k] || 0, F = E.FAC[k], cost = F.cost[l]; ask(F.n + ' nivel ' + (l + 1), `Cuesta ${money(cost)} y tarda ${12 * (l + 1)} horas. ${F.d}`, 'Construir', () => saveTeam(t.id, { fac: { ...(t.fac || {}), [k]: l + 1 }, build: { k, lvl: l + 1, done: Date.now() + (l + 1) * 43200000 }, ledger: ledgerAdd(t, -cost, 'Obras: ' + F.n + ' ' + (l + 1)) })); },
   finishbuild: () => { const t = D.my, b = t.build; if (!b) return; const n = Math.ceil((b.done - Date.now()) / 43200000) * 2; spendTok(n, 'Terminar obras', { build: { ...b, done: Date.now() - 1 } }); },
-  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = Math.min(5, streak); saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario') }).then(() => toast('+' + n + ' tokens')); },
+  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = dailyTok(streak); saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario') }).then(() => toast('+' + n + ' tokens')); },
   boost: id => (D.my.items?.forma > 0 ? saveTeam(D.my.id, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd }, items: { ...D.my.items, forma: D.my.items.forma - 1 } }) : spendTok(2, 'Forma: ' + E.player(id).name, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd } })).then(x => x !== null && toast(E.player(id).name + ' llegará al 100% al próximo partido')),
   botiq: () => { const t = D.my; if (t.botiq === today()) return; const it = { ...(t.items || {}) }; it.forma = Math.min(KIT_MAX.forma, (it.forma || 0) + KIT_DAY.forma); it.cura = Math.min(KIT_MAX.cura, (it.cura || 0) + KIT_DAY.cura); saveTeam(t.id, { botiq: today(), items: it }).then(() => toast('🎁 +' + KIT_DAY.forma + ' ⚡ y +' + KIT_DAY.cura + ' ✚')); },
   preset: i => { const p = (D.my.presets || [])[+i]; if (!p) return; if (p.form !== S.lin.form) changeForm(p.form); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ...p.tac } }).then(() => { toast('Táctica ' + PRESET_N[+i] + ' puesta'); render(); }); },

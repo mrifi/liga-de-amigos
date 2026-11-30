@@ -517,6 +517,11 @@
     ent: { n: 'Ciudad deportiva', d: 'Los entrenamientos dan más experiencia.', cost: [6, 13, 24, 42] },
     can: { n: 'Cantera', d: 'El ojeador encuentra promesas mejores.', cost: [4, 9, 17, 30] }
   };
+  // lo que da cada nivel (acumulado) en M€: la tienda en cada jornada de liga; bares y parking en cada partido de liga en casa.
+  // Pensado para recuperar la inversión en ~1,2 temporadas el nivel 1 y ~2,5 el nivel 4.
+  const FAC_INC = { tie: [0, .3, .79, 1.5, 2.53], bar: [0, .48, 1.28, 2.42, 4.02], park: [0, .36, .99, 1.92, 3.18] };
+  const TIX_X = 6; // taquilla, abonos y palcos: cada espectador deja ~6 veces el precio de la entrada
+  const MANT = { fac: .01, st: .02 };
   const facLvl = (team, k, now) => { const f = team.fac || {}; let l = f[k] || 0; const b = team.build; if (b && b.k === k && (now || Date.now()) < b.done) l = Math.min(l, b.lvl - 1); return l; };
   // la afición nace pequeña y crece con las victorias (y un poco con cada ampliación del estadio)
   function fansOf(tIdx, team, allDocs) {
@@ -524,9 +529,10 @@
     for (const d of allDocs) for (const m of d.m) {
       if (m.h !== tIdx && m.a !== tIdx) continue;
       const me = m.h === tIdx ? m.hg : m.ag, op = m.h === tIdx ? m.ag : m.hg;
-      f = me > op ? f * 1.06 + 90 : me === op ? f * 1.015 + 25 : f * .99 - 15;
+      f = me > op ? f * 1.03 + 280 : me === op ? f * 1.01 + 80 : f * .995 - 20;
     }
-    f *= 1 + .05 * stLvl(team);
+    // un estadio mejor y una tienda oficial atraen más gente
+    f *= (1 + .1 * stLvl(team)) * (1 + .04 * facLvl(team, 'tie'));
     return Math.max(400, Math.round(f / 10) * 10);
   }
   function sponsorOffers(team, S, fans) {
@@ -545,7 +551,7 @@
     const sp = team.spon && team.spon.s === S ? team.spon : null;
     const levels = ['tie', 'bar', 'park', 'med', 'ent', 'can'].reduce((a, k) => a + facLvl(team, k, now), 0);
     const sl = stLvl(team, now);
-    return { fans, stars, sl, cap: STADIUM[sl].cap, fair: STADIUM[sl].fair, price: clamp(team.price || STADIUM[sl].fair, 5, 150), bar: facLvl(team, 'bar', now), park: facLvl(team, 'park', now), tie: facLvl(team, 'tie', now), med: facLvl(team, 'med', now), pm: sp ? sp.pm : 0, pw: sp ? sp.pw : 0, mant: r1(levels * .04 + sl * .05) };
+    return { fans, stars, sl, cap: STADIUM[sl].cap, fair: STADIUM[sl].fair, price: clamp(team.price || STADIUM[sl].fair, 5, 150), bar: facLvl(team, 'bar', now), park: facLvl(team, 'park', now), tie: facLvl(team, 'tie', now), med: facLvl(team, 'med', now), pm: sp ? sp.pm : 0, pw: sp ? sp.pw : 0, mant: r2(levels * MANT.fac + sl * MANT.st) };
   }
   function matchIncome(eco, home, fill, won, drew, rr) {
     let att = 0, tix = 0, bar = 0, park = 0;
@@ -553,9 +559,9 @@
       // vienen tus aficionados (más si el equipo va bien) según lo justo que sea el precio para tu estadio
       const fair = eco.fair || 45, want = (eco.fans || 900) * (.75 + .35 * fill + .1 * rr) * clamp(Math.pow(fair / eco.price, 1.1), .2, 1.4);
       att = Math.round(Math.min(eco.cap, want) / 10) * 10;
-      tix = att * eco.price / 1e6; bar = att * (5 + 4 * eco.bar) / 1e6; park = att * .3 * (4 + 3 * eco.park) / 1e6;
+      tix = att * eco.price * TIX_X / 1e6; bar = att * 5 / 1e6 + FAC_INC.bar[eco.bar || 0]; park = att * 1.2 / 1e6 + FAC_INC.park[eco.park || 0];
     }
-    const merch = eco.fans * (6 + 7 * eco.tie) * (1 + .06 * eco.stars) / 1e6;
+    const merch = eco.fans * 6 * (1 + .06 * eco.stars) / 1e6 + FAC_INC.tie[eco.tie || 0];
     const spon = eco.pm + (won ? eco.pw : 0), tv = .75, prz = won ? PRIZE.w : drew ? PRIZE.d : PRIZE.l;
     const d = { tix: r2(tix), bar: r2(bar), park: r2(park), merch: r2(merch), spon: r2(spon), tv, prz };
     return { att, d, inc: r2(tix + bar + park + merch + spon + tv + prz) };
@@ -773,5 +779,5 @@
   const formProfile = form => { const w = [0, 0, 0], fm = FMOD[form] || [1, 1, 1]; (FORMS[form] || []).forEach(p => W[p].forEach((v, i) => { w[i] += v; })); return w.map((v, i) => Math.pow(v / K[i], .2) * fm[i]); };
   // minuto de partido (1-94) a partir de los ms transcurridos desde el inicio; el descanso se queda en el 45
   const minAt = ms => { const h1 = 45.5 / 94 * PLAY_MS; if (ms < h1) return Math.max(1, Math.min(45, Math.floor(ms / PLAY_MS * 94) + 1)); if (ms < h1 + HT_MS) return 45; return Math.max(46, Math.min(94, Math.floor((ms - HT_MS) / PLAY_MS * 94) + 1)); };
-  G.ENG = { ROT_MIN, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { ROT_MIN, FAC_INC, TIX_X, MANT, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);
