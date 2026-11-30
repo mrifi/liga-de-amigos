@@ -131,6 +131,17 @@ function watch(code) {
     const ops = p.ops.map(o => String(o).slice(0, 100)).filter(Boolean).slice(0, 10); if (ops.length < 2) return;
     once(code + ':poll:' + ch.doc.id, () => tg('sendPoll', { chat_id: chatOf(code), question: String(p.q).slice(0, 300), options: ops.map(text => ({ text })), is_anonymous: p.anon === true, allows_multiple_answers: false }));
   }));
+  // encuestas desde el repo (bot/encuestas.json): se mandan una sola vez al arrancar (el estado vive en /data)
+  try {
+    const list = JSON.parse(fs.readFileSync('./encuestas.json', 'utf8'));
+    for (const e of list) {
+      if (!e || !e.id || (e.code && e.code !== code) || !e.q || !Array.isArray(e.ops) || e.ops.length < 2 || !chatOf(code)) continue;
+      once(code + ':pollfile:' + e.id, async () => {
+        if (e.intro) { await send(chatOf(code), String(e.intro).slice(0, 4000)); await sleep(2000); }
+        await tg('sendPoll', { chat_id: chatOf(code), question: String(e.q).slice(0, 300), options: e.ops.slice(0, 10).map(o => ({ text: String(o).slice(0, 100) })), is_anonymous: e.anon === true, allows_multiple_answers: false });
+      });
+    }
+  } catch (err) { if (err.code !== 'ENOENT') console.warn('encuestas.json', err.message); }
   const store = (k, name) => col(name, q => {
     q.docs.forEach(d => { lg[k][d.id] = dec(d.data()); });
     q.docChanges().forEach(ch => { const d = lg[k][ch.doc.id]; if (d && d.fin) onFinal(lg, k, ch.doc.id, d); });

@@ -1,0 +1,12 @@
+[
+ {
+  "id": "t2-formato",
+  "code": "7L4BPQ",
+  "intro": "🗳️ <b>¿Cómo queréis jugar la temporada 2?</b>\n\nUna temporada dura <b>15 días</b>: 14 jornadas de liga (una cada día a las 21:00) y 1 día de descanso. La temporada 1 acaba el <b>martes 8 de diciembre</b> y la 2 empezaría el <b>jueves 10</b>.\n\n<b>🏗️ Opción A · Proyecto a largo plazo</b>\nSeguimos con los mismos equipos, jugadores, dinero y estadio. Cada temporada construyes sobre la anterior.\n\n<b>⚡ Opción B · Temporadas exprés</b>\nCada temporada empezamos de cero con plantillas más flojas (medias de 75 a 81). Todo avanza mucho más rápido: más dinero y jugadores que mejoran antes, para acabar la temporada con equipazos, iconos y leyendas. Al mes siguiente, otra vez de cero.\n\nVotad en la encuesta de aquí abajo 👇",
+  "q": "Temporada 2: ¿cómo queréis jugar?",
+  "ops": [
+   "🏗️ A · Largo plazo: mismos equipos, construimos temporada a temporada",
+   "⚡ B · Exprés: de cero cada temporada (medias 75-81) y acabar con leyendas"
+  ]
+ }
+]
