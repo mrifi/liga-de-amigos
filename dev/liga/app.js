@@ -1622,7 +1622,7 @@ function endSummary(kind, doc, extra) {
   return m => {
     const H = teamByIdx(m.h), A = teamByIdx(m.a), my = D && D.my ? D.myIdx : -1, side = m.h === my ? 0 : m.a === my ? 1 : -1;
     const me = side < 0 ? null : side ? m.ag : m.hg, op = side < 0 ? null : side ? m.hg : m.ag;
-    let pens = extra && extra.pens; if (m.hg === m.ag && !pens && doc && (doc.at || 0) >= E.PENS_FROM && Date.now() < doc.at + LIVE) return `<h3 class="mv-endt">Empate</h3><div class="mv-ends">${crest(teamByIdx(m.h), 40)}<b>${m.hg}-${m.ag}</b>${crest(teamByIdx(m.a), 40)}</div><p class="mv-endp">¡Se decide en los penaltis! La tanda empieza ahora.</p>`;
+    let pens = extra && extra.pens; if (m.hg === m.ag && !pens && doc && (doc.at || 0) >= E.PENS_FROM && Date.now() < doc.at + LIVE) return `<h3 class="mv-endt">Empate</h3><div class="mv-ends">${crest(teamByIdx(m.h), 40)}<b>${m.hg}-${m.ag}</b>${crest(teamByIdx(m.a), 40)}</div><p class="mv-endp">¡Se decide en los penaltis! La tanda empieza ahora.</p>${(() => { const cc = { league: 'jor', cup: 'cup', cl: 'cl' }[kind], kk = doc.pre ? doc.pre.findIndex(p => p.h === m.h && p.a === m.a) : -1, pid = cc === 'jor' ? 's' + doc.season + '-m' + doc.md : 's' + doc.season + '-r' + doc.round; return cc && kk >= 0 ? `<div class="mv-endpk"><button class="btn y" data-act="pkopen" data-arg="${cc}|${pid}|${kk}">Ir a la tanda de penaltis</button></div>` : ''; })()}`;
     const res = side < 0 ? 'Final' : me > op ? '¡Victoria!' : me < op ? (pens && (side ? pens[1] > pens[0] : pens[0] > pens[1]) ? '¡Pasáis por penaltis!' : 'Derrota') : pens ? ((side ? pens[1] > pens[0] : pens[0] > pens[1]) ? (kind === 'league' ? '¡Ganáis en los penaltis!' : '¡Pasáis por penaltis!') : (kind === 'league' ? 'Perdéis en los penaltis' : 'Fuera por penaltis')) : 'Empate';
     const mvp = m.mvp ? E.player(m.mvp) : null, rt = m.mvp && m.rat ? m.rat[m.mvp] : null;
     const lg = kind === 'cup' ? 'copa' : kind === 'cl' ? 'champions' : kind === 'league' ? 'liga' : null;
@@ -1721,24 +1721,45 @@ function pkLiveState(o) {
   const picks = pkPicksOf(d, o.k); for (const i in o.mine) picks[i] = { ...(picks[i] || {}), ...o.mine[i] };
   return { m, res: E.shootout(d.pre[o.k], m, pkSeed(d, o.k, lv), picks, pkHere(d, o.k, lv)) };
 }
+// ¿se puede usar la vista 3D? (WebGL2 y no desactivada por el usuario)
+const pk3dOk = () => { try { if (localStorage.getItem('pk-3d') === '0') return false; } catch (e) { } try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } };
 function pkOpen(o) {
   if (PK) pkClose();
+  try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { }); } catch (e) { }
+  if (PALCO) closePalco();
   const el = document.createElement('div'); el.className = 'pk-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tanda de penaltis');
-  const H = o.H, A = o.A;
+  const H = o.H, A = o.A, use3d = pk3dOk();
   el.innerHTML = `<div class="pk-box"><button class="pk-x" aria-label="Cerrar">${IC.x}</button>
   <div class="pk-head"><div class="pk-t">${crest(H, 34)}<b>${esc(H.short || H.name)}</b></div><div class="pk-sc">0 - 0</div><div class="pk-t r"><b>${esc(A.short || A.name)}</b>${crest(A, 34)}</div></div>
   <div class="pk-dots"><div class="pk-d0"></div><div class="pk-d1"></div></div>
-  <div class="pk-title">Tanda de penaltis</div>
-  <div class="pk-stage"><div class="pk-goal">${[0, 1, 2, 3, 4, 5].map(z => `<button class="pk-z" data-z="${z}" aria-label="Chutar a la zona ${z + 1}" disabled></button>`).join('')}<div class="pk-gk"></div><div class="pk-ball"></div></div></div>
-  <div class="pk-who"></div><div class="pk-ctl"></div><div class="pk-msg" aria-live="polite"></div></div>`;
+  <div class="pk-role" aria-live="assertive"></div>
+  <div class="pk-stage"><div class="pk-goal">${[0, 1, 2, 3, 4, 5].map(z => `<button class="pk-z" data-z="${z}" aria-label="Chutar ${z < 3 ? 'arriba' : 'abajo'} ${['a la izquierda', 'al centro', 'a la derecha'][z % 3]}" disabled></button>`).join('')}<div class="pk-gk"><i class="pk-arm l"></i><i class="pk-arm r"></i></div><div class="pk-ball"></div></div>
+    ${use3d ? '<iframe class="pk-3d" src="palco/index.html?embed=1&pk=1" title="Tanda de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load">Cargando el 3D…</div>' : ''}</div>
+  <div class="pk-who"></div><div class="pk-ctl"></div><div class="pk-msg" aria-live="polite"></div>
+  <div class="pk-foot">${use3d ? '<button class="pk-vt" data-pkv="2d">Vista simple</button>' : (() => { try { return localStorage.getItem('pk-3d') === '0' ? '<button class="pk-vt" data-pkv="3d">Ver en 3D (la próxima tanda)</button>' : ''; } catch (e) { return ''; } })()}</div></div>`;
   document.body.appendChild(el);
-  PK = { ...o, el, mine: {}, last: -1 };
+  PK = { ...o, el, mine: {}, last: -1, sent: '', fr: el.querySelector('.pk-3d') };
   el.querySelector('.pk-x').addEventListener('click', pkClose);
   el.querySelectorAll('.pk-z').forEach(b => b.addEventListener('click', () => pkPick('s', +b.dataset.z)));
   el.querySelector('.pk-ctl').addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) pkPick('d', +b.dataset.dv); });
+  el.querySelector('.pk-foot').addEventListener('click', e => { const b = e.target.closest('[data-pkv]'); if (!b) return; const v = b.dataset.pkv; try { localStorage.setItem('pk-3d', v === '2d' ? '0' : '1'); } catch (er) { } if (v === '2d') { pkDrop3d(); b.remove(); } else toast('Hecho: la próxima tanda se verá en 3D'); });
+  if (PK.fr) {
+    const fr = PK.fr;
+    PK.onMsg = e => {
+      if (!PK || e.source !== fr.contentWindow || e.origin !== location.origin || !e.data) return; const t = e.data.type;
+      if (t === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: { name: H.name, colors: H.colors }, A: { name: A.name, colors: A.colors } }, location.origin);
+      else if (t === 'pk-ok') { clearTimeout(PK.to3d); PK.sent = ''; el.classList.add('is3d'); pkRender(); }
+      else if (t === 'pk-pick') pkPick('s', +e.data.v);
+      else if (t === 'palco-error') pkDrop3d();
+    };
+    addEventListener('message', PK.onMsg);
+    PK.to3d = setTimeout(() => { if (PK && !PK.el.classList.contains('is3d')) pkDrop3d(); }, 30000);
+  }
   PK.timer = setInterval(pkRender, 200); pkRender();
 }
-function pkClose() { if (!PK) return; clearInterval(PK.timer); PK.el.remove(); PK = null; }
+// si el 3D falla o tarda, se sigue con la vista simple sin cortar la tanda
+function pkDrop3d() { if (!PK || !PK.fr) return; clearTimeout(PK.to3d); PK.el.classList.remove('is3d'); PK.fr.remove(); PK.el.querySelector('.pk-load')?.remove(); PK.fr = null; if (PK.onMsg) removeEventListener('message', PK.onMsg); }
+function pkClose() { if (!PK) return; clearInterval(PK.timer); clearTimeout(PK.to3d); if (PK.onMsg) removeEventListener('message', PK.onMsg); PK.el.remove(); PK = null; }
 function pkPhase(now) {
   const t = now - PK.at0 - E.PK_INTRO; if (t < 0) return { intro: true, left: Math.ceil(-t / 1000) };
   const cur = Math.floor(t / E.PK_MS), e = t - cur * E.PK_MS; return { cur, choosing: cur < E.PK_LIVE && e < E.PK_CHOOSE, left: Math.ceil((E.PK_CHOOSE - e) / 1000) };
@@ -1753,6 +1774,7 @@ function pkPick(role, v) {
   pkRender();
 }
 const PK_RES = { gol: '¡GOL!', parada: '¡PARADA!', fuera: '¡FUERA!', palo: '¡AL PALO!' };
+function pkSend(msg) { if (!PK || !PK.fr || !PK.fr.contentWindow) return; const j = JSON.stringify(msg); if (j === PK.sent) return; PK.sent = j; try { PK.fr.contentWindow.postMessage(msg, location.origin); } catch (e) { } }
 function pkRender() {
   if (!PK) return; const now = Date.now(), el = PK.el;
   const st = PK.mode === 'local' ? { res: E.shootout(PK.pre, PK.m, PK.seed, PK.local, PK.here) } : pkLiveState(PK); if (!st) return;
@@ -1761,43 +1783,60 @@ function pkRender() {
   const sc = shown ? K[shown - 1].sc : [0, 0], done = shown >= K.length;
   el.querySelector('.pk-sc').textContent = `${sc[0]} - ${sc[1]}`;
   [0, 1].forEach(s => { const mine = K.slice(0, shown).filter(k => k.s === s); const n = Math.max(5, mine.length + (done ? 0 : 1)); el.querySelector('.pk-d' + s).innerHTML = [...Array(n)].map((_, j) => { const k = mine[j]; return `<i class="${k ? (k.res === 'gol' ? 'ok' : 'ko') : ''}"></i>`; }).join(''); });
-  const gk = el.querySelector('.pk-gk'), ball = el.querySelector('.pk-ball'), who = el.querySelector('.pk-who'), ctl = el.querySelector('.pk-ctl'), msg = el.querySelector('.pk-msg'), zs = el.querySelectorAll('.pk-z');
+  const gk = el.querySelector('.pk-gk'), ball = el.querySelector('.pk-ball'), who = el.querySelector('.pk-who'), ctl = el.querySelector('.pk-ctl'), msg = el.querySelector('.pk-msg'), role = el.querySelector('.pk-role'), zs = el.querySelectorAll('.pk-z');
   const setZ = on => zs.forEach(b => { b.disabled = !on; b.classList.toggle('on', !!on); });
+  const side = PK.mySide, tname = t => esc(t.short || t.name);
+  const setRole = (cls, big, small) => { role.className = 'pk-role ' + cls; role.innerHTML = `<b>${big}</b>${small ? `<small>${small}</small>` : ''}`; };
   if (done) {
-    const w = sc[0] > sc[1] ? H : A; setZ(false); ctl.innerHTML = '';
-    who.innerHTML = ''; msg.innerHTML = `<b>${esc(w.name)}</b> gana ${Math.max(...sc)}-${Math.min(...sc)} en los penaltis`;
-    el.querySelector('.pk-title').textContent = 'Final de la tanda'; return;
+    const w = sc[0] > sc[1] ? H : A, iWon = side >= 0 && (sc[0] > sc[1] ? 0 : 1) === side; setZ(false); ctl.innerHTML = '';
+    setRole(side < 0 ? 'watch' : iWon ? 'win' : 'lose', side < 0 ? 'Final de la tanda' : iWon ? '¡HABÉIS GANADO!' : 'Habéis perdido', `${esc(w.name)} gana ${Math.max(...sc)}-${Math.min(...sc)} en los penaltis`);
+    who.innerHTML = ''; msg.innerHTML = ''; el.querySelector('.pk-load')?.remove(); return;
   }
-  if (ph.intro) { setZ(false); who.textContent = ''; ctl.innerHTML = ''; msg.innerHTML = `Empate. ¡Penaltis en <b>${ph.left}</b>!`; gk.className = 'pk-gk'; ball.className = 'pk-ball'; return; }
-  const i = Math.min(ph.cur, K.length - 1), k = K[i], s = k.s, side = PK.mySide, shoot = side === s, keep = side === 1 - s, T = s ? A : H, O = s ? H : A;
-  who.innerHTML = `Chuta <b>${nm(k.p)}</b> (${esc(T.short || T.name)}) · Para <b>${nm(k.g)}</b>`;
+  if (ph.intro) {
+    setZ(false); ctl.innerHTML = ''; gk.className = 'pk-gk'; ball.className = 'pk-ball';
+    setRole('intro', `¡A PENALTIS EN ${ph.left}!`, side >= 0 ? 'Cuando chuta tu equipo, <b>tocas la portería</b> donde quieres tirar. Cuando chuta el rival, <b>eliges hacia dónde se tira tu portero</b>. Tienes 8 segundos cada vez.' : 'Empate: se decide en los penaltis.');
+    const k0 = K[0]; who.innerHTML = k0 ? `Empieza ${tname(k0.s ? A : H)}: chuta <b>${nm(k0.p)}</b>` : ''; msg.innerHTML = '';
+    if (k0) pkSend({ type: 'pk-state', i: 0, phase: 'intro', role: 'watch', picked: false, p: k0.p, g: k0.g, s: k0.s, kick: null });
+    return;
+  }
+  const i = Math.min(ph.cur, K.length - 1), k = K[i], s = k.s, shoot = side === s, keep = side === 1 - s, T = s ? A : H;
+  const n = Math.floor(i / 2) + 1;
+  who.innerHTML = `Lanzamiento ${n}${i >= 10 ? ' · muerte súbita' : ' de 5'} de ${tname(T)}: chuta <b>${nm(k.p)}</b> · para <b>${nm(k.g)}</b>`;
+  const picked = PK.mine[i] || {};
   if (ph.choosing) {
     gk.className = 'pk-gk'; ball.className = 'pk-ball'; msg.textContent = '';
-    const picked = PK.mine[i] || {};
-    if (shoot) { setZ(picked.s == null); ctl.innerHTML = picked.s == null ? `<div class="pk-cd">${ph.left}</div><p>Toca dónde quieres chutar. Si no eliges, chutas mal.</p>` : `<p>Elegido. Esperando al portero…</p>`; }
-    else if (keep) { setZ(false); ctl.innerHTML = picked.d == null ? `<div class="pk-cd">${ph.left}</div><div class="pk-dv"><button class="btn" data-dv="0">⟵ Izq.</button><button class="btn" data-dv="1">Centro</button><button class="btn" data-dv="2">Der. ⟶</button></div>` : `<p>Elegido. Esperando el disparo…</p>`; }
-    else { setZ(false); ctl.innerHTML = `<div class="pk-cd">${ph.left}</div>`; }
+    const cd = `<span class="pk-cd">${ph.left}</span>`;
+    if (shoot) { setZ(picked.s == null); setRole('shoot', `⚽ TE TOCA CHUTAR ${picked.s == null ? cd : ''}`, picked.s == null ? 'Toca en la portería dónde quieres tirar. Si no eliges, chutas mal.' : 'Elegido ✓ Esperando al portero…'); ctl.innerHTML = ''; }
+    else if (keep) { setZ(false); setRole('keep', `🧤 TE TOCA PARAR ${picked.d == null ? cd : ''}`, picked.d == null ? 'Elige hacia dónde se tira tu portero.' : 'Elegido ✓ Esperando el disparo…'); ctl.innerHTML = picked.d == null ? `<div class="pk-dv"><button class="btn" data-dv="0">← Izq.</button><button class="btn" data-dv="1">Centro</button><button class="btn" data-dv="2">Der. →</button></div>` : ''; }
+    else { setZ(false); setRole('watch', `Chuta ${tname(T)} ${cd}`, ''); ctl.innerHTML = ''; }
+    pkSend({ type: 'pk-state', i, phase: 'choose', role: shoot ? 'shoot' : keep ? 'keep' : 'watch', picked: shoot ? picked.s != null : keep ? picked.d != null : false, p: k.p, g: k.g, s, kick: null });
   } else {
     setZ(false); ctl.innerHTML = '';
     gk.className = 'pk-gk d' + k.d; ball.className = 'pk-ball z' + k.z + ' ' + k.res;
-    msg.innerHTML = `<b class="pk-r ${k.res}">${PK_RES[k.res]}</b>${k.bad ? ' · tiro sin elegir' : ''}`;
+    const good = side < 0 ? null : (s === side) === (k.res === 'gol');
+    setRole(good == null ? 'watch' : good ? 'win' : 'lose', PK_RES[k.res], `${nm(k.p)} (${tname(T)})${k.bad ? ' · tiro sin elegir' : ''}`);
+    msg.innerHTML = '';
+    pkSend({ type: 'pk-state', i, phase: 'show', role: 'watch', picked: true, p: k.p, g: k.g, s, kick: { z: k.z, d: k.d, res: k.res } });
     if (PK.last !== i) { PK.last = i; try { navigator.vibrate && navigator.vibrate(k.res === 'gol' ? 60 : [40, 40, 40]); } catch (e) { } }
   }
 }
+// abre la tanda en cuanto acaba un partido empatado tuyo (o el que estás viendo). Un partido con datos raros no bloquea a los demás.
 function pkCheck() {
-  if (PK || !D || document.visibilityState !== 'visible') return; const now = Date.now();
+  if (PK || !D) return; const now = Date.now();
   for (const [cc, store] of Object.entries(PK_RAW())) for (const id in store || {}) {
-    const d = store[id]; if (!d || !d.pre || !d.lv || (d.at || 0) < E.PENS_FROM || now < d.at + E.MATCH_MS || now >= d.at + LIVE) continue;
-    const r = resolveDoc(withVivo(PK_COL[cc], id, d), cc);
-    r.m.forEach((m, k) => {
-      if (PK || m.part != null || m.hg !== m.ag) return; const key = cc + id + k; if (pkSeen[key]) return;
-      const mine = D.myIdx >= 0 && (m.h === D.myIdx || m.a === D.myIdx), watching = VW && VW.key && VW.key.col === cc && VW.key.id === id && VW.key.k === k;
-      if (!mine && !watching) return; pkSeen[key] = 1; pkOpenLive(cc, id, k);
-    });
+    try {
+      const d = store[id]; if (!d || !d.pre || !d.lv || (d.at || 0) < E.PENS_FROM || now < d.at + E.MATCH_MS || now >= d.at + LIVE) continue;
+      const r = resolveDoc(withVivo(PK_COL[cc], id, d), cc);
+      r.m.forEach((m, k) => {
+        if (PK || !m || m.part != null || m.hg !== m.ag) return; const key = cc + id + k; if (pkSeen[key]) return;
+        const mine = D.myIdx >= 0 && (m.h === D.myIdx || m.a === D.myIdx), watching = VW && VW.key && VW.key.col === cc && VW.key.id === id && VW.key.k === k;
+        if (!mine && !watching) return; pkOpenLive(cc, id, k);
+      });
+    } catch (e) { console.warn('pk', cc, id, e); }
   }
 }
 function pkOpenLive(cc, id, k) {
-  const d = PK_RAW()[cc][id]; if (!d) return; const p = d.pre[k];
+  const d = PK_RAW()[cc][id]; if (!d) return; const p = d.pre[k]; pkSeen[cc + id + k] = 1;
   pkOpen({ mode: 'live', cc, id, k, at0: d.at + E.MATCH_MS, H: teamByIdx(p.h), A: teamByIdx(p.a), mySide: D.myIdx === p.h ? 0 : D.myIdx === p.a ? 1 : -1 });
 }
 /* Panel de tácticas y cambios durante el partido (estilo Top Eleven): campo con tu once, banquillo debajo,

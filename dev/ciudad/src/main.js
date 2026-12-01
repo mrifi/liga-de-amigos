@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const $ = s => document.querySelector(s);
-const EMBED = /[?&]embed\b/.test(location.search), CITY = /[?&]city\b/.test(location.search);
+const EMBED = /[?&]embed\b/.test(location.search), CITY = /[?&]city\b/.test(location.search), PKM = /[?&]pk\b/.test(location.search);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const CTX = { team: null, rival: null, last: null, news: [], trophies: [] };
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -1355,7 +1355,7 @@ const ZONES = [];
 for (const row of [0, 1]) for (const col of [0, 1, 2]) ZONES.push({ row, col, z: GZ + (col - 1) * 3, y: row ? 2.25 : .8 });
 const zonesEl = $('#zones');
 zonesEl.innerHTML = ZONES.map((z, i) => `<button type="button" data-z="${i}" aria-label="Tirar ${z.row ? 'arriba' : 'abajo'} ${['a la izquierda', 'al centro', 'a la derecha'][z.col]}"></button>`).join('');
-zonesEl.addEventListener('click', ev => { const b = ev.target.closest('[data-z]'); if (b) penShot(ZONES[+b.dataset.z]); });
+zonesEl.addEventListener('click', ev => { const b = ev.target.closest('[data-z]'); if (!b) return; if (P.ext) return pkTap(+b.dataset.z); penShot(ZONES[+b.dataset.z]); });
 const targetMeshes = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.55, .95, 28).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb21c', side: THREE.DoubleSide })); m.add(new THREE.Mesh(new THREE.CircleGeometry(.3, 20).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ec4d55', side: THREE.DoubleSide }))); m.visible = false; scene.add(m); return m; });
 const SHOT_CFG = {
   pen: { title: n => `PENALTI ${n} DE 5`, total: 5, ball: [71, GZ], keeper: true },
@@ -1441,12 +1441,14 @@ function tickShots(dt) {
       let ok, msg;
       if (P.kind === 'diana') { ok = s.hitT >= 0; msg = ok ? '¡Diana!' : 'Sin diana'; if (ok) { SFX.ding(); const free = [0, 1, 2, 3, 4, 5].filter(zz => !P.targets.includes(zz)); P.targets[s.hitT] = pick(free); } }
       else if (s.blockedW) { ok = false; msg = 'Rebota en la barrera'; SFX.thud(); }
+      else if (s.res) { ok = s.res === 'gol'; msg = { gol: '¡Gol!', parada: '¡Parada!', fuera: '¡Fuera!', palo: '¡Al palo!' }[s.res]; if (s.res === 'palo') SFX.thud(); }
       else { ok = !s.saved; msg = ok ? '¡Gol!' : '¡Parada del portero!'; }
       P.res.push(ok); if (ok) { P.goals++; if (P.kind !== 'diana') { burst(GX + 1, 1.2, GZ, .25); SFX.roar(1.4, .25); } }
-      toast(msg, 1100); updPHud();
+      toast(msg, 1100); if (!P.ext) updPHud();
     }
   } else {
-    if (s.saved || s.blockedW) { ball.position.x -= fx * dt * 6; ball.position.z -= fz * dt * 6; ball.position.y = Math.max(.24, ball.position.y - dt * 3); }
+    if (s.saved || s.blockedW || s.res === 'palo') { ball.position.x -= fx * dt * 6; ball.position.z -= fz * dt * 6; ball.position.y = Math.max(.24, ball.position.y - dt * 3); }
+    if (P.ext) { if (P.t > 1.6) { k.roll = 0; k.y = 0; k.up = 0; P.phase = 'wait'; } return; }
     if (P.t > 1.4) {
       P.n++; k.roll = 0; k.y = 0; k.up = 0;
       if (P.n >= C.total) {
@@ -1873,6 +1875,47 @@ function cityInit() {
   });
   parent.postMessage({ type: 'palco-ready' }, location.origin);
 }
+/* ---------- tanda de penaltis en directo: el juego manda el estado (pk-state) y aquí solo se dibuja ----------
+   Zonas del motor: z 0-2 arriba y 3-5 abajo (izquierda, centro, derecha vistas desde detrás del lanzador); d 0-2 = estirada del portero. */
+const PKX = { i: -1, shown: -1, ready: false };
+async function pkEnter(d) {
+  setKits(d.H.colors, d.A.colors); resetModes(); mode = 'pens'; cityUI(false); for (const f of fans) people.st[f.i].vis = false; tagMe.visible = false;
+  P.ext = true; startShots('pen'); $('#phud').classList.remove('on'); $('#pctl').classList.remove('on'); zonesEl.classList.remove('on'); PKX.ready = true;
+  tagFriend.visible = false; try { parent.postMessage({ type: 'pk-ok' }, location.origin); } catch (e) { }
+}
+function pkDress(st) {
+  const kk = kitFor({ id: st.p, pos: 'DC', s: st.s }), gk = kitFor({ id: st.g, pos: 'POR', s: 1 - st.s });
+  people.colors(ME, { ...kk, cap: '#111', scarf: kk.shirt, scarf2: kk.stripe || kk.shirt }); people.st[ME].opt = { ...(kk.opt || {}) };
+  people.colors(KEEPER, gk); people.st[KEEPER].opt = {};
+}
+function pkShoot(k) {
+  const row = k.z < 3 ? 1 : 0, col = k.z % 3, z = ZONES[row * 3 + col], side = col - 1, POST = 3.66;
+  let to;
+  if (k.res === 'gol') to = new THREE.Vector3(GX + 1, z.y, z.z);
+  else if (k.res === 'parada') to = new THREE.Vector3(GX - .5, z.y, z.z);
+  else if (k.res === 'palo') to = col === 1 ? new THREE.Vector3(GX, 2.44, z.z) : new THREE.Vector3(GX, z.y, GZ + side * POST);
+  else to = row || col === 1 ? new THREE.Vector3(GX + 1.5, 3.3, z.z + side * .8) : new THREE.Vector3(GX + 1.5, z.y, GZ + side * (POST + 1.4));
+  ball.visible = true; ball.position.set(P.ball[0], .24, P.ball[1]);
+  P.shot = { z, kcol: k.d, saved: k.res === 'parada', blockedW: false, hitT: -1, from: ball.position.clone(), to, kicked: false, res: k.res };
+  P.phase = 'shoot'; P.t = 0; zonesEl.classList.remove('on');
+}
+function pkState(st) {
+  if (!PKX.ready) return;
+  if (st.i !== PKX.i) { PKX.i = st.i; PKX.shown = -1; pkDress(st); P.phase = 'aim'; P.t = 0; resetShot(); people.st[FRIEND].vis = false; confetti.visible = false; placeShotCam(); }
+  const aim = st.phase === 'choose' && st.role === 'shoot' && !st.picked;
+  zonesEl.classList.toggle('on', aim && P.phase === 'aim');
+  if (st.phase === 'show' && st.kick && PKX.shown !== st.i) { PKX.shown = st.i; pkShoot(st.kick); }
+}
+function pkTap(i) { const zz = ZONES[i]; zonesEl.classList.remove('on'); SFX.ding && SFX.ding(); try { parent.postMessage({ type: 'pk-pick', role: 's', v: (zz.row ? 0 : 3) + zz.col }, location.origin); } catch (e) { } }
+function pkEmbedInit() {
+  document.body.classList.add('embed', 'pkm'); cityUI(false);
+  addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.type === 'pk-init') { try { ac(); } catch (err) { } pkEnter(e.data); }
+    else if (e.data.type === 'pk-state') pkState(e.data);
+  });
+  parent.postMessage({ type: 'palco-ready' }, location.origin);
+}
 function embedClose() { try { parent.postMessage({ type: 'palco-close', r: mode === 'match' && RM.ext ? RM.r : 0 }, location.origin); } catch (e) { } }
 function embedInit() {
   document.body.classList.add('embed'); cityUI(false);
@@ -1889,4 +1932,4 @@ function embedInit() {
   });
   parent.postMessage({ type: 'palco-ready' }, location.origin);
 }
-start().then(() => { if (EMBED) embedInit(); else if (CITY) cityInit(); }).catch(err => { if (EMBED) try { parent.postMessage({ type: 'palco-error', msg: String(err && err.message) }, location.origin); } catch (e) { } const e = $('#err'); e.style.display = 'block'; e.textContent = 'No se pudo cargar la ciudad: ' + err.message; console.error(err); });
+start().then(() => { if (PKM) pkEmbedInit(); else if (EMBED) embedInit(); else if (CITY) cityInit(); }).catch(err => { if (EMBED) try { parent.postMessage({ type: 'palco-error', msg: String(err && err.message) }, location.origin); } catch (e) { } const e = $('#err'); e.style.display = 'block'; e.textContent = 'No se pudo cargar la ciudad: ' + err.message; console.error(err); });
