@@ -547,8 +547,8 @@ function cuadroData(lg) {
   const fecha = t => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }) + ' · ' + hhmm(t);
   let entrants = null, champ = null;
   for (let r = 0; r < b.rounds; r++) {
-    const pairs = r === 0 ? b.first : []; if (r > 0) for (let i = 0; i < entrants.length; i += 2) pairs.push([entrants[i], entrants[i + 1]]);
-    const doc = lg.cup['s' + S + '-r' + r], done = doc && doc.fin && now >= doc.at + LIVE;
+    const calc = r === 0 ? b.first : []; if (r > 0) for (let i = 0; i < entrants.length; i += 2) calc.push([entrants[i], entrants[i + 1]]);
+    const doc = lg.cup['s' + S + '-r' + r], done = doc && doc.fin && now >= doc.at + LIVE, pairs = E.cupDocPairs(calc, doc);
     const winners = pairs.map(([h, a]) => { if (h == null && a == null) return null; if (h == null) return a; if (a == null) return h; if (!done || h === undefined || a === undefined) return undefined; const k = (doc.pairs || []).findIndex(p => p[0] === h && p[1] === a); return k >= 0 ? E.cupWinner(doc, k) : undefined; });
     rounds.push({ name: E.cupRoundName(r, b.rounds), date: fecha(doc ? doc.at : cupAtR(lg, r)), matches: pairs.map(([h, a], k) => [h === undefined ? null : tm(h, winners[k] === undefined ? undefined : winners[k] === h), a === undefined ? null : tm(a, winners[k] === undefined ? undefined : winners[k] === a)]) });
     entrants = winners; if (r === b.rounds - 1 && winners[0] != null && winners[0] !== undefined) champ = winners[0];

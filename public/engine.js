@@ -673,12 +673,22 @@
 
   /* ---------- copa eliminatoria ---------- */
   function cupBracket(n, seed) {
-    const r = rng('copa' + seed), ids = [...Array(n).keys()].sort(() => r() - .5);
+    // barajado Fisher-Yates: sort() con comparador aleatorio daba cuadros distintos según el navegador (Chrome 156 ≠ Node)
+    const r = rng('copa' + seed), ids = [...Array(n).keys()];
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     let size = 1; while (size < n) size *= 2;
     const slots = [...ids, ...Array(size - n).fill(null)];
     // repartir los huecos (pases directos) de forma alterna
     const pairs = []; for (let i = 0; i < size / 2; i++) pairs.push([slots[i], slots[size - 1 - i]]);
     return { size, rounds: Math.log2(size), first: pairs };
+  }
+  // Cruces de una ronda de copa: si ya hay documento en Firestore, mandan sus cruces (la fuente de verdad);
+  // los pases directos (con null) se quedan en su sitio del cuadro calculado.
+  function cupDocPairs(pairs, doc) {
+    if (!doc || !Array.isArray(doc.pairs)) return pairs;
+    const bye = p => p[0] === null || p[1] === null, games = pairs.filter(p => !bye(p)).length;
+    if (games !== doc.pairs.length) return [...doc.pairs.map(p => p.slice()), ...pairs.filter(bye)];
+    let q = 0; return pairs.map(p => bye(p) ? p : doc.pairs[q++].slice());
   }
   // Sorteo de la Champions: bombo 1 = clubes de la liga, bombo 2 = europeos. Dos grupos de 4.
   function clDraw(seed, season, qual, euIdx) {
@@ -779,5 +789,5 @@
   const formProfile = form => { const w = [0, 0, 0], fm = FMOD[form] || [1, 1, 1]; (FORMS[form] || []).forEach(p => W[p].forEach((v, i) => { w[i] += v; })); return w.map((v, i) => Math.pow(v / K[i], .2) * fm[i]); };
   // minuto de partido (1-94) a partir de los ms transcurridos desde el inicio; el descanso se queda en el 45
   const minAt = ms => { const h1 = 45.5 / 94 * PLAY_MS; if (ms < h1) return Math.max(1, Math.min(45, Math.floor(ms / PLAY_MS * 94) + 1)); if (ms < h1 + HT_MS) return 45; return Math.max(46, Math.min(94, Math.floor((ms - HT_MS) / PLAY_MS * 94) + 1)); };
-  G.ENG = { ROT_MIN, FAC_INC, TIX_X, MANT, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { ROT_MIN, FAC_INC, TIX_X, MANT, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

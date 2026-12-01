@@ -274,8 +274,8 @@ function cupState() {
   const b = E.cupBracket(D.n, S.cfg.seed + ':' + D.Sx), now = Date.now(), rounds = [];
   let entrants = null;
   for (let r = 0; r < b.rounds; r++) {
-    const pairs = r === 0 ? b.first : []; if (r > 0) { for (let i = 0; i < entrants.length; i += 2) pairs.push([entrants[i], entrants[i + 1]]); }
-    const doc = S.cup['s' + D.Sx + '-r' + r] || null, at = doc ? doc.at : cupAt(r);
+    const calc = r === 0 ? b.first : []; if (r > 0) { for (let i = 0; i < entrants.length; i += 2) calc.push([entrants[i], entrants[i + 1]]); }
+    const doc = S.cup['s' + D.Sx + '-r' + r] || null, at = doc ? doc.at : cupAt(r), pairs = E.cupDocPairs(calc, doc);
     const revealed = doc && now >= doc.at + LIVE, ready = pairs.every(p => p[0] !== undefined && p[1] !== undefined);
     const winners = pairs.map(([h, a]) => {
       if (h == null && a == null) return null; if (h == null) return a; if (a == null) return h;
@@ -586,7 +586,7 @@ function upcoming() {
   const i = D.myIdx, out = [], now = Date.now();
   for (let md = Math.max(D.nextMd, D.revealed.length + 1); md <= D.total && out.length < 2; md++) { const p = D.fx[md - 1]?.find(([h, a]) => h === i || a === i); if (p && kickAt(md) + LIVE > now) out.push({ c: 'Liga', at: kickAt(md), h: p[0], a: p[1], tag: 'J' + md }); }
   const cup = cupHidden() ? null : cupState(); if (cup) for (const R of cup.rounds) { const p = R.pairs.find(x => x && (x[0] === i || x[1] === i)); if (p && p[0] != null && p[1] != null && p[0] !== undefined && p[1] !== undefined && !R.revealed) { out.push({ c: 'Copa', at: R.at, h: p[0], a: p[1], tag: R.name }); break; } }
-  const cl = clState(); if (cl && !clHidden() && cl.qual.includes(i)) for (const R of cl.rounds) { const p = R.pairs.find(x => x[0] === i || x[1] === i); if (p && !R.revealed) { out.push({ c: 'Champions', at: R.at, h: p[0], a: p[1], tag: R.r < 3 ? 'Grupos' : 'Final' }); break; } }
+  const cl = clState(); if (cl && !clHidden() && cl.qual.includes(i)) for (const R of cl.rounds) { const p = R.pairs.find(x => x[0] === i || x[1] === i); if (p && !R.revealed) { out.push({ c: 'Champions', at: R.at, h: p[0], a: p[1], tag: R.r < 3 ? 'Grupos' : R.name }); break; } }
   return out.sort((x, y) => x.at - y.at);
 }
 // si antes de la liga juegas Copa o Champions, ese partido va primero en Inicio
