@@ -211,11 +211,30 @@ function tiredLines(lg, ev) {
     return out;
   } catch (e) { console.error('tiredLines', e.message); return []; }
 }
+// Cruces de una ronda aunque su documento aún no exista (los clientes lo crean al empezar el partido, así que
+// 10 minutos antes no está): Copa = ganadores de la ronda anterior; Champions = grupos y luego 1.º A-2.º B / 1.º B-2.º A.
+function cupRoundPairs(lg, rT) {
+  const S = lg.cfg.season, b = E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + S), now = Date.now(); let entrants = null;
+  for (let r = 0; r <= rT && r < b.rounds; r++) {
+    const calc = r === 0 ? b.first : []; if (r > 0) for (let i = 0; i < entrants.length; i += 2) calc.push([entrants[i], entrants[i + 1]]);
+    const doc = lg.cup['s' + S + '-r' + r], done = doc && doc.fin && now >= doc.at + LIVE, pairs = E.cupDocPairs(calc, doc);
+    if (r === rT) return pairs;
+    entrants = pairs.map(([h, a]) => { if (h == null && a == null) return null; if (h == null) return a; if (a == null) return h; if (!done || h === undefined || a === undefined) return undefined; const k = (doc.pairs || []).findIndex(p => p[0] === h && p[1] === a); return k >= 0 ? E.cupWinner(doc, k) : undefined; });
+  }
+  return [];
+}
+function clRoundPairs(lg, r) {
+  const S = lg.cfg.season, r0 = lg.cl['s' + S + '-r0'], sd = lg.sorteos['s' + S + '-cl'], src = r0 && r0.groups ? r0 : sd; if (!src || !src.groups) return [];
+  if (r < 3) return src.groups.flatMap(g => E.CL_RR[r].map(([a, b]) => [g[a], g[b]]));
+  const now = Date.now(), rev = d => !!(d && d.fin && d.m && now >= d.at + LIVE);
+  if (r === 3) { const docs = [0, 1, 2].map(k => lg.cl['s' + S + '-r' + k]); if (!docs.every(rev)) return []; const t = src.groups.map(g => E.groupTable(g, docs)); return [[t[0][0].t, t[1][1].t], [t[1][0].t, t[0][1].t]]; }
+  const sf = lg.cl['s' + S + '-r3']; return rev(sf) ? [[E.cupWinner(sf, 0), E.cupWinner(sf, 1)]] : [];
+}
 function humanPairs(lg, ev) {
   let fx = [];
   if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season)[ev.md - 1] || [];
-  else if (ev.k === 'cup') { const d = lg.cup[ev.id]; fx = d?.pairs || (ev.id.endsWith('-r0') ? E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season).first : []); }
-  else if (ev.k === 'cl') { const d = lg.cl[ev.id], sd = lg.sorteos['s' + lg.cfg.season + '-cl'], r = +ev.id.split('-r')[1]; fx = d?.pairs || (sd && r < 3 ? sd.groups.flatMap(g => E.CL_RR[r].map(([a, b]) => [g[a], g[b]])) : []); }
+  else if (ev.k === 'cup') { const d = lg.cup[ev.id]; fx = d?.pairs || cupRoundPairs(lg, +ev.id.split('-r')[1]); }
+  else if (ev.k === 'cl') { const d = lg.cl[ev.id]; fx = d?.pairs || clRoundPairs(lg, +ev.id.split('-r')[1]); }
   fx = fx.filter(p => p && p[0] != null && p[1] != null);
   return fx.filter(([h, a]) => isHuman(lg, h) || isHuman(lg, a)).map(([h, a]) => {
     const derby = isHuman(lg, h) && isHuman(lg, a);
