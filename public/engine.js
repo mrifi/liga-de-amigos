@@ -386,6 +386,8 @@
       if (o.k === 'sub') { const x = t.on.find(y => y.id === o.out); if (x && t.bench.includes(o.in) && t.subs < 5) { const pos = x.pos; leave(t, x, m); enter(t, o.in, pos, m, x.id); t.manual = true; } }
       if (o.k === 'tac' && o.tac) { t.tac = { ...t.tac, ...o.tac }; ev.push({ m, t: 'tac', s: t.s, tac: { ...t.tac } }); }
       if (o.k === 'form' && FORMS[o.form]) { setForm(t, o.form); ev.push({ m, t: 'tac', s: t.s, form: o.form }); }
+      // intercambio de puestos entre dos jugadores que están en el campo (no gasta cambio)
+      if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); } }
       reRate(m);
     }
     function aiAdjust(t, m) {

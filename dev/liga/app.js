@@ -92,7 +92,7 @@ function manageFor(col, doc, k) {
   const manage = { side, bench: doc.pre[k].side[side].bench, onOrder: o => {
     if (Date.now() > doc.at + LIVE) return toast('El partido ya ha terminado');
     const cur = S.orders[okey]?.list || [], nowMin = E.minAt(Date.now() - doc.at), ord = { ...o, m: Math.max(o.m, nowMin), t: Date.now() };
-    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast(o.k === 'sub' ? 'Cambio hecho' : 'Táctica cambiada'));
+    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast(o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada'));
   }, openPanel: info => openTacPanel(info, manage, okey) };
   return manage;
 }
@@ -1786,13 +1786,15 @@ function openTacPanel(info, mg, okey) {
   document.querySelector('.tacov')?.remove();
   S.tacPend = S.tacPend || {}; const pend = S.tacPend[okey] = (S.tacPend[okey] || []).filter(x => x.m > info.mnow);
   const t = D.my, c1 = t.colors[0], c2 = t.colors[1];
-  const st = { sel: null, bsel: null, tac: { ...info.tac }, form: info.form };
+  S.swapPend = S.swapPend || {}; const sw = S.swapPend[okey] = (S.swapPend[okey] || []).filter(x => x.m > info.mnow);
+  const st = { sel: null, bsel: null, swp: null, tac: { ...info.tac }, form: info.form };
+  const fitLbl = (pl, pos) => { const f = E.fitP(pl, pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; };
   const ov = document.createElement('div'); ov.className = 'tacov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Tácticas y cambios');
   document.body.appendChild(ov);
   const outIds = () => new Set(pend.map(x => x.out)), inIds = () => new Set(pend.map(x => x.in));
   const energy = p => Math.max(5, Math.round(cond(p.id) - 22 * Math.max(0, info.mnow - p.min0) / 90));
   const tokB = (p, cls, style, key) => {
-    const pl = E.player(p.id), gk = p.pos === 'POR', en = energy(p), sel = st.sel === p.id || st.bsel === p.id;
+    const pl = E.player(p.id), gk = p.pos === 'POR', en = energy(p), sel = st.sel === p.id || st.bsel === p.id || st.swp === p.id;
     return `<button class="tok tt ${cls} ${sel ? 'sel' : ''}" style="${style}" data-tp="${key}:${p.id}" aria-label="${esc(pl.name)}, ${p.pos || pl.pos}">
       <span class="jw">${shirt(gk ? '#facc15' : c1, gk ? '#111111' : c2, ovrOf(p.id, t), key === 'bn' ? 40 : 42)}${p.badge ? `<span class="tbadge ${p.badge.c}">${p.badge.t}</span>` : ''}<span class="tp">${p.pos || pl.pos}${p.arrow || ''}</span></span>
       <span class="n">${esc(surname(pl.name))}</span><span class="ce ${condCls(en)}" title="Forma física">⚡${en}</span></button>`;
@@ -1801,18 +1803,23 @@ function openTacPanel(info, mg, okey) {
     const outs = outIds(), ins = inIds(), used = info.used + pend.length, left = Math.max(0, 5 - used);
     const field = info.on.filter(p => !outs.has(p.id)).map(p => ({ ...p }));
     pend.forEach(x => { const o = info.on.find(p => p.id === x.out); if (o) field.push({ ...o, id: x.in, min0: x.m, badge: { c: 'pend', t: 'min ' + x.m } }); });
+    // cambios de puesto pedidos que aún no han entrado: se dibujan ya en su nuevo sitio
+    sw.forEach(x => { const a = field.find(p => p.id === x.a), b = field.find(p => p.id === x.b); if (a && b) { [a.pos, b.pos] = [b.pos, a.pos]; [a.x, b.x] = [b.x, a.x]; [a.y, b.y] = [b.y, a.y]; a.badge = b.badge = { c: 'pend', t: 'min ' + x.m }; } });
     // formación elegida pero aún sin aplicar: se dibuja ya cómo quedaría cada uno en la nueva pizarra
     if (st.form !== info.form && E.FORMS[st.form]) { const sl = E.FORMS[st.form], co = E.COORD[st.form], done = new Set();
       sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0)).forEach(({ pos, i }) => { let b = null, bv = -1; for (const p of field) { if (done.has(p)) continue; const pl = E.player(p.id), v = (pl.base || 75) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } } if (b) { done.add(b); b.pos = pos; b.x = co[i][0]; b.y = co[i][1]; } }); }
-    const selP = field.find(p => p.id === st.sel), bench = info.bench.filter(id => !ins.has(id));
+    const selP = field.find(p => p.id === st.sel), swpP = field.find(p => p.id === st.swp), bench = info.bench.filter(id => !ins.has(id));
     const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', `left:${(7 + p.x * .86).toFixed(1)}%;top:${(5 + p.y * .88).toFixed(1)}%`, p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
     const btoks = bench.map(id => { const pl = E.player(id); return tokB({ id, pos: '', min0: info.mnow }, selP ? fitClass(id, selP.pos) : '', '', 'bn'); }).join('') || '<p class="small mute" style="margin:8px">No te quedan suplentes.</p>';
     const bp = st.bsel && E.player(st.bsel), sp = selP && E.player(selP.id);
     const fitTxt = selP && st.bsel ? (() => { const f = E.fitP(bp, selP.pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; })() : '';
-    const bar = left <= 0 ? '<div class="tbar"><p>Ya has hecho los 5 cambios.</p></div>'
+    const wp = swpP && E.player(swpP.id);
+    const bar = selP && swpP ? `<div class="tbar"><div class="tsw"><div><small>${esc(surname(sp.name))}</small><b>${selP.pos} → ${swpP.pos}</b><span>${fitLbl(sp, swpP.pos)}</span></div><span class="tarr">⇄</span><div><small>${esc(surname(wp.name))}</small><b>${swpP.pos} → ${selP.pos}</b><span>${fitLbl(wp, selP.pos)}</span></div></div>
+          <div class="tbtns"><button class="btn ghost" data-ta="cancel">Cancelar</button><button class="btn" data-ta="swap">Cambiar de puesto</button></div></div>`
+      : left <= 0 ? `<div class="tbar"><p>Ya has hecho los 5 cambios.${selP ? ` Puedes tocar a otro jugador del campo para cambiarle el puesto a <b>${esc(surname(sp.name))}</b>.` : ' Aún puedes cambiar de puesto a dos jugadores del campo.'}</p></div>`
       : selP && st.bsel ? `<div class="tbar"><div class="tsw"><div><small>Sale</small><b>${esc(surname(sp.name))}</b><span>${selP.pos}</span></div><span class="tarr">⇄</span><div><small>Entra</small><b>${esc(surname(bp.name))}</b><span>${bp.pos} · ${fitTxt}</span></div></div>
           <div class="tbtns"><button class="btn ghost" data-ta="cancel">Cancelar</button><button class="btn" data-ta="sub">Confirmar cambio</button></div></div>`
-      : `<div class="tbar"><p>${selP ? `Has elegido a <b>${esc(surname(sp.name))}</b> (${selP.pos}). Ahora toca quién entra del banquillo.` : st.bsel ? `Va a entrar <b>${esc(surname(bp.name))}</b>. Ahora toca en el campo a quién sustituye.` : 'Toca un jugador del campo y luego uno del banquillo para cambiarlos.'}</p></div>`;
+      : `<div class="tbar"><p>${selP ? `Has elegido a <b>${esc(surname(sp.name))}</b> (${selP.pos}). Ahora toca quién entra del banquillo, o a otro jugador del campo para intercambiarles el puesto.` : st.bsel ? `Va a entrar <b>${esc(surname(bp.name))}</b>. Ahora toca en el campo a quién sustituye.` : 'Toca un jugador del campo y luego uno del banquillo para cambiarlos, o dos del campo para intercambiarles el puesto.'}</p></div>`;
     const seg = (k, obj) => `<div class="tseg" role="group">${Object.entries(obj).map(([v, l]) => `<button data-tk="${k}:${v}" aria-pressed="${st.tac[k] === v}">${l}</button>`).join('')}</div>`;
     const tacDirty = ['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k]) || st.form !== info.form;
     ov.innerHTML = `<div class="tacbox">
@@ -1836,8 +1843,8 @@ function openTacPanel(info, mg, okey) {
     if (tp) {
       const [k, id] = tp.split(':');
       if (k === 'pend') return toast('Ese cambio ya está pedido');
-      if (k === 'xi') st.sel = st.sel === id ? null : id;
-      if (k === 'bn') st.bsel = st.bsel === id ? null : id;
+      if (k === 'xi') { if (st.sel && st.sel !== id && !st.bsel) st.swp = st.swp === id ? null : id; else { st.sel = st.sel === id ? null : id; st.swp = null; } }
+      if (k === 'bn') { st.bsel = st.bsel === id ? null : id; st.swp = null; }
       return render();
     }
     if (b.dataset.tk) { const [k, v] = b.dataset.tk.split(':'); st.tac[k] = v; return render(); }
@@ -1851,7 +1858,11 @@ function openTacPanel(info, mg, okey) {
     }
     const a = b.dataset.ta;
     if (a === 'close') return close();
-    if (a === 'cancel') { st.sel = st.bsel = null; return render(); }
+    if (a === 'cancel') { st.sel = st.bsel = st.swp = null; return render(); }
+    if (a === 'swap' && st.sel && st.swp) {
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      mg.onOrder({ k: 'swap', a: st.sel, b: st.swp, m: m0 }); sw.push({ a: st.sel, b: st.swp, m: m0 }); st.sel = st.swp = null; return render();
+    }
     if (a === 'sub' && st.sel && st.bsel) {
       if (info.used + pend.length >= 5) return toast('Ya has hecho los 5 cambios');
       const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
@@ -1962,7 +1973,7 @@ const ACT = {
   rulspin: (a, el) => { if (el.getAttribute('aria-disabled') === 'true') { const st = rulState(D.my); return toast(a === 'free' ? 'La tirada gratis vuelve mañana' : st.paid >= RUL_MAXPAID ? 'Ya no quedan tiradas extra hoy' : S.modal?.phase === 'spin' ? 'Espera a que pare' : 'No tienes tokens suficientes'); } rulSpin(a); },
   rulok: () => { S.modal = { type: 'ruleta', phase: 'idle' }; render(); },
   noticia: id => { S.modal = { type: 'noticia', id }; render(); },
-  playfriendly: () => { const rival = +$('#f-rival').value, view = $('#f-view').value, sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; try { localStorage.setItem('mv-view', view); } catch (e) {} S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast(o.k === 'sub' ? 'Cambio hecho' : 'Táctica cambiada'); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
+  playfriendly: () => { const rival = +$('#f-rival').value, view = $('#f-view').value, sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; try { localStorage.setItem('mv-view', view); } catch (e) {} S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast(o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada'); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
   close: () => { const m = S.modal; if (m && m.type === 'ruleta' && m.phase === 'spin') { S.rulRot = m.to % 360; toast('Te ha tocado: ' + RUL[m.win].n); } S.modal = null; S.rp = null; render(); },
   tuto: i => { S.modal = { type: 'tuto', i: +i }; render(); document.querySelector('.tuto-card .btn.y')?.focus(); },
   tutoend: to => { S.modal = null; if (D.my && !D.my.tuto) saveTeam(D.my.id, { tuto: 1 }); if (to === 'club') { S.view = 'club'; S.csub = 'club'; } render(); window.scrollTo(0, 0); },

@@ -76,6 +76,11 @@
           if (b) { done.add(b); b.sch.push({ t: e.tt, pos, w: co[i][0] / 100, d: (100 - co[i][1]) / 100, fwd: /DC|ED|EI|MCO/.test(pos) }); }
         }
       }
+      // intercambio de puestos en pleno partido: cada uno pasa al sitio del otro
+      if (e.t === 'swap' && P[e.p] && P[e.q]) {
+        const a = P[e.p], b = P[e.q], ca = curSpot(a, e.tt), cb = curSpot(b, e.tt);
+        a.sch.push({ t: e.tt, pos: cb.pos, w: cb.w, d: cb.d, fwd: cb.fwd }); b.sch.push({ t: e.tt, pos: ca.pos, w: ca.w, d: ca.d, fwd: ca.fwd });
+      }
       if (e.t === 'roja' && P[e.p]) P[e.p].to = e.tt + 3;
     }
     const active = (s, t) => side[s].filter(p => p.from <= t && t < p.to);
@@ -695,6 +700,7 @@
     if (!ended) { banners.push({ t: LIVE_S - .3, d: 999, type: 'end' }); say(LIVE_S - .3, 'Final del partido.', true); }
     tacs.forEach(e => { const tx = e.form ? 'Cambia a ' + e.form : 'Táctica: ' + ({ def: 'defensiva', equ: 'equilibrada', ofe: 'ofensiva' })[e.tac.ment] + ', presión ' + ({ baj: 'baja', med: 'media', alt: 'alta' })[e.tac.press]; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: tx }); say(e.tt, tx + '.'); });
     evT.filter(e => e.t === 'cam').forEach(e => { banners.push({ t: e.tt, d: 3, type: 'sub', s: e.s, p: e.p, q: e.q }); say(e.tt, 'Cambio: entra ' + nm(e.p) + ', sale ' + nm(e.q) + '.'); });
+    evT.filter(e => e.t === 'swap').forEach(e => { const tx = nm(e.p) + ' pasa a ' + e.pa + ' y ' + nm(e.q) + ' a ' + e.pb; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: 'Cambio de puestos' }); say(e.tt, 'Cambio de puestos: ' + tx + '.'); });
     banners.sort((a, b) => a.t - b.t); comm.sort((a, b) => a.t - b.t); kicks.sort((a, b) => a.t - b.t);
     const windows = [...goals.map(g => g.t), ...banners.filter(b => ['miss', 'save', 'roja', 'les', 'pen', 'pal', 'seg', 'reg'].includes(b.type)).map(b => b.t)].sort((a, b) => a - b);
     return { m, P, side, all, N, TR, BX, BY, BZ, BO, BT, BS, BF, kicks, netT, phases, banners, comm, goals, windows, plays, active, possT, dbgShort, tackles, dives };
