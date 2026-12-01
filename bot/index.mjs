@@ -264,6 +264,7 @@ function pruneFiles() { // imágenes huérfanas (por si falló guardar el docume
 }
 
 /* ---------- avisos por tiempo ---------- */
+// la hora va en la clave: si se cambia el horario (cupOff, forcedAt) después de avisar, se vuelve a avisar con la hora buena
 function tick() {
   const now = Date.now();
   { const [dk0, hr0] = madrid(now); if (hr0 >= 4 && hr0 < 7) once('files:prune:' + dk0, pruneFiles); }
@@ -272,11 +273,11 @@ function tick() {
     for (const ev of upcoming(lg)) {
       const store = lg[ev.k]; if (store[ev.id]?.fin) continue;
       const dt = ev.at - now;
-      if (dt <= 10 * 60000 && dt > 7 * 60000) once(code + ':pre:' + ev.k + ev.id, () => {
+      if (dt <= 10 * 60000 && dt > 7 * 60000) once(code + ':pre:' + ev.k + ev.id + '@' + ev.at, () => {
         const ps = humanPairs(lg, ev), tl = tiredLines(lg, ev);
         send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado juega con <b>+8% de posesión</b>.\n${SITE}`);
       });
-      if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
+      if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id + '@' + ev.at, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
       if (ev.k === 'jor' && dt <= 3 * 3600000 && dt > 20 * 60000) { const pv = previa(lg, ev); if (pv) once(code + ':pv:' + ev.id, () => { send(chat, pv); derbyPairs(lg, ev).forEach(([h, a]) => queueNews(chat, () => NEWS.caraacara(lg, ev, h, a), 20000)); }); }
     }
     drawTick(lg, chat, now);
