@@ -119,6 +119,23 @@ const pkHere = (doc, k, lv) => { const pr = (lv && lv.pr && lv.pr[MAXSEG]) || []
 const pkSeed = (doc, k, lv) => doc.pre[k].seed + ':' + lv.sl[MAXSEG];
 const newSalt = () => { try { return [...crypto.getRandomValues(new Uint32Array(2))].map(x => x.toString(36)).join(''); } catch (e) { return Math.random().toString(36).slice(2) + Date.now().toString(36); } };
 const presentTeams = now => Object.entries(S.pres).filter(([, x]) => x && now - x.t < PRES_TTL).map(([k]) => +k.slice(1));
+// ¿está conectado el mánager de un equipo? (lo mismo que mira el motor al sortear cada tramo). Se ve desde 2 min antes del partido.
+const rivTxt = (i, at, now = Date.now()) => { const t = S.teams['t' + i]; if (!t || !t.owner || (at && now < at - 120000)) return ''; const on = presentTeams(now).includes(i); return `<i></i>${t.owner === S.me ? 'Tú' : esc(t.short || t.name)}: ${on ? 'conectado' : 'no conectado'}`; };
+const rivChip = (i, at) => `<span class="rivp ${presentTeams(Date.now()).includes(i) ? 'on' : 'off'}" data-rivp="${i}" data-at="${at || 0}">${rivTxt(i, at)}</span>`;
+setInterval(() => { const now = Date.now(); document.querySelectorAll('[data-rivp]').forEach(el => { const i = +el.dataset.rivp, h = rivTxt(i, +el.dataset.at || 0, now); el.className = 'rivp ' + (presentTeams(now).includes(i) ? 'on' : 'off'); el.hidden = !h; if (el.innerHTML !== h) el.innerHTML = h; }); }, 3000);
+// resumen de conexión en un partido ya jugado, a partir de los tramos que guardó el directo (doc.pr)
+function presSummary(doc, m) {
+  if (!doc || !doc.lv || !doc.pr || !doc.pre) return '';
+  const k = doc.pre.findIndex(p => p.h === m.h && p.a === m.a); if (k < 0) return '';
+  const out = [m.h, m.a].map(i => {
+    const t = S.teams['t' + i]; if (!t || !t.owner) return '';
+    const segs = Object.keys(doc.pr).map(Number).filter(g => g <= MAXSEG - 1 && (doc.pr[g] || []).includes(i)).sort((a, b) => a - b);
+    const name = t.owner === S.me ? 'Tú' : esc(t.short || t.name);
+    if (!segs.length) return `<span class="rivp off"><i></i>${name}: no se conectó</span>`;
+    return `<span class="rivp on"><i></i>${name}: conectado desde el min ${segs[0] * E.SEG + 1} (${Math.round(segs.length / MAXSEG * 100)} % del partido)</span>`;
+  }).filter(Boolean);
+  return out.length ? `<p class="mv-endpres">${out.join('')}</p>` : '';
+}
 // semillas que faltan hasta el tramo `upto`; la presencia solo cuenta para tramos que aún no se han jugado
 function moreSalts(doc, upto, now) {
   const sl = { ...(doc.sl || {}) }, pr = { ...(doc.pr || {}) }, cm = curMin(doc, now), here = presentTeams(now); let ch = false;
@@ -163,7 +180,7 @@ async function liveTick() {
   } catch (e) { console.warn('live', e); } finally { liveBusy = false; }
 }
 setInterval(liveTick, 2500);
-// presencia: si estás viendo en directo un partido de tu equipo, tu equipo juega con +8% de posesión (como el míster en el banquillo)
+// presencia: si estás viendo en directo un partido de tu equipo, tu equipo rinde más (ver PRES_R, PRES_P2 y ORD_R en engine.js)
 let presT = 0;
 function myLiveMatch(now) {
   if (!D || D.myIdx < 0) return null;
@@ -1137,7 +1154,7 @@ function nextBoard(nx) {
   const H = teamByIdx(nx.h), A = teamByIdx(nx.a);
   const st = [H, A].map(t => { const ctx = D.ctx(t); return E.lineStrength(E.resolveLineup(t, ctx), ctx); });
   const rowsC = [['ATA', 'A'], ['MED', 'M'], ['DEF', 'D'], ['POR', 'G']].map(([l, k]) => { const a = st[0][k], b = st[1][k], mx = Math.max(a, b, 1); return `<div class="cmp"><span class="n">${Math.round(a)}</span><span class="bar r"><i style="width:${a / mx * 100}%"></i></span><span class="l">${l}</span><span class="bar"><i style="width:${b / mx * 100}%"></i></span><span class="n">${Math.round(b)}</span></div>`; }).join('');
-  const who = t => t.owner ? (t.owner === S.me ? 'Tú' : esc(mgrName(t.owner))) : 'IA';
+  const who = t => t.owner ? (t.owner === S.me ? 'Tú' : esc(mgrName(t.owner))) + (t.owner !== S.me ? ' ' + rivChip(+t.id.slice(1), nx.at) : '') : 'IA';
   const derby = H.owner && A.owner;
   return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
@@ -1147,7 +1164,7 @@ function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);
   const evs = m.ev.filter(e => e.m <= mn && ['gol', 'ama', 'roja', 'les'].includes(e.t)).slice(-4).reverse();
   return `<section class="hero"><div class="meta"><span class="live"><i></i> EN DIRECTO</span><span>Jornada ${doc.md}</span></div>
-  <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b></div><div class="score">${hg}-${ag}<small>${Math.min(mn, 90)}${mn > 90 ? '+' + (mn - 90) : ''}'</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b></div></div>
+  <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b>${H.owner && H.owner !== S.me ? `<small>${rivChip(m.h)}</small>` : ''}</div><div class="score">${hg}-${ag}<small>${Math.min(mn, 90)}${mn > 90 ? '+' + (mn - 90) : ''}'</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b>${A.owner && A.owner !== S.me ? `<small>${rivChip(m.a)}</small>` : ''}</div></div>
   <ul class="evs">${evs.map(e => evLi(e, m)).join('')}</ul>
   <div class="acts"><button class="btn y" data-act="match" data-arg="${doc.season}-${doc.md}-${k}">${IC.play}Ver en directo y dirigir</button><button class="btn" data-act="friendly">Amistoso</button></div></section>`;
 }
@@ -1531,7 +1548,7 @@ function tutoSteps() {
   return [
     { img: 'img/estadio/l0.webp', k: 'Bienvenido, míster', t: `El ${esc(my.name)} es tuyo`, d: `Empiezas desde abajo: un campo de regional para ${cap} personas y ${fans} aficionados. El objetivo es ganar la liga a tus amigos${rivals ? ` (${rivals} ya ${rivals > 1 ? 'están' : 'está'} dentro)` : ''} y convertir esto en un estadio de Champions.` },
     { img: 'img/stadium.webp', nav: 'inicio', k: 'Un partido al día', t: `Liga cada día a las ${lg}`, d: `Copa y Champions van en días alternos a las ${cp}. Si no te conectas, tu equipo juega igual con tu última alineación, así que nunca pierdes un partido por no estar.` },
-    { img: 'img/grada.webp', nav: 'inicio', k: 'En directo y a la vez', t: 'Todos veis el mismo partido', d: `Dura ${Math.round(LIVE / 60000)} minutos y nadie puede adelantarlo: el resultado se decide mientras se juega. Si lo ves en directo, tu equipo tiene <b>+${pres}% de posesión</b>, y jugar en casa también suma. Desde ahí cambias táctica y haces cambios.` },
+    { img: 'img/grada.webp', nav: 'inicio', k: 'En directo y a la vez', t: 'Todos veis el mismo partido', d: `Dura ${Math.round(LIVE / 60000)} minutos y nadie puede adelantarlo: el resultado se decide mientras se juega. Si lo ves en directo, tu equipo rinde <b>+${Math.round(E.PRES_R * 100)}%</b> y tiene <b>+${Math.round(E.PRES_P2 * 100)}% de posesión</b>, y cada cambio de verdad (sustitución, puesto, táctica o formación) le da otro <b>+${Math.round(E.ORD_R * 100)}%</b> durante ${E.ORD_MIN} minutos. Verás si tu rival está conectado. Desde ahí cambias táctica y haces cambios.` },
     { img: 'img/vestuario.webp', nav: 'equipo', k: 'Alineación', t: 'Elige once, formación y táctica', d: 'En Equipo colocas a tus jugadores en la pizarra. Cada partido les quita en torno a un 25% de forma y recuperan un 18% al día: si no rotas, llegan fundidos al final de temporada.' },
     { img: 'img/entreno.webp', nav: 'equipo', k: 'Entreno y cantera', t: 'Hazlos mejores cada día', d: 'Un entrenamiento diario da experiencia y sube la media. El ojeador de la cantera te trae promesas jóvenes que pueden acabar siendo estrellas.' },
     { img: 'img/despacho.webp', nav: 'mercado', k: 'Mercado', t: 'Subastas, libres y ofertas', d: 'Puja en las subastas diarias, ficha jugadores libres o roba a tus amigos. Los clubes de la IA también harán ofertas por tus estrellas: tú decides si vendes.' },
@@ -1609,7 +1626,7 @@ function endSummary(kind, doc, extra) {
     const res = side < 0 ? 'Final' : me > op ? '¡Victoria!' : me < op ? (pens && (side ? pens[1] > pens[0] : pens[0] > pens[1]) ? '¡Pasáis por penaltis!' : 'Derrota') : pens ? ((side ? pens[1] > pens[0] : pens[0] > pens[1]) ? (kind === 'league' ? '¡Ganáis en los penaltis!' : '¡Pasáis por penaltis!') : (kind === 'league' ? 'Perdéis en los penaltis' : 'Fuera por penaltis')) : 'Empate';
     const mvp = m.mvp ? E.player(m.mvp) : null, rt = m.mvp && m.rat ? m.rat[m.mvp] : null;
     const lg = kind === 'cup' ? 'copa' : kind === 'cl' ? 'champions' : kind === 'league' ? 'liga' : null;
-    let h = `${lg ? `<div class="mv-endl0">${compLogo(lg, 52)}</div>` : ''}<h3 class="mv-endt">${res}</h3><div class="mv-ends">${crest(H, 40)}<b>${m.hg}-${m.ag}</b>${crest(A, 40)}</div>${pens ? `<p class="mv-endp">Penaltis ${pens[0]}-${pens[1]}</p>` : ''}`;
+    let h = `${lg ? `<div class="mv-endl0">${compLogo(lg, 52)}</div>` : ''}<h3 class="mv-endt">${res}</h3><div class="mv-ends">${crest(H, 40)}<b>${m.hg}-${m.ag}</b>${crest(A, 40)}</div>${pens ? `<p class="mv-endp">Penaltis ${pens[0]}-${pens[1]}</p>` : ''}${presSummary(doc, m)}`;
     if (mvp) h += `<p class="mv-endp">Mejor jugador: <b>${esc(mvp.name)}</b>${rt ? ` · ${(+rt).toFixed(1)}` : ''}</p>`;
     if (kind === 'friendly') { if (S.fr) S.fr.m = m; return h + (m.hg === m.ag && S.fr ? `<div class="mv-endpk"><button class="btn y" data-act="pkfriendly">¡A penaltis! Chuta y para tú</button></div>` : '') + `<p class="mv-endn">Amistoso: no da dinero, tokens ni aficionados. Sirve para probar alineaciones y tácticas.</p>`; }
     if (side < 0) return h;
@@ -1630,8 +1647,11 @@ function liveOpts(col, id, doc, k) {
   const m = doc.m[k], live = Date.now() < doc.at + LIVE ? { at: doc.at } : null, mine = !!(D && D.myIdx >= 0 && (m.h === D.myIdx || m.a === D.myIdx));
   const note = !live ? null : () => {
     const now = Date.now(), here = presentTeams(now), mySide = mine ? (m.h === D.myIdx ? 0 : 1) : -1, opp = mySide < 0 ? null : mySide ? m.h : m.a;
-    if (mySide < 0) return 'Mismo partido y mismo minuto para todos';
-    return `<b>+${Math.round(E.PRES_P * 100)}% posesión</b> mientras lo veas${here.includes(opp) ? ' · tu rival también está conectado' : ''}`;
+    const chips = [m.h, m.a].filter(i => i !== D.myIdx && (S.teams['t' + i] || {}).owner).map(i => `<span class="rivp ${here.includes(i) ? 'on' : 'off'}">${rivTxt(i, 0, now)}</span>`).join(' ');
+    if (mySide < 0) return 'Mismo partido y mismo minuto para todos' + (chips ? ' · ' + chips : '');
+    const nb = !!(doc.pre && doc.pre[k] && doc.pre[k].pb);
+    const bonus = nb ? `+${Math.round(E.PRES_R * 100)}% rendimiento y +${Math.round(E.PRES_P2 * 100)}% posesión` : `+${Math.round(E.PRES_P * 100)}% posesión`;
+    return `<b>${bonus}</b> mientras lo veas${nb ? ` · cada cambio real: +${Math.round(E.ORD_R * 100)}% durante ${E.ORD_MIN} min` : ''}${chips ? '<br>' + chips : (opp != null && !(S.teams['t' + opp] || {}).owner ? ' · rival de la IA' : '')}`;
   };
   return { live, liveNote: note, after: v => { v.key = { col, id, k }; v.sig = null; v.liveMine = !!(live && mine); if (live && mine) presT = 0; } };
 }

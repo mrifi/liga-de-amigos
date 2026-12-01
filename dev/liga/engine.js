@@ -1,7 +1,7 @@
 /* Motor del juego: lógica pura, sin DOM. Todo es determinista a partir de semillas. */
 (function (G) {
   'use strict';
-  const SEG = 3, HOME_P = .03, PRES_P = .08, DAY = 86400000, PLAY_MS = 8 * 60000, HT_MS = 40000, MATCH_MS = PLAY_MS + HT_MS, PK_INTRO = 5000, PK_MS = 11000, PK_CHOOSE = 8000, PK_LIVE = 14, PEN_MS = PK_INTRO + PK_LIVE * PK_MS, LIVE_MS = MATCH_MS + PEN_MS, BASE_YEAR = 2026, START_CASH = 40, TICKET = 45;
+  const SEG = 3, HOME_P = .03, PRES_P = .08, PRES_P2 = .12, PRES_R = .06, ORD_R = .06, ORD_MIN = 15, DAY = 86400000, PLAY_MS = 8 * 60000, HT_MS = 40000, MATCH_MS = PLAY_MS + HT_MS, PK_INTRO = 5000, PK_MS = 11000, PK_CHOOSE = 8000, PK_LIVE = 14, PEN_MS = PK_INTRO + PK_LIVE * PK_MS, LIVE_MS = MATCH_MS + PEN_MS, BASE_YEAR = 2026, START_CASH = 40, TICKET = 45;
   const PRIZE = { w: 1.0, d: 0.45, l: 0.15 };
   // el club empieza en un campo municipal y crece con su afición (estilo Top Eleven)
   const STADIUM = [
@@ -309,6 +309,7 @@
     // lv: partido en directo. Cada tramo de SEG minutos usa una semilla (lv.sl[i]) que se sortea justo antes de jugarse,
     // así nadie (ni el propio juego) conoce el resultado antes de tiempo. lv.pr[i] = equipos con el míster conectado.
     let r = rng(lv ? pre.seed + ':g0:' + lv.sl[0] : pre.seed), part = null, pres = [0, 0];
+    const NEW = !!pre.pb;
     const ev = [], mins = [{}, {}], lastPos = {}, goals = [0, 0], shots = [0, 0], ot = [0, 0], poss = [0, 0];
     const stats = { rob: [0, 0], fal: [0, 0], cor: [0, 0], off: [0, 0] };
     const T = [0, 1].map(s => {
@@ -339,6 +340,8 @@
       if (tc.ment === 'def') { R.fin *= .95; R.crea *= .97; R.def *= 1.05; }
       if (tc.press === 'alt') R.prs *= 1.1; if (tc.press === 'baj') { R.prs *= .9; R.def *= 1.02; }
       if (t.s === 0) for (const k in R) R[k] *= 1.02;
+      // partidos creados desde el 1-12-2026 (pre.pb): el míster conectado empuja (+6 %) y cada orden real da +6 % durante 15 min
+      if (NEW) { const pb = 1 + PRES_R * pres[t.s] + ((t.bu || 0) > m ? ORD_R : 0); if (pb !== 1) for (const k of ['crea', 'fin', 'def', 'gk']) R[k] *= pb; }
       return R;
     }
     let R = [rate(T[0], 0), rate(T[1], 0)];
@@ -383,11 +386,13 @@
     }
     function applyOrder(o, m) {
       const t = T[o.s]; if (!t) return;
-      if (o.k === 'sub') { const x = t.on.find(y => y.id === o.out); if (x && t.bench.includes(o.in) && t.subs < 5) { const pos = x.pos; leave(t, x, m); enter(t, o.in, pos, m, x.id); t.manual = true; } }
-      if (o.k === 'tac' && o.tac) { t.tac = { ...t.tac, ...o.tac }; ev.push({ m, t: 'tac', s: t.s, tac: { ...t.tac } }); }
-      if (o.k === 'form' && FORMS[o.form]) { setForm(t, o.form); ev.push({ m, t: 'tac', s: t.s, form: o.form }); }
+      let real = false; // solo una orden que cambia algo de verdad cuenta para el empuje del míster
+      if (o.k === 'sub') { const x = t.on.find(y => y.id === o.out); if (x && t.bench.includes(o.in) && t.subs < 5) { const pos = x.pos; leave(t, x, m); enter(t, o.in, pos, m, x.id); t.manual = true; real = true; } }
+      if (o.k === 'tac' && o.tac) { real = ['ment', 'press', 'est'].some(k => o.tac[k] && o.tac[k] !== t.tac[k]); t.tac = { ...t.tac, ...o.tac }; ev.push({ m, t: 'tac', s: t.s, tac: { ...t.tac } }); }
+      if (o.k === 'form' && FORMS[o.form]) { real = o.form !== t.form; setForm(t, o.form); ev.push({ m, t: 'tac', s: t.s, form: o.form }); }
       // intercambio de puestos entre dos jugadores que están en el campo (no gasta cambio)
-      if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); } }
+      if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); real = true; } }
+      if (NEW && real) t.bu = m + ORD_MIN;
       reRate(m);
     }
     function aiAdjust(t, m) {
@@ -465,14 +470,14 @@
     for (let m = 1; m <= 93; m++) {
       if (lv && (m - 1) % SEG === 0) {
         const g = (m - 1) / SEG; if (lv.sl[g] == null) { part = m - 1; break; }
-        r = rng(pre.seed + ':g' + g + ':' + lv.sl[g]); const pl = lv.pr && lv.pr[g] || []; pres = [pl.includes(pre.h) ? 1 : 0, pl.includes(pre.a) ? 1 : 0];
+        r = rng(pre.seed + ':g' + g + ':' + lv.sl[g]); const pl = lv.pr && lv.pr[g] || []; const np = [pl.includes(pre.h) ? 1 : 0, pl.includes(pre.a) ? 1 : 0]; const chg = np[0] !== pres[0] || np[1] !== pres[1]; pres = np; if (NEW && chg) reRate(m);
       }
       while (ords.length && ords[0].m <= m) applyOrder(ords.shift(), m);
       if (m === 65 || m === 78) for (const t of T) if (!t.human) aiAdjust(t, m);
       if (m % 5 === 0) reRate(m);
       const est = t => ({ pos: .05, dir: -.04, con: -.08 })[t.tac.est] || 0;
       let ph = Math.pow(R[0].crea, 3) / (Math.pow(R[0].crea, 3) + Math.pow(R[1].crea, 3)) + est(T[0]) - est(T[1]);
-      ph += HOME_P + PRES_P * (pres[0] - pres[1]);
+      ph += HOME_P + (NEW ? PRES_P2 : PRES_P) * (pres[0] - pres[1]);
       ph = clamp(ph, .22, .78); poss[0] += ph; poss[1] += 1 - ph;
       const a = r() < ph ? 0 : 1, A = T[a], D = T[1 - a];
       if (A.on.length && D.on.length) {
@@ -596,7 +601,7 @@
   function buildPre(cfg, teams, h, a, S, md, state, formOf, seed, allDocs) {
     const side = [h, a].map(t => { const team = teams[t]; const ctx = makeCtx(team, S, state, md); const lin = resolveLineup(team, ctx); return { team, ctx, lin, str: lineStrength(lin, ctx), ...formOf(t) }; });
     return {
-      seed, h, a, alt: 1, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
+      seed, h, a, alt: 1, pb: 1, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
       side: side.map((sd, i) => {
         const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner ? prevTac(allDocs, [h, a][1 - i]) : null);
         const ids = [...sd.lin.xi.filter(Boolean), ...sd.lin.bench], p = {};
@@ -791,5 +796,5 @@
   const formProfile = form => { const w = [0, 0, 0], fm = FMOD[form] || [1, 1, 1]; (FORMS[form] || []).forEach(p => W[p].forEach((v, i) => { w[i] += v; })); return w.map((v, i) => Math.pow(v / K[i], .2) * fm[i]); };
   // minuto de partido (1-94) a partir de los ms transcurridos desde el inicio; el descanso se queda en el 45
   const minAt = ms => { const h1 = 45.5 / 94 * PLAY_MS; if (ms < h1) return Math.max(1, Math.min(45, Math.floor(ms / PLAY_MS * 94) + 1)); if (ms < h1 + HT_MS) return 45; return Math.max(46, Math.min(94, Math.floor((ms - HT_MS) / PLAY_MS * 94) + 1)); };
-  G.ENG = { ROT_MIN, FAC_INC, TIX_X, MANT, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { ROT_MIN, FAC_INC, TIX_X, MANT, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -275,7 +275,7 @@ function tick() {
       const dt = ev.at - now;
       if (dt <= 10 * 60000 && dt > 7 * 60000) once(code + ':pre:' + ev.k + ev.id + '@' + ev.at, () => {
         const ps = humanPairs(lg, ev), tl = tiredLines(lg, ev);
-        send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado juega con <b>+8% de posesión</b>.\n${SITE}`);
+        send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado rinde <b>+6%</b> y tiene <b>+12% de posesión</b>, y cada cambio de verdad da otro +6% durante 15 min. En la app se ve si tu rival está conectado.\n${SITE}`);
       });
       if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id + '@' + ev.at, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
       if (ev.k === 'jor' && dt <= 3 * 3600000 && dt > 20 * 60000) { const pv = previa(lg, ev); if (pv) once(code + ':pv:' + ev.id, () => { send(chat, pv); derbyPairs(lg, ev).forEach(([h, a]) => queueNews(chat, () => NEWS.caraacara(lg, ev, h, a), 20000)); }); }
@@ -362,7 +362,7 @@ const T = {
   LAST: ['🏮 {l} es el farolillo rojo de la liga. Por algo se empieza…', '🏮 Último de la tabla: {l}. {lm}, que alguien te mire el Wi-Fi porque el equipo no conecta.'],
   LOSE_STREAK: ['📉 {t} lleva {k} derrotas seguidas. ¿Se puede despedir al mánager? Ah, que eres tú, {tm}.', '😬 {k} derrotas seguidas para {t}. Huele a crisis en el vestuario.'],
   WIN_STREAK: ['🔥 {t} encadena {k} victorias seguidas. ¿Alguien piensa pararle?', '📈 {k} de {k} para {t}. {tm} ya se cree Ancelotti.'],
-  PREV: ['🍻 El que pierda paga las cañas. Lo dice el bot y no se discute.', '📣 Se aceptan apuestas en el grupo. Quien calle, otorga.', '🧤 Mucho audio de WhatsApp, pero esto se decide en el campo.', '👀 Conectaos al directo: el que lo vea tiene +8% de posesión. El que no, que no llore luego.'],
+  PREV: ['🍻 El que pierda paga las cañas. Lo dice el bot y no se discute.', '📣 Se aceptan apuestas en el grupo. Quien calle, otorga.', '🧤 Mucho audio de WhatsApp, pero esto se decide en el campo.', '👀 Conectaos al directo: el que lo vea rinde +6% y tiene +12% de posesión. El que no, que no llore luego.'],
   REJECT: ['❌ {t} rechaza los {x} de {f} por {p}. ¿Tacaño o visionario?', '🙅 {f} ofrece {x} por {p} y {t} dice que nanai.'],
   BUY: ['📰 <b>FICHAJE</b> · {t} se hace con {p} por {x}.'],
   BUY_BIG: [' Talonario sin fondo.', ' ¿Seguro que eso no es un error de un cero?', ' El mercado tiembla.'],
@@ -646,7 +646,7 @@ Eres el míster de un club de fútbol. Gana la <b>liga</b> a tus amigos, levanta
 
 🔴 <b>Partidos en directo</b>
 • Duran unos <b>9 minutos</b> y todos veis lo mismo a la vez: el resultado se decide mientras se juega.
-• Si lo ves en directo tienes <b>+8 % de posesión</b>. Con el botón <b>CAMBIOS</b> haces sustituciones (máx. 5) y cambias la táctica.
+• Si lo ves en directo tu equipo rinde <b>+6 %</b> y tiene <b>+12 % de posesión</b>; cada cambio de verdad (sustitución, puesto, táctica o formación) le da otro <b>+6 %</b> durante 15 min. Con el botón <b>CAMBIOS</b> haces sustituciones (máx. 5), intercambias puestos y cambias la táctica. Verás si tu rival está conectado.
 • <b>No hay empates:</b> se decide en penaltis. Si estás conectado los tiras y paras tú (8 segundos para elegir; si no eliges, sale un tiro malo).
 • Ganar = <b>3 puntos</b>, perder = 0.
 
@@ -674,7 +674,7 @@ Eres el míster de un club de fútbol. Gana la <b>liga</b> a tus amigos, levanta
 }
 async function sendTutorial(lg, chat, { pin = false } = {}) {
   try {
-    const buf = await renderNews('aviso', { kicker: 'BIENVENIDO, MÍSTER', titulo: 'Cómo se juega', color: '#14532d', lines: ['Gana la liga, la Copa y la Champions a tus amigos', 'Un partido de liga cada día a las ' + (lg.cfg.hour || '21:00'), 'Míralo en directo: +8 % de posesión y tiras tú los penaltis', 'Ficha, entrena y haz crecer tu estadio'], steps: ['Abre el enlace en Safari o Chrome y entra con Google', 'Únete con el código ' + lg.code + ' y elige un equipo libre', 'Pon tu alineación y mira el partido en directo'], pie: '📘 Toda la guía, justo debajo · /tutorial' });
+    const buf = await renderNews('aviso', { kicker: 'BIENVENIDO, MÍSTER', titulo: 'Cómo se juega', color: '#14532d', lines: ['Gana la liga, la Copa y la Champions a tus amigos', 'Un partido de liga cada día a las ' + (lg.cfg.hour || '21:00'), 'Míralo en directo: +6 % de rendimiento y tiras tú los penaltis', 'Ficha, entrena y haz crecer tu estadio'], steps: ['Abre el enlace en Safari o Chrome y entra con Google', 'Únete con el código ' + lg.code + ' y elige un equipo libre', 'Pon tu alineación y mira el partido en directo'], pie: '📘 Toda la guía, justo debajo · /tutorial' });
     await sendPhoto(chat, buf, '');
   } catch (e) { console.warn('tutorial img', e.message); }
   const r = await send(chat, tutorialText(lg));
