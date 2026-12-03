@@ -199,6 +199,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // el baúl caduca a las 72 h: se vende solo al 80 % (lo hace el dueño al entrar)
 async function baulExpire() { if (!D || !D.my || S.baulBusy) return; const old = (D.my.baul || []).filter(x => Date.now() > x.t + BAUL_MS); if (!old.length) return; S.baulBusy = true; try { const t = D.my; let led = t.ledger || []; old.forEach(x => { led = ledgerAdd({ ledger: led }, E.r1(E.pval(x.pid, D.Sx, 0) * .8), 'Baúl caducado: ' + E.player(x.pid).name); }); await saveTeam(t.id, { baul: (t.baul || []).filter(x => !old.includes(x)), ledger: led }); render(); toast('🧳 Se vendieron ' + old.length + ' jugador(es) del baúl que caducaron'); } finally { S.baulBusy = false; } }
 setInterval(baulExpire, 60000); setTimeout(baulExpire, 8000);
+document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.tog) return; try { localStorage.setItem(d.dataset.tog, d.open ? '1' : '0'); } catch (x) {} const c = d.querySelector('.tacd-c'); if (c) c.textContent = d.open ? 'Ocultar' : 'Cambiar'; }, true);
 let verT = 0;
 async function checkVersion() {
   if (Date.now() - verT < 60000) return; verT = Date.now();
@@ -796,6 +797,17 @@ function stadiumGainHTML(t, lvl, nextL) {
   const g = (b.d.tix + b.d.bar + b.d.park) - (a.d.tix + a.d.bar + a.d.park), full = eco.fans * .85 > E.STADIUM[lvl].cap;
   return `<small class="facinc" style="display:block;white-space:normal">${g > .005 ? `Con tus ${eco.fans.toLocaleString('es-ES')} aficionados: <b>+${money(g)}</b> por partido en casa${g * 7 > 0 ? ` · se paga en ~${(nextL.cost / (g * 7)).toFixed(1).replace('.', ',')} temporadas` : ''}` : `Con ${eco.fans.toLocaleString('es-ES')} aficionados aún no llenas el estadio actual: amplía cuando se te quede pequeño.`}${full ? ' · ¡Tu estadio ya se llena!' : ''}</small>`;
 }
+// «revisa tu alineación»: pendiente si un titular está por debajo del 80 % sin recargar o no está disponible
+function linTodo(t) {
+  const nx = myNext(); if (!nx || nx.live) return [];
+  try {
+    const ctx = D.ctx(t), lin = E.resolveLineup(t, ctx), key = D.Sx + ':' + D.nextMd;
+    const bad = lin.xi.filter(id => id && ((cond(id) < 80 && (t.boost || {})[id] !== key) || status(id))).length;
+    const na = newAuctions();
+    return [{ k: 'lin', ico: '📋', n: 'Alineación para la jornada ' + nx.md, d: bad ? bad + ' titular' + (bad > 1 ? 'es' : '') + ' cansado' + (bad > 1 ? 's' : '') + ' o de baja' : 'Todo listo', done: !bad, act: 'go', arg: 'equipo:xi', btn: 'Revisar' },
+      { k: 'auc', ico: '🔨', n: 'Subastas nuevas', d: na ? na + ' desde la última vez que miraste' : 'Nada nuevo', done: !na, act: 'go', arg: 'mercado:subastas', btn: 'Ver' }];
+  } catch (e) { return []; }
+}
 function dailyList(t) {
   const st = streakNow(t), tokDone = (t.daily || {}).d === today();
   return [
@@ -803,14 +815,16 @@ function dailyList(t) {
     { k: 'kit', ico: '🎁', n: 'Botiquín', d: `+${KIT_DAY.forma} bonos de forma ⚡ y +${KIT_DAY.cura} curación ✚`, done: t.botiq === today(), act: 'botiq', arg: '', btn: 'Recoger' },
     { k: 'pack', ico: '🃏', n: 'Sobre bronce gratis', d: 'Jugador, dinero o un token', done: !packState(t).freeOk, act: 'pack', arg: 'bronce:free', btn: 'Abrir' },
     { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
-    { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' }
+    { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' },
+    ...linTodo(t)
   ];
 }
 function dailyHTML() {
-  const L = dailyList(D.my), left = L.filter(x => !x.done).length;
-  if (!left) return `<section class="panel daily done"><p class="small" style="margin:0">✅ Recompensas de hoy recogidas. Mañana hay más.</p></section>`;
-  return `<section class="panel daily"><div class="ph"><h3>Recompensas de hoy</h3><span class="tag">${left} pendiente${left > 1 ? 's' : ''}</span></div>
-    ${L.map(x => `<div class="dl-r ${x.done ? 'ok' : ''}"><span class="dl-i">${x.ico}</span><span class="dl-t"><b>${x.n}</b><small>${x.d}</small></span>${x.done ? '<span class="dl-ok">✓</span>' : `<button class="btn y sm" data-act="${x.act}" data-arg="${x.arg}">${x.btn}</button>`}</div>`).join('')}</section>`;
+  const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList();
+  const alHTML = al.length ? `<div class="grp">Avisos</div><ul class="small dl-al">${al.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+  if (!left) return `<section class="panel daily done"><p class="small" style="margin:0">✅ Hoy lo tienes todo hecho. Mañana hay más recompensas. <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
+  return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag">${left} pendiente${left > 1 ? 's' : ''}</span></div>
+    ${L.map(x => `<div class="dl-r ${x.done ? 'ok' : ''}"><span class="dl-i">${x.ico}</span><span class="dl-t"><b>${x.n}</b><small>${x.d}</small></span>${x.done ? '<span class="dl-ok">✓</span>' : `<button class="btn y sm" data-act="${x.act}" data-arg="${x.arg}">${x.btn}</button>`}</div>`).join('')}${alHTML}<p class="small" style="margin:8px 0 0"><button class="linkb" data-act="help">¿Qué es cada cosa? (tokens, bonos, sobres…)</button></p></section>`;
 }
 function rulCard() {
   const st = rulState(D.my);
@@ -984,13 +998,18 @@ async function settleAuctions() {
   await ref.set({ ...a, status: winner ? 'done' : 'void', winner: winner ? winner.team : null, price: winner ? winner.amt : null });
   return true;
 }
+// cuántos tienes por línea y dónde vas corto (portero 2, defensa 6, medio 6, ataque 4)
+const NEED_MIN = { G: 2, D: 6, M: 6, A: 4 };
+function needLines() { const c = { G: 0, D: 0, M: 0, A: 0 }; (D.my ? D.my.squad : []).forEach(id => c[lineOf(E.player(id).pos)]++); const n = {}; for (const k in c) n[k] = c[k] < NEED_MIN[k]; return { c, n }; }
+const AFIL = [['', 'Todas'], ['G', 'Porteros'], ['D', 'Defensas'], ['M', 'Medios'], ['A', 'Delanteros'], ['need', 'Te hacen falta']];
 function auctionsView() {
-  const list = Object.values(S.auctions), open = list.filter(a => a.status === 'open').sort((a, b) => (espOf(b.pid) === 'ley') - (espOf(a.pid) === 'ley') || !!espOf(b.pid) - !!espOf(a.pid) || a.ends - b.ends), done = list.filter(a => a.status !== 'open').sort((a, b) => b.ends - a.ends).slice(0, 6);
+  const nl = needLines(), af = S.afil || '', fit = a => { const ln = lineOf(E.player(a.pid).pos); return !af || (af === 'need' ? nl.n[ln] : ln === af); };
+  const list = Object.values(S.auctions), open = list.filter(a => a.status === 'open' && fit(a)).sort((a, b) => (espOf(b.pid) === 'ley') - (espOf(a.pid) === 'ley') || !!espOf(b.pid) - !!espOf(a.pid) || a.ends - b.ends), done = list.filter(a => a.status !== 'open').sort((a, b) => b.ends - a.ends).slice(0, 6);
   const row = a => { const p = E.player(a.pid), tb = topBid(a), lead = tb ? S.teams[tb.team] : null, mine = tb && D.my && tb.team === D.my.id, nb = nextBid(a), seller = a.seller ? S.teams[a.seller] : null;
     const k = p.esp, cost = bidCost(a), disc = k === 'ley' && !a.seller && D.my && lastHuman() && lastHuman().id === D.my.id;
     return `<div class="auc${k ? ' auc-' + k : ''}"><button class="prow" data-act="player" data-arg="${a.pid}"><span class="av">${k ? espCard(a.pid, 'xs') : `${shirt('#5b6b94', '#ffffff', '', 38)}${posTag(p)}`}</span><span class="pname">${esc(p.name)} ${k ? flag(p.nat) : ''}<small>${k ? `${ESP_N[k]} · ${p.pos} · ${p.nat}` : `${stars(ovrOf(a.pid, seller))} · ${E.age(p, D.Sx)} años`} · ${seller ? 'Vende ' + esc(seller.name) : k ? 'Subasta especial' : 'Agente libre'}</small></span><span class="val">${tb ? money(tb.amt) : 'Salida ' + money(a.min)}</span><span class="ovr">${ovrOf(a.pid, seller)}</span></button>
-    <div class="auc-b"><span class="small ${mine ? 'pos-amt' : 'mute'}">${aucTag(a, seller)} ${tb ? (mine ? 'Vas ganando' : 'Gana ' + esc(lead ? lead.name : '?')) : 'Sin pujas'}${aiBids(a).length ? ' · <b class="ai-int">la IA está interesada</b>' : ''} · termina <b data-cd="${a.ends}">${cdText(a.ends)}</b></span>${D.my && (!seller || seller.id !== D.my.id) ? `<button class="btn sm y" data-act="bid" data-arg="${a.id}" ${mine ? 'disabled' : ''}>Pujar ${money(nb)} · ${cost} ${IC.gem}</button>` : ''}${disc ? '<span class="small pos-amt" style="flex-basis:100%">Vas último entre los amigos: si ganas, pagas un 10% menos.</span>' : ''}</div></div>`; };
-  return `<div class="grid"><section class="panel"><h3>Subastas abiertas</h3><ul class="facts"><li>Cada día: cracks, titulares, promesas, gangas y jugadores que vende la IA</li><li>Héroe cada 3 días · Leyenda los domingos a las 20:00</li><li>1 ${IC.gem} por puja (2 en leyendas)</li><li>Puja de último minuto: +1 min</li></ul><div class="rows">${open.map(row).join('') || '<p class="mute">No hay subastas abiertas ahora.</p>'}</div></section>
+    <div class="auc-b"><span class="small ${mine ? 'pos-amt' : 'mute'}">${aucTag(a, seller)}${nl.n[lineOf(p.pos)] && (!seller || seller.id !== D.my?.id) ? '<span class="auc-tag need">Te hace falta</span>' : ''} ${tb ? (mine ? 'Vas ganando' : 'Gana ' + esc(lead ? lead.name : '?')) : 'Sin pujas'}${aiBids(a).length ? ' · <b class="ai-int">la IA está interesada</b>' : ''} · termina <b data-cd="${a.ends}">${cdText(a.ends)}</b></span>${D.my && (!seller || seller.id !== D.my.id) ? `<button class="btn sm y" data-act="bid" data-arg="${a.id}" ${mine ? 'disabled' : ''}>Pujar ${money(nb)} · ${cost} ${IC.gem}</button>` : ''}${disc ? '<span class="small pos-amt" style="flex-basis:100%">Vas último entre los amigos: si ganas, pagas un 10% menos.</span>' : ''}</div></div>`; };
+  return `<div class="grid"><section class="panel"><h3>Subastas abiertas</h3><ul class="facts"><li>Cada día: cracks, titulares, promesas, gangas y jugadores que vende la IA</li><li>Héroe cada 3 días · Leyenda los domingos a las 20:00</li><li>1 ${IC.gem} por puja (2 en leyendas)</li><li>Puja de último minuto: +1 min</li></ul><div class="chips">${AFIL.map(([k, l]) => `<button data-act="afil" data-arg="${k}" aria-pressed="${af === k}">${l}${k && k !== 'need' ? ' · ' + nl.c[k] : ''}</button>`).join('')}</div><div class="rows">${open.map(row).join('') || '<p class="mute">No hay subastas abiertas ahora.</p>'}</div></section>
   <section class="panel"><h3>Últimas cerradas</h3><ul class="ledger">${done.map(a => `<li><span>${esc(E.player(a.pid).name)}</span><b>${a.winner ? esc(S.teams[a.winner]?.name || '?') + ' · ' + money(a.price) : 'Sin comprador'}</b></li>`).join('') || '<li><span class="mute">Todavía ninguna.</span></li>'}</ul></section></div>`;
 }
 async function auctionMine(pid, mins = 30) {
@@ -1006,6 +1025,7 @@ function render() {
   const app = $('#app'), act = document.activeElement, aid = act?.id, val = act && act.tagName === 'INPUT' ? act.value : null; let sel = null; try { sel = act && act.tagName === 'INPUT' && act.type === 'text' ? [act.selectionStart, act.selectionEnd] : null; } catch (e) {}
   document.body.dataset.bg = bgFor();
   app.innerHTML = header() + '<main>' + body() + '</main>' + modal();
+  setTimeout(oddsTick, 0);
   if (aid) { const el = document.getElementById(aid); if (el) { if (val != null && el.tagName === 'INPUT') el.value = val; el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   const sh = document.querySelector('.sheet');
   if (sh) { sh.onkeydown = e => trapTab(e, sh); if (!sh.contains(document.activeElement)) { const f = sh.querySelector('select,input,.btn,button:not(.x)') || sh.querySelector('.x'); f && f.focus({ preventScroll: true }); } }
@@ -1107,20 +1127,20 @@ function homeView() {
   if (nx && nx.live) main += liveBoard(nx.doc, nx.m);
   else if (nx) main += nextBoard(nx);
   else main += `<section class="hero"><div class="meta"><span>Temporada ${D.Sx}</span></div><h2 style="margin-top:40px">Temporada terminada</h2><div class="acts"><button class="btn y" data-act="friendly">Jugar amistoso</button></div></section>`;
-  const pend = Object.values(S.offers).filter(o => o.to === D.my.id && o.status === 'pend').length;
-  const avisos = [];
-  D.my.squad.forEach(id => { const s = status(id); if (s) avisos.push(`<li>${ICONS[s.why === 'Lesión' ? 'les' : 'roja']} ${esc(E.player(id).name)}: ${s.why.toLowerCase()}, ${s.n} jornada${s.n > 1 ? 's' : ''}</li>`); });
-  const tired = D.my.squad.filter(id => cond(id) < 75).length;
-  if ((D.my.baul || []).length) avisos.push(`<li>🧳 Tienes ${D.my.baul.length} jugador${D.my.baul.length > 1 ? 'es' : ''} en el baúl: fíchalo o véndelo antes de que caduque (Equipo → Plantilla).</li>`);
-  if (tired) avisos.push(`<li>⚡ ${tired} jugador${tired > 1 ? 'es' : ''} por debajo del 75 % de forma. Mira «Prepara la jornada» aquí arriba.</li>`);
-  if (D.my.lastTrain !== today()) avisos.push(`<li>Hoy aún no has entrenado. <button class="btn sm ghost" data-act="go" data-arg="equipo:train">Entrenar</button></li>`);
-  if (pend) avisos.push(`<li>Tienes ${pend} oferta${pend > 1 ? 's' : ''} por tus jugadores. <button class="btn sm ghost" data-act="go" data-arg="mercado:ofertas">Ver</button></li>`);
-  const cash = D.fin(D.myIdx).cash; if (cash < 0) avisos.push(`<li><b class="neg-amt">Saldo negativo.</b> Vende algún jugador o los salarios te hundirán.</li>`);
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${dailyHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${prepHTML(nx)}${cityCard()}${rulCard()}${objectiveHTML()}${upcomingHTML()}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
-  <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section>${prensaHTML()}${muroHTML(4)}
-  <section class="panel"><h3>Avisos del míster</h3>${avisos.length ? `<ul class="small" style="padding-left:18px;margin:8px 0 0">${avisos.join('')}</ul>` : '<p class="mute small">Todo en orden, míster.</p>'}</section></div></div>`;
+  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${dailyHTML()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section></div></div>`;
+}
+// avisos que piden hacer algo (antes en «Avisos del míster»): van dentro de «Tu día»
+function alertsList() {
+  const t = D.my, out = [];
+  t.squad.forEach(id => { const s = status(id); if (s) out.push(`${ICONS[s.why === 'Lesión' ? 'les' : 'roja']} ${esc(E.player(id).name)}: ${s.why.toLowerCase()}, ${s.n} jornada${s.n > 1 ? 's' : ''}`); });
+  if ((t.baul || []).length) out.push(`🧳 Tienes ${t.baul.length} jugador${t.baul.length > 1 ? 'es' : ''} en el baúl: fíchalo o véndelo antes de que caduque. <button class="linkb" data-act="go" data-arg="equipo:squad">Ver</button>`);
+  const pend = Object.values(S.offers).filter(o => o.to === t.id && o.status === 'pend').length;
+  if (pend) out.push(`Tienes ${pend} oferta${pend > 1 ? 's' : ''} por tus jugadores. <button class="linkb" data-act="go" data-arg="mercado:ofertas">Ver</button>`);
+  if (D.fin(D.myIdx).cash < 0) out.push('<b class="neg-amt">Saldo negativo.</b> Vende algún jugador o los salarios te hundirán.');
+  return out;
 }
 /* ---------- botiquín y preparación del partido de liga ---------- */
 const KIT_DAY = { forma: 2, cura: 1 }, KIT_MAX = { forma: 10, cura: 5 };
@@ -1150,6 +1170,94 @@ function prepHTML(nx) {
     ${inj.length ? `<div class="grp">Lesionados</div>${inj.map(id => row(id, `<span class="tag inj">${status(id).n}j</span>`, (t.heal || {})[id] === key ? '<span class="small mute">Curado</span>' : `<button class="btn sm" data-act="heal" data-arg="${id}">${it.cura > 0 ? '✚ Curar' : '✚ 4 tokens'}</button>`)).join('')}` : ''}
     <p class="small mute" style="margin:10px 0 0">Solo cansa la <b>liga</b>: cada partido entero quita unos 26 puntos de forma (29 con presión alta) y entre jornada y jornada se recuperan 18. La Copa y la Champions <b>no cansan</b>. Un bono ⚡ deja al jugador al 100 % para la próxima jornada de liga.</p></section>`;
 }
+/* ---------- probabilidades del próximo partido de liga y buscador de táctica (simulación en el navegador con el motor real) ---------- */
+const ODDS_N = 160;
+function oddsCtx() {
+  const nx = myNext(); if (!nx || nx.live) return null;
+  const md = nx.md, prev = D.cur.filter(d => d.md < md);
+  return { nx, md, prev, state: E.deriveState(prev, E.adjOf(D.teams)), formOf: E.formHelper(D.n, prev) };
+}
+function simOdds(c, tac, N, salt) {
+  const me = D.myIdx, teams = tac ? D.teams.map(t => t.id === D.my.id ? { ...t, tac: { ...(t.tac || {}), ...tac } } : t) : D.teams;
+  let w = 0, d = 0, l = 0;
+  for (let s = 0; s < N; s++) {
+    const pre = E.buildPre(S.cfg, teams, c.nx.h, c.nx.a, D.Sx, c.md, c.state, c.formOf, 'odds:' + salt + ':' + s, D.all), m = E.resultFromPre(pre, []);
+    const g = c.nx.h === me ? m.hg - m.ag : m.ag - m.hg; if (g > 0) w++; else if (g < 0) l++; else d++;
+  }
+  return { w: w / N, d: d / N, l: l / N };
+}
+const oddsKey = c => JSON.stringify([c.md, D.revealed.length, D.my.tac, D.my.lineup, D.my.boost, D.my.heal, teamByIdx(c.nx.h === D.myIdx ? c.nx.a : c.nx.h).tac, teamByIdx(c.nx.h === D.myIdx ? c.nx.a : c.nx.h).lineup]);
+const pct = x => Math.round(x * 100) + '\u00a0%';
+const oddsLine = r => `<span class="od w"><b>${pct(r.w)}</b>Ganas</span><span class="od d"><b>${pct(r.d)}</b>Empate<small>se decide en penaltis</small></span><span class="od l"><b>${pct(r.l)}</b>Pierdes</span>`;
+const oddsHTML = () => S.odds && S.odds.r ? oddsLine(S.odds.r) : '<span class="mute small">Calculando probabilidades…</span>';
+function oddsTick() {
+  const el = document.getElementById('winp'); if (!el || !D || !D.my) return;
+  const c = oddsCtx(); if (!c) { el.innerHTML = ''; return; }
+  const k = oddsKey(c);
+  if (S.odds && S.odds.k === k) { if (S.odds.r) el.innerHTML = oddsLine(S.odds.r); return; }
+  if (S.oddsBusy) return; S.oddsBusy = true;
+  setTimeout(() => {
+    try { const r = simOdds(c, null, ODDS_N, 'card'); S.odds = { k, r }; const e2 = document.getElementById('winp'); if (e2) e2.innerHTML = oddsLine(r); }
+    catch (e) { console.warn('odds', e); S.odds = { k, r: null }; const e2 = document.getElementById('winp'); if (e2) e2.innerHTML = ''; }
+    finally { S.oddsBusy = false; }
+  }, 80);
+}
+const TAC_COMBOS = (() => { const o = []; for (const m of Object.keys(MENT)) for (const p of Object.keys(PRESS)) for (const e of Object.keys(EST)) o.push({ ment: m, press: p, est: e }); return o; })();
+const tacName = t => `${MENT[t.ment]} · presión ${PRESS[t.press].toLowerCase()} · ${EST[t.est].toLowerCase()}`;
+const sameTac = (a, b) => a.ment === b.ment && a.press === b.press && a.est === b.est;
+function tacOptStart() {
+  const c = oddsCtx(); if (!c) return toast('No tienes un partido de liga por delante');
+  const t = D.my.tac || {}, cur = { ment: t.ment || 'equ', press: t.press || 'med', est: t.est || 'mix' };
+  const st = { type: 'tacopt', done: 0, total: TAC_COMBOS.length, res: [], cur, md: c.md, fin: false };
+  S.modal = st; render();
+  let i = 0;
+  const step = () => {
+    if (S.modal !== st) return;
+    const t0 = performance.now();
+    while (i < TAC_COMBOS.length && performance.now() - t0 < 120) { const tac = TAC_COMBOS[i++]; const r = simOdds(c, tac, 80, 'opt'); st.res.push({ tac, r }); }
+    st.done = i; const bar = document.getElementById('optp'); if (bar) bar.style.width = Math.round(i / st.total * 85) + '%';
+    if (i < TAC_COMBOS.length) return setTimeout(step, 0);
+    // repaso fino (más partidos) de las 4 mejores y de la tuya
+    const pts = r => 3 * r.w + 1.5 * r.d;
+    st.res.sort((a, b) => pts(b.r) - pts(a.r));
+    const fine = st.res.slice(0, 4).map(x => x.tac); if (!fine.some(x => sameTac(x, cur))) fine.push(cur);
+    let j = 0; const out = [];
+    const step2 = () => {
+      if (S.modal !== st) return;
+      const tac = fine[j++]; out.push({ tac, r: simOdds(c, tac, 400, 'fine') });
+      const b2 = document.getElementById('optp'); if (b2) b2.style.width = Math.round(85 + j / fine.length * 15) + '%';
+      if (j < fine.length) return setTimeout(step2, 0);
+      out.sort((a, b) => pts(b.r) - pts(a.r)); st.best = out; st.fin = true; render();
+    };
+    setTimeout(step2, 0);
+  };
+  setTimeout(step, 50);
+}
+function tacOptHTML(m) {
+  const nx = myNext(), riv = nx && teamByIdx(nx.h === D.myIdx ? nx.a : nx.h);
+  const head = `<h2>🎯 Mejorar mi táctica</h2><p class="mute">Simulo la jornada ${m.md}${riv ? ' contra ' + esc(riv.name) : ''} con tu once y la forma de hoy, probando las ${TAC_COMBOS.length} combinaciones de mentalidad, presión y estilo.</p>`;
+  if (!m.fin) return head + `<div class="optbar"><i id="optp" style="width:${Math.round(m.done / m.total * 85)}%"></i></div><p class="small mute">Probando… (unos segundos)</p>`;
+  const row = (x, k) => { const cur = sameTac(x.tac, m.cur); return `<div class="opt-r${cur ? ' cur' : ''}"><div><b>${k === 0 && !cur ? '⭐ ' : ''}${tacName(x.tac)}</b>${cur ? ' <span class="tag role r-bench">La tuya</span>' : ''}<div class="opt-o"><div class="odds">${oddsLine(x.r)}</div></div></div>${cur ? '' : `<button class="btn y sm" data-act="tacapply" data-arg="${x.tac.ment}|${x.tac.press}|${x.tac.est}">Aplicar</button>`}</div>`; };
+  const best = m.best[0], cur = m.best.find(x => sameTac(x.tac, m.cur)), pts = r => 3 * r.w + 1.5 * r.d, dp = cur ? pts(best.r) - pts(cur.r) : 0;
+  const verdict = sameTac(best.tac, m.cur) ? '✅ Tu táctica ya es la mejor de las que he probado.'
+    : dp < .12 ? '✅ Tu táctica está entre las mejores: la diferencia con la primera es tan pequeña que puede ser suerte.'
+    : `Con la mejor pasas de ganar el ${pct(cur.r.w)} a ganar el ${pct(best.r.w)}, y de perder el ${pct(cur.r.l)} a perder el ${pct(best.r.l)}.`;
+  return head + `<p class="small">${verdict}</p>${m.best.map(row).join('')}
+    <p class="small mute" style="margin-top:10px">Es una estimación: el resultado real tiene suerte, y si tu rival cambia de táctica, cambian los números. ${riv && riv.owner ? 'Tu rival es un amigo: puede cambiar la suya hasta el partido.' : 'La IA elige su táctica mirando la de tu último partido.'}</p>`;
+}
+const HELP = [
+  ['💎', 'Tokens', 'La moneda especial. Se ganan con victorias (+2), empates (+1), el token diario y la ruleta. Sirven para sobres, recargar forma (2), curar (4), pujar en subastas (1 por puja) y la ruleta.'],
+  ['💶', 'Dinero (M€)', 'Para fichar, pujar y construir. Entra por partidos (tele, taquilla, tienda, bares), premios y ventas. Salen los sueldos y el mantenimiento en cada jornada.'],
+  ['⚡', 'Forma física', 'Solo cansa la liga: un partido entero quita unos 26 puntos y entre jornadas se recuperan 18. Por debajo del 80 % rinde bastante menos. Copa y Champions no cansan.'],
+  ['⚡', 'Bono de forma', 'Deja a un jugador al 100 % para la próxima jornada de liga. Te dan 2 cada día en el botiquín. Sin bono cuesta 2 tokens.'],
+  ['✚', 'Curación', 'Un lesionado vuelve para el próximo partido. Te dan 1 cada día. Sin bono cuesta 4 tokens.'],
+  ['🏋', 'Entrenamiento', 'Una sesión gratis al día: da experiencia y los jugadores suben de media. La ciudad deportiva da más.'],
+  ['🃏', 'Sobres', 'Jugadores, dinero, tokens o bonos. Uno de bronce gratis al día. Con la plantilla llena (25), el jugador va al baúl.'],
+  ['🧳', 'Baúl', 'Hasta 3 jugadores de sobres esperando 72 h: fíchalo haciendo hueco o véndelo al 80 %. Si no decides, se vende solo.'],
+  ['🔨', 'Subastas', 'Pujan tus amigos y la IA. La puja de último minuto alarga 1 minuto. Si nadie puja, el jugador se queda contigo.'],
+  ['🔄', 'Rotación automática', 'Si un titular baja del 80 %, entra el suplente más descansado que rinda más en su puesto. Se puede apagar en Inicio.']
+];
+const helpHTML = () => `<h2>¿Qué es cada cosa?</h2><div class="help">${HELP.map(([i, n, d]) => `<div class="help-r"><span class="help-i">${i}</span><div><b>${n}</b><p>${d}</p></div></div>`).join('')}</div>`;
 function nextBoard(nx) {
   const H = teamByIdx(nx.h), A = teamByIdx(nx.a);
   const st = [H, A].map(t => { const ctx = D.ctx(t); return E.lineStrength(E.resolveLineup(t, ctx), ctx); });
@@ -1158,7 +1266,7 @@ function nextBoard(nx) {
   const derby = H.owner && A.owner;
   return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
-  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="friendly">Amistoso</button></div></section>`;
+  ${rowsC}<div class="odds" id="winp">${oddsHTML()}</div><div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button><button class="btn ghost" data-act="friendly">Amistoso</button></div></section>`;
 }
 function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);
@@ -1236,17 +1344,18 @@ function lineupView() {
   const tac = t.tac || { ment: 'equ', press: 'med', est: 'mix' };
   const sel = (id, obj, v) => `<select id="${id}" data-chg="${id}">${Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const outXI = L.xi.filter(id => id && status(id)).length;
+  const tacOpen = (() => { try { return localStorage.getItem('tac-open') === '1'; } catch (e) { return false; } })();
   return `<div class="grid"><section class="panel"><div class="ph"><h3>${nx && !nx.live ? 'Para la jornada ' + nx.md : 'Tu once'}</h3><div style="display:flex;gap:6px"><button class="btn sm ghost" data-act="autoxi">Automática</button></div></div>
-  <div class="fields" style="margin-bottom:12px"><label class="f">Formación<select id="t-form" data-chg="form">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
-  <label class="f">Mentalidad${sel('t-ment', MENT, tac.ment)}</label><label class="f">Presión${sel('t-press', PRESS, tac.press)}</label><label class="f">Estilo${sel('t-est', EST, tac.est)}</label></div>${formProfHTML(L.form)}
-  ${presetsHTML(L.form, tac)}
-  <label class="chk"><input type="checkbox" id="t-auto" data-chg="tauto" ${tac.auto !== false ? 'checked' : ''}> Cambios automáticos por cansancio si no haces ninguno</label>
-  ${S.sel ? '' : bar}
+  <div class="lin-top"><select id="t-form" data-chg="form" aria-label="Formación">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>Formación ${f}</option>`).join('')}</select><button class="btn sm" data-act="tacopt">🎯 Mejorar táctica</button></div>
   <div class="pitch">${pitchLines()}${toks}</div>
   <div class="grp">Banquillo · ${L.bench.filter(Boolean).length}/7</div><div class="bench">${bench}</div>
   ${resIds.length ? `<div class="grp">Reserva (no convocados) · ${resIds.length}</div><div class="bench resv">${res}</div>` : ''}
-  ${S.sel ? bar : ''}
+  ${bar}
   <div class="str"><div><b>${Math.round(str.A)}</b><span>Ataque</span></div><div><b>${Math.round(str.M)}</b><span>Medio</span></div><div><b>${Math.round(str.D)}</b><span>Defensa</span></div><div><b>${Math.round(str.G)}</b><span>Portería</span></div></div>
+  <details class="tacd" ${tacOpen ? 'open' : ''} data-tog="tac-open"><summary><span><b>Táctica</b> · ${MENT[tac.ment]} · presión ${PRESS[tac.press].toLowerCase()} · ${EST[tac.est].toLowerCase()}</span><span class="tacd-c">${tacOpen ? 'Ocultar' : 'Cambiar'}</span></summary>
+  <div class="fields" style="margin:10px 0"><label class="f">Mentalidad${sel('t-ment', MENT, tac.ment)}</label><label class="f">Presión${sel('t-press', PRESS, tac.press)}</label><label class="f">Estilo${sel('t-est', EST, tac.est)}</label></div>${formProfHTML(L.form)}
+  ${presetsHTML(L.form, tac)}
+  <label class="chk"><input type="checkbox" id="t-auto" data-chg="tauto" ${tac.auto !== false ? 'checked' : ''}> Cambios automáticos por cansancio si no haces ninguno</label></details>
   ${outXI ? `<p class="note bad">Tienes ${outXI} jugador${outXI > 1 ? 'es' : ''} no disponible${outXI > 1 ? 's' : ''} en el once. Si no los cambias, entrará el mejor suplente.</p>` : ''}
   <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. ⚡ es la forma física (verde 80 % o más, ámbar 60-79 %, rojo menos de 60 %). Los cambios se guardan solos.</p></section>
   <section class="panel">${pickerHTML(L)}</section></div>`;
@@ -1420,28 +1529,37 @@ function matchRow(m, doc, k) {
   const inner = `<span class="h"><span>${esc(H.name)}</span>${crest(H, 26)}</span><span class="sc ${lv ? 'lv' : ''}">${sc}</span><span class="a">${crest(A, 26)}<span>${esc(A.name)}</span></span>`;
   return doc && now >= doc.at ? `<button class="mrow" data-act="match" data-arg="${doc.season}-${doc.md}-${k}" aria-label="Ver partido">${inner}</button>` : `<div class="mrow" style="cursor:default">${inner}</div>`;
 }
+// máximos goleadores y asistentes (antes pestaña aparte), debajo de la tabla
+function scorersHTML() {
+  const ent = Object.entries(D.stats).filter(([, s]) => s.g || s.a); if (!ent.length) return '';
+  const li = (arr, key, lab) => arr.map(([id, s]) => { const o = ownerOf(id); return `<li><span>${esc(E.player(id).name)} <span class="small mute">${o ? esc(o.short || o.name) : 'Libre'}</span></span><b>${s[key]} ${lab}</b></li>`; }).join('');
+  const g = [...ent].sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a).filter(e => e[1].g).slice(0, 5), a = [...ent].sort((x, y) => y[1].a - x[1].a || y[1].g - x[1].g).filter(e => e[1].a).slice(0, 5);
+  return `<div class="two"><div><div class="grp">Goleadores</div><ul class="ledger">${li(g, 'g', 'goles') || '<li><span class="mute">Aún no hay goles.</span></li>'}</ul></div><div><div class="grp">Asistentes</div><ul class="ledger">${li(a, 'a', 'asist.') || '<li><span class="mute">Aún no hay asistencias.</span></li>'}</ul></div></div>`;
+}
 function leagueView() {
-  const subs = [['tabla', 'Tabla'], ['jornadas', 'Jornadas'], ['copa', 'Copa'], ['champions', 'Champions'], ['muro', 'Muro'], ['goles', 'Goleadores'], ['clubes', 'Clubes']];
+  // pestañas antiguas → nuevas (por si algún botón aún apunta a ellas)
+  if (S.lsub === 'copa' || S.lsub === 'champions') { S.cupSel = S.lsub; S.lsub = 'copas'; }
+  if (S.lsub === 'goles' || S.lsub === 'clubes') S.lsub = 'tabla';
+  const subs = [['tabla', 'Tabla'], ['jornadas', 'Calendario'], ['copas', 'Copa y Champions'], ['muro', 'Muro']];
   let html = `<div class="sub">${subs.map(([k, l]) => `<button data-act="lsub" data-arg="${k}" aria-pressed="${S.lsub === k}">${subI(k)}${l}</button>`).join('')}</div>`;
   if (S.lsub === 'jornadas') {
     const md = S.mdSel = S.mdSel || Math.min(D.total, Math.max(1, D.live.length ? D.live[0].md : D.revealed.length + (D.done ? 0 : 1)));
     const doc = D.cur.find(d => d.md === md);
     const list = doc ? doc.m.map((m, k) => matchRow(m, doc, k)).join('') : D.fx[md - 1].map(([h, a]) => matchRow({ h, a, ev: [] }, null, 0)).join('');
-    html += `<section class="panel"><div class="ph"><button class="btn sm ghost" data-act="md" data-arg="${md - 1}" ${md <= 1 ? 'disabled' : ''} aria-label="Jornada anterior">‹</button><h3>Jornada ${md} · ${fmtKick(doc ? doc.at : kickAt(md))}</h3><button class="btn sm ghost" data-act="md" data-arg="${md + 1}" ${md >= D.total ? 'disabled' : ''} aria-label="Jornada siguiente">›</button></div>${list}</section>`;
+    html += upcomingHTML() + `<section class="panel"><div class="ph"><button class="btn sm ghost" data-act="md" data-arg="${md - 1}" ${md <= 1 ? 'disabled' : ''} aria-label="Jornada anterior">‹</button><h3>Jornada ${md} · ${fmtKick(doc ? doc.at : kickAt(md))}</h3><button class="btn sm ghost" data-act="md" data-arg="${md + 1}" ${md >= D.total ? 'disabled' : ''} aria-label="Jornada siguiente">›</button></div>${list}</section>`;
   } else if (S.lsub === 'goles') {
     const ent = Object.entries(D.stats).filter(([, s]) => s.g || s.a);
     const row = ([id, s], k, key) => { const o = ownerOf(id); return `<button class="prow" data-act="player" data-arg="${id}"><span class="num" style="font-size:20px;text-align:center">${k + 1}</span><span class="pname">${esc(E.player(id).name)}<small>${o ? esc(o.name) : 'Libre'} · ${s.apps} PJ</small></span><span class="val">${key === 'g' ? s.a + ' asist.' : s.g + ' goles'}</span><span class="ovr">${s[key]}</span></button>`; };
     html += `<div class="grid"><section class="panel"><h3>Goleadores</h3><div class="rows">${ent.sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a).slice(0, 15).map((e, k) => row(e, k, 'g')).join('') || '<p class="mute">Aún no hay goles.</p>'}</div></section>
     <section class="panel"><h3>Asistentes</h3><div class="rows">${ent.sort((a, b) => b[1].a - a[1].a || b[1].g - a[1].g).filter(e => e[1].a).slice(0, 15).map((e, k) => row(e, k, 'a')).join('') || '<p class="mute">Aún no hay asistencias.</p>'}</div></section></div>`;
-  } else if (S.lsub === 'copa') {
-    html += cupView();
-  } else if (S.lsub === 'champions') {
-    html += clView();
+  } else if (S.lsub === 'copas') {
+    const cs = S.cupSel === 'champions' ? 'champions' : 'copa';
+    html += `<div class="seg cupseg">${[['copa', 'Copa'], ['champions', 'Champions']].map(([k, l]) => `<button data-act="cupsel" data-arg="${k}" aria-pressed="${cs === k}">${compLogo(k, 22)}${l}</button>`).join('')}</div>` + (cs === 'copa' ? cupView() : clView());
   } else if (S.lsub === 'muro') {
-    html += muroHTML(50);
+    html += prensaHTML() + muroHTML(50);
   } else if (S.lsub === 'clubes') {
     html += `<section class="panel"><div class="teams">${D.teams.map(t => { const avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length); return `<div class="tm">${crest(t, 40)}<div><b>${esc(t.name)}</b><div class="small mute">${t.owner ? esc(t.owner === S.me ? 'Tú' : mgrName(t.owner)) : 'IA'} · media ${avg}</div></div><button class="btn sm ghost" data-act="seeteam" data-arg="${t.id}">Ver</button></div>`; }).join('')}</div></section>`;
-  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n))} al campeón a ${money(E.prize(D.n - 1, D.n))} al último.</p></section>`;
+  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n))} al campeón a ${money(E.prize(D.n - 1, D.n))} al último.</p>${scorersHTML()}</section>`;
   return html;
 }
 
@@ -1489,14 +1607,14 @@ function clubView() {
   if (!D.my) return pickTeamView() + adminPanel();
   const t = D.my, f = D.fin(D.myIdx), lvl = E.stLvl(t), nextL = E.STADIUM[(t.stadium || 0) + 1], tok = D.tok(D.myIdx), fans = D.fans(D.myIdx);
   const sub = S.csub || 'eco';
-  const subs = [['eco', 'Finanzas'], ['inst', 'Estadio'], ['vit', 'Vitrina'], ['tok', 'Tokens'], ['club', 'Mi club']];
+  const subs = [['eco', 'Finanzas'], ['inst', 'Construir'], ['vit', 'Vitrina'], ['tok', 'Tokens'], ['club', 'Mi club']];
   let html = `<div class="sub">${subs.map(([k, l]) => `<button data-act="csub" data-arg="${k}" aria-pressed="${sub === k}">${subI(k)}${l}</button>`).join('')}</div>`;
   if (sub === 'eco') {
     const led = (t.ledger || []).slice(-8).reverse();
     const lastHome = [...D.all].reverse().map(d => d.m.find(m => m.h === D.myIdx)).find(Boolean);
     const bd = lastHome && lastHome.fin[0].d;
     const offers = E.sponsorOffers(t, D.Sx, fans), sp = t.spon && t.spon.s === D.Sx ? t.spon : null;
-    html += `<div class="grid"><div class="stackp"><section class="panel"><div class="ph"><h3>Caja</h3><span class="big ${f.cash < 0 ? 'neg-amt' : ''}">${money(f.cash)}</span></div>
+    html += `<div class="grid"><div class="stackp">${objectiveHTML()}<section class="panel"><div class="ph"><h3>Caja</h3><span class="big ${f.cash < 0 ? 'neg-amt' : ''}">${money(f.cash)}</span></div>
     <div class="kv"><div><b class="pos-amt">+${money(f.inc)}</b><span>Ingresos de partidos</span></div><div><b class="neg-amt">−${money(f.wage)}</b><span>Salarios y mantenimiento</span></div><div><b>${f.prizes ? '+' + money(f.prizes) : money(0)}</b><span>Premios de liga</span></div><div><b class="${f.ledger < 0 ? 'neg-amt' : 'pos-amt'}">${money(f.ledger)}</b><span>Fichajes y obras</span></div></div>
     ${bd ? `<h3 style="margin-top:16px">Último partido en casa</h3><ul class="ledger">${[['Entradas', bd.tix], ['Bares', bd.bar], ['Aparcamiento', bd.park], ['Merchandising', bd.merch], ['Patrocinio', bd.spon], ['Televisión', bd.tv], ['Prima del partido', bd.prz]].map(([l, v]) => `<li><span>${l}</span><b class="pos-amt">+${money(v || 0)}</b></li>`).join('')}<li><span>${(lastHome.att || 0).toLocaleString('es-ES')} espectadores</span><b></b></li></ul>` : ''}
     ${led.length ? `<h3 style="margin-top:16px">Movimientos</h3><ul class="ledger">${led.map(x => `<li><span>${esc(x.why)}</span><b class="${x.amt < 0 ? 'neg-amt' : 'pos-amt'}">${x.amt > 0 ? '+' : ''}${money(x.amt)}</b></li>`).join('')}</ul>` : ''}</section></div>
@@ -1526,7 +1644,7 @@ function clubView() {
     const shop = [['Forma al 100%', '2 ' + IC.gem, 'En la ficha del jugador'], ['Curar una lesión', '4 ' + IC.gem, 'En la ficha del jugador'], ['Entreno extra', '2 ' + IC.gem, 'En Equipo · Entreno'], ['Ojeador premium', '3 ' + IC.gem, 'En Club · Mi club'], ['Terminar obras', '2 ' + IC.gem + ' / 12 h', 'En Club · Estadio']];
     html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+2 por victoria</li><li>+1 por empate</li><li>+20 por ganar la liga</li><li>Token diario: +1, y +3 el 7.º día seguido</li></ul>
     <button class="btn y" data-act="daily" ${claimed ? 'disabled' : ''}>${claimed ? 'Premio de hoy recogido' : `Recoger premio diario · +${dailyTok(streak)}`}</button><p class="small mute">${streakTxt(streak, claimed)}</p></section>
-    <section class="panel"><h3>En qué gastarlos</h3><ul class="ledger">${shop.map(([a, b2, c]) => `<li><span><b>${a}</b><br><span class="small mute">${c}</span></span><b class="tk">${b2}</b></li>`).join('')}</ul></section></div>`;
+    <div class="stackp">${rulCard()}<section class="panel"><h3>En qué gastarlos</h3><ul class="ledger">${shop.map(([a, b2, c]) => `<li><span><b>${a}</b><br><span class="small mute">${c}</span></span><b class="tk">${b2}</b></li>`).join('')}</ul></section></div></div>`;
   } else {
     html += `<div class="grid"><div class="stackp"><section class="panel"><h3>Ojeador</h3><ul class="facts"><li>Promesa de 17-19 años</li><li>1 al día · ${money(SCOUT_COST)}</li><li>Cantera nivel ${E.facLvl(t, 'can')}</li></ul><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="scout" ${t.lastScout === today() || !canAfford(SCOUT_COST) || t.squad.length >= SQ_MAX ? 'disabled' : ''}>${t.lastScout === today() ? 'Ya buscó hoy' : 'Enviar al ojeador'}</button><button class="btn y" data-act="scout" data-arg="p" ${t.lastScout === today() || !canAfford(SCOUT_COST) || t.squad.length >= SQ_MAX || tok < 3 ? 'disabled' : ''}>Premium · 3 tokens</button></div></section>
     <section class="panel"><h3>Tu club</h3><div class="fields" style="margin-top:10px"><label class="f">Nombre<input type="text" id="c-name" maxlength="24" value="${esc(t.name)}"></label><label class="f">Siglas<input type="text" id="c-short" maxlength="3" value="${esc(t.short)}"></label></div>
@@ -1602,6 +1720,8 @@ function modal() {
   if (m.type === 'espwin') { const p = E.player(m.pid); return `<div class="ov rl-ov" data-act="ovclose"><div class="esp-win esp-win-${p.esp}" role="dialog" aria-modal="true" aria-label="${esc(p.name)}"><div class="rl-rays"></div>${espCard(m.pid, 'big')}<h2>¡${esc(p.name)}!</h2><p>Nueva ${p.esp === 'ley' ? 'leyenda' : 'carta de héroe'} en tu plantilla.</p><button class="btn y" data-act="close">¡Vamos!</button></div></div>`; }
   if (m.type === 'pack') return `<div class="ov pack-ov"><div class="pack-sheet" role="dialog" aria-modal="true" aria-label="Abriendo ${PACKS[m.kind].name}">${packModal(m)}</div></div>`;
   if (m.type === 'player') inner = playerModal(m.id);
+  if (m.type === 'tacopt') inner = tacOptHTML(m);
+  if (m.type === 'help') inner = helpHTML();
   if (m.type === 'baulswap') inner = baulSwapModal(m.pid);
   if (m.type === 'auction') { const p = E.player(m.id), v = E.pval(m.id, D.Sx, D.my.xp?.[m.id] || 0); let dv = 720; try { dv = +localStorage.getItem('auc-dur') || 720; } catch (e) {}
     inner = `<h2>Subastar a ${esc(p.name)}</h2><p class="mute">Precio de salida: <b>${money(E.r1(v * .6))}</b> (60% de su valor). Pujan tus amigos y los equipos de la IA que necesiten un ${esc(p.pos)}. Se lo lleva la puja más alta.</p>
@@ -2083,7 +2203,9 @@ const ACT = {
   sendoffer: sendOffer, offok: acceptOffer, offno: id => setOffer(id, 'no'), offcancel: id => write('ofertas/' + id, () => S.db.doc('ofertas/' + id).delete()),
   stadium: () => { const t = D.my, l = (t.stadium || 0) + 1, nx = E.STADIUM[l]; if (!nx) return; if (t.build && t.build.done > Date.now()) return toast('Ya tienes una obra en marcha.'); ask('Construir: ' + nx.n, `${nx.cap.toLocaleString('es-ES')} asientos por ${money(nx.cost)}. La obra dura ${nx.h} horas; mientras tanto juegas en tu estadio actual.`, 'Construir', () => saveTeam(t.id, { stadium: l, build: { k: 'stadium', lvl: l, done: Date.now() + nx.h * 3600000 }, ledger: ledgerAdd(t, -nx.cost, 'Obras: ' + nx.n) })); },
   scout: async prem => { const t = D.my, id = 'y-' + D.Sx + '-' + t.id + '-' + (t.scouts || 0) + '-' + E.facLvl(t, 'can') + (prem === 'p' ? '-p' : ''), p = E.player(id); const patch = { squad: [...t.squad, id], scouts: (t.scouts || 0) + 1, lastScout: today(), ledger: ledgerAdd(t, -SCOUT_COST, 'Ojeador: ' + p.name) }; if (prem === 'p') { if (!(await spendTok(3, 'Ojeador premium', patch))) return; } else await saveTeam(t.id, patch); S.modal = { type: 'player', id }; render(); },
-  csub: v => { S.csub = v; render(); },
+  tacopt: () => tacOptStart(),
+  tacapply: a => { const [ment, press, est] = a.split('|'); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ment, press, est } }).then(() => { S.modal = null; toast('Táctica puesta: ' + tacName({ ment, press, est })); render(); }); },
+  csub: v => { S.csub = v; render(); }, cupsel: v => { S.cupSel = v; render(); }, afil: v => { S.afil = v; render(); }, help: () => { S.modal = { type: 'help' }; render(); },
   bid: id => bid(id).catch(e => console.warn(e)),
   auction: pid => { S.modal = { type: 'auction', id: pid }; render(); },
   auctiongo: pid => { const m = +($('#auc-dur')?.value || 30); try { localStorage.setItem('auc-dur', m); } catch (e) {} auctionMine(pid, m); },
