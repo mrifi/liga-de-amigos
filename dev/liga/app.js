@@ -1025,7 +1025,6 @@ function render() {
   const app = $('#app'), act = document.activeElement, aid = act?.id, val = act && act.tagName === 'INPUT' ? act.value : null; let sel = null; try { sel = act && act.tagName === 'INPUT' && act.type === 'text' ? [act.selectionStart, act.selectionEnd] : null; } catch (e) {}
   document.body.dataset.bg = bgFor();
   app.innerHTML = header() + '<main>' + body() + '</main>' + modal();
-  setTimeout(oddsTick, 0);
   if (aid) { const el = document.getElementById(aid); if (el) { if (val != null && el.tagName === 'INPUT') el.value = val; el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   const sh = document.querySelector('.sheet');
   if (sh) { sh.onkeydown = e => trapTab(e, sh); if (!sh.contains(document.activeElement)) { const f = sh.querySelector('select,input,.btn,button:not(.x)') || sh.querySelector('.x'); f && f.focus({ preventScroll: true }); } }
@@ -1266,7 +1265,7 @@ function nextBoard(nx) {
   const derby = H.owner && A.owner;
   return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
-  ${rowsC}<div class="odds" id="winp">${oddsHTML()}</div><div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button><button class="btn ghost" data-act="friendly">Amistoso</button></div></section>`;
+  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button><button class="btn ghost" data-act="friendly">Amistoso</button></div></section>`;
 }
 function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);

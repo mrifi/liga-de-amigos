@@ -10,5 +10,5 @@ async def main():
     await pg.evaluate(CL+"document.querySelector('[data-act=claim]').click()");await pg.wait_for_timeout(500)
     for t in ['inicio','liga','equipo','mercado','club','inicio']:
       await pg.evaluate(CL+f"document.querySelector('nav [data-arg={t}]').click()");await pg.wait_for_timeout(400)
-    print('ok', await pg.evaluate("!!document.querySelector('#winp') && !document.querySelector('[data-act=ciudad]')"), 'errs', errs[:3]); await b.close()
+    print('ok', await pg.evaluate("!!document.querySelector('.hero') && !document.querySelector('#winp') && !document.querySelector('[data-act=ciudad]')"), 'errs', errs[:3]); await b.close()
 asyncio.run(main())
