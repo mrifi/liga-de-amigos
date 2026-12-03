@@ -1232,7 +1232,7 @@ function lineupView() {
   const inL = new Set([...L.xi, ...L.bench].filter(Boolean)), resIds = t.squad.filter(id => !inL.has(id)).sort((a, b) => 'GDMA'.indexOf(lineOf(E.player(a).pos)) - 'GDMA'.indexOf(lineOf(E.player(b).pos)) || ovrOf(b, t) - ovrOf(a, t));
   const res = resIds.map(id => tokHTML(id, '', 'res', t.squad.indexOf(id), '')).join('');
   const sid = S.sel && selId(S.sel), sp = sid && E.player(sid);
-  const bar = S.sel ? `<div class="linbar">${sp ? `<span>Elegido <b>${esc(surname(sp.name))}</b>${S.sel.k === 'xi' ? ' (' + slots[S.sel.i] + ')' : ''}. · toca otro para <b>cambiarlos</b><small>% en el campo = lo que rendiría en cada puesto</small></span>` : `<span>Puesto vacío elegido. Toca al jugador que quieres poner.</span>`}<button class="btn sm ghost" data-act="unsel">Cancelar</button></div>` : '<div class="linbar idle"><span>👆 Toca un jugador y luego otro para <b>intercambiarlos</b> (campo, banquillo o reserva).</span></div>';
+  const bar = S.sel ? `<div class="linbar">${sp ? `<span>Elegido <b>${esc(surname(sp.name))}</b>${S.sel.k === 'xi' ? ' (' + slots[S.sel.i] + ')' : ''}. · toca otro para <b>cambiarlos</b><small>% en el campo = lo que rendiría en cada puesto</small></span>` : `<span>Puesto vacío elegido. Toca al jugador que quieres poner.</span>`}<button class="btn sm ghost" data-act="unsel">Cancelar</button>${sid ? `<div class="qa lin-qa">${quickActsHTML(sid, true)}<button class="btn sm ghost" data-act="player" data-arg="${sid}">Ficha</button></div>` : ''}</div>` : '<div class="linbar idle"><span>👆 Toca un jugador para ver sus opciones (recargar, curar, subastar) o tócalo y luego otro para <b>intercambiarlos</b> (campo, banquillo o reserva).</span></div>';
   const tac = t.tac || { ment: 'equ', press: 'med', est: 'mix' };
   const sel = (id, obj, v) => `<select id="${id}" data-chg="${id}">${Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const outXI = L.xi.filter(id => id && status(id)).length;
@@ -1305,15 +1305,40 @@ function changeForm(f) {
   L.form = f; L.xi = auto.xi; L.bench = L.bench.filter(id => !used.has(id)).slice(0, 7);
   S.sel = null; saveLin(); render();
 }
+// acciones de un jugador propio: recargar forma, curar, subastar y liberar (las mismas en la ficha y en la alineación)
+function quickActsHTML(id, sm) {
+  const t = D.my, ss = status(id), key = D.Sx + ':' + D.nextMd, it = t.items || {}, c = cond(id), b = sm ? ' sm' : '', can = t.squad.length > SQ_MIN;
+  const onAuc = Object.values(S.auctions || {}).some(a => a.pid === id && a.status === 'open'), out = [];
+  if (ss && ss.why === 'Lesión') out.push((t.heal || {})[id] === key ? '<span class="qa-ok">✚ Curado para el próximo partido</span>' : `<button class="btn y${b}" data-act="heal" data-arg="${id}">✚ Curar · ${it.cura > 0 ? 'bono (' + it.cura + ')' : '4 tokens'}</button>`);
+  if ((t.boost || {})[id] === key) out.push('<span class="qa-ok">⚡ Recargado al 100 %</span>');
+  else if (!ss && c < 100) out.push(`<button class="btn y${b}" data-act="boost" data-arg="${id}">⚡ Al 100 % · ${it.forma > 0 ? 'bono (' + it.forma + ')' : '2 tokens'}</button>`);
+  out.push(onAuc ? '<span class="qa-ok">🔨 Ya está en subasta</span>' : `<button class="btn${b}" data-act="auction" data-arg="${id}" ${can ? '' : 'disabled'}>🔨 Subastar</button>`);
+  if (!espOf(id)) out.push(`<button class="btn ghost${b}" data-act="release" data-arg="${id}" ${can ? '' : 'disabled'}>Liberar · ${money(E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * .5))}</button>`);
+  return out.join('');
+}
+// papel de cada jugador en la alineación guardada: titular (con su puesto), suplente o no convocado
+function rolesOf() {
+  const L = ensureLin(), slots = E.FORMS[L.form], r = {};
+  L.xi.forEach((id, i) => { if (id) r[id] = { k: 'xi', t: 'Titular · ' + slots[i] }; });
+  L.bench.forEach(id => { if (id && !r[id]) r[id] = { k: 'bench', t: 'Suplente' }; });
+  return r;
+}
+function squadByRole(t) {
+  const R = rolesOf(), ord = id => 'GDMA'.indexOf(lineOf(E.player(id).pos)), L = ensureLin();
+  const xi = L.xi.filter(Boolean), bench = L.bench.filter(Boolean), res = t.squad.filter(id => !R[id]).sort((a, b) => ord(a) - ord(b) || ovrOf(b, t) - ovrOf(a, t));
+  const tag = id => { const x = R[id]; return x ? `<span class="tag role r-${x.k}">${x.t}</span>` : '<span class="tag role r-res">No convocado</span>'; };
+  const grp = (title, ids, hint) => ids.length ? `<div class="grp">${title} · ${ids.length}${hint ? ` <span class="mute small">${hint}</span>` : ''}</div><div class="rows">${ids.map(id => playerRow(id, t, '', tag(id))).join('')}</div>` : '';
+  return grp('Titulares', xi) + grp('Suplentes', bench, 'pueden entrar en el partido') + grp('No convocados', res, 'no juegan, pero entrenan y cobran');
+}
 function squadList(t, actPrefix) {
   const groups = { G: [], D: [], M: [], A: [] };
   t.squad.forEach(id => groups[lineOf(E.player(id).pos)].push(id));
   return Object.entries(groups).map(([g, ids]) => ids.length ? `<div class="grp">${LN[g]}</div><div class="rows">${ids.sort((a, b) => ovrOf(b, t) - ovrOf(a, t)).map(id => playerRow(id, t)).join('')}</div>` : '').join('');
 }
-function playerRow(id, t, extra) {
+function playerRow(id, t, extra, role) {
   const p = E.player(id), own = t || (D.owned.has(id) ? ownerOf(id) : null), st = D.owned.has(id) ? status(id) : null, o = ovrOf(id, own), v = E.value(o, E.age(p, D.Sx)), c = cond(id);
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'], gk = p.pos === 'POR', k = p.esp;
-  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t ? condChip(c) : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
+  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t || role ? `<span class="prow-chips">${t ? condChip(c) : ''}${role || ''}</span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
 }
 /* ---------- baúl: jugadores de sobres con la plantilla llena (máx. 3, 72 h; luego se venden al 80 %) ---------- */
 const BAUL_MAX = 3, BAUL_MS = 72 * 3600000;
@@ -1358,9 +1383,9 @@ function baulSwapModal(pid) {
 function squadView() {
   const t = D.my, avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length);
   const wages = t.squad.reduce((a, id) => a + E.wage(E.pval(id, D.Sx, t.xp?.[id] || 0)), 0);
-  return `${baulHTML(t)}<div class="grid"><section class="panel"><div class="ph"><h3>Plantilla · ${t.squad.length}/${SQ_MAX}</h3><span class="mute small">Media ${avg}</span></div>${squadList(t)}</section>
+  return `${baulHTML(t)}<div class="grid"><section class="panel"><div class="ph"><h3>Plantilla · ${t.squad.length}/${SQ_MAX}</h3><span class="mute small">Media ${avg}</span></div><p class="small mute" style="margin:0 0 6px">Según tu alineación guardada. Para cambiar quién juega, ve a <button class="linkb" data-act="go" data-arg="equipo:xi">Alineación</button>.</p>${squadByRole(t)}</section>
   <section class="panel"><h3>Resumen</h3><div class="kv" style="margin-top:10px"><div><b>${money(t.squad.reduce((a, id) => a + E.pval(id, D.Sx, t.xp?.[id] || 0), 0))}</b><span>Valor de la plantilla</span></div><div><b>${money(wages)}</b><span>Salarios por jornada</span></div><div><b>${t.squad.filter(id => status(id)).length}</b><span>Bajas</span></div></div>
-  <p class="small mute" style="margin-top:12px">Toca un jugador para ver sus números, venderlo o liberarlo. Mínimo ${SQ_MIN} jugadores, máximo ${SQ_MAX}.</p></section></div>`;
+  <p class="small mute" style="margin-top:12px">Toca un jugador para ver sus números, recargarlo, curarlo, subastarlo o liberarlo. También puedes hacerlo desde Alineación. Mínimo ${SQ_MIN} jugadores, máximo ${SQ_MAX}.</p></section></div>`;
 }
 function trainView() {
   const t = D.my, done = t.lastTrain === today(), f = S.focus || t.lastFocus || 'general';
@@ -1605,7 +1630,7 @@ function playerModal(id) {
   else if (D.my && !own && p.esp) acts = `<p class="small mute">Solo se consigue en su subasta especial, en el sobre de oro o como premio de campeón.</p>`;
   else if (D.my && !own) acts = `<button class="btn y" data-act="buyfree" data-arg="${id}" ${canAfford(v) && D.my.squad.length < SQ_MAX ? '' : 'disabled'}>Fichar por ${money(v)}</button>`;
   else if (D.my && own && !mine) acts = own.owner ? `<button class="btn y" data-act="offer" data-arg="${id}">Hacer oferta</button>` : `<button class="btn y" data-act="buyai" data-arg="${id}" ${canAfford(E.r1(v * 1.35)) && D.my.squad.length < SQ_MAX && own.squad.length > 17 ? '' : 'disabled'}>Comprar por ${money(E.r1(v * 1.35))}</button>${own.squad.length <= 17 ? '<p class="small mute">La IA no vende: se quedaría corta de plantilla.</p>' : ''}`;
-  else if (mine) acts = `${ss && ss.why === 'Lesión' ? `<button class="btn y" data-act="heal" data-arg="${id}">Curar · ${D.my.items?.cura > 0 ? 'bono' : '4 tokens'}</button>` : ''}${!ss && cond(id) < 100 ? `<button class="btn y" data-act="boost" data-arg="${id}">Forma al 100% · ${D.my.items?.forma > 0 ? 'bono' : '2 tokens'}</button>` : ''}<button class="btn" data-act="auction" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Subastar 30 min</button>${espOf(id) ? '' : `<button class="btn ghost" data-act="release" data-arg="${id}" ${D.my.squad.length > SQ_MIN ? '' : 'disabled'}>Liberar y cobrar ${money(E.r1(v * .5))}</button>`}`;
+  else if (mine) acts = `<div class="qa">${quickActsHTML(id)}</div>`;
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'];
   return `${p.esp ? `<div class="esp-modal">${espCard(id, 'mid', o)}<p class="small mute">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p></div>` : ''}<div class="pcard">${shirt(p.pos === 'POR' && own ? '#facc15' : cols[0], p.pos === 'POR' && own ? '#111111' : cols[1], '', 70)}<div style="flex:1"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${p.nat} · ${a} años · ${own ? esc(own.name) : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div></div><span class="ovr">${o}</span></div>
   ${ss ? `<p class="note bad">${ss.why}: ${ss.n} jornada${ss.n > 1 ? 's' : ''} más.</p>` : ''}

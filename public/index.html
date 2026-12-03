@@ -208,6 +208,12 @@ input[type=checkbox]{accent-color:var(--pitch)}
 .tok .fitb{position:absolute;top:-6px;right:-10px;font:800 10px/1 var(--sans,system-ui);padding:3px 4px;border-radius:6px;color:#04130a;z-index:2;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .tok .fitb.ok{background:var(--good)}.tok .fitb.mid{background:var(--warn)}.tok .fitb.bad{background:var(--red);color:#fff}
 .linbar{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:10px 0;padding:8px 10px;border-radius:10px;background:#0d1d13;border:2px solid var(--amber);font-size:14px;line-height:1.3;position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 -6px 18px rgba(0,0,0,.55)}
+.linbar{flex-wrap:wrap}
+.qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lin-qa{flex-basis:100%;gap:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}
+.qa-ok{font-size:12.5px;font-weight:700;color:var(--good);padding:6px 8px;border-radius:8px;background:rgba(75,212,116,.1)}
+.prow-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}.prow-chips .cchip{margin-top:0}
+.tag.role{margin:0;font-size:10.5px;vertical-align:1px;border:1px solid}.tag.role.r-xi{background:rgba(75,212,116,.16);color:var(--good);border-color:rgba(75,212,116,.45)}.tag.role.r-bench{background:rgba(255,178,28,.14);color:var(--amber);border-color:rgba(255,178,28,.45)}.tag.role.r-res{background:rgba(255,255,255,.06);color:var(--mute);border-color:var(--line)}
+.linkb{background:none;border:0;padding:0;color:var(--amber);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .linbar small{display:block;color:var(--mute);font-size:11.5px}
 .linbar.idle{border-color:var(--line);background:transparent;position:static;color:var(--mute)}
 .linbar .btn{flex:none}
@@ -836,9 +842,9 @@ body.gated #app{display:none}
 <div id="app"><div class="boot">Cargando la liga…</div></div>
 <script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>
 <script type="module" src="web.js"></script>
-<script src="data.js?v=1796158572"></script>
-<script src="engine.js?v=1796158572"></script>
-<script src="matchviz.js?v=1796158572"></script>
-<script src="app.js?v=1796158572"></script>
+<script src="data.js?v=1796321486"></script>
+<script src="engine.js?v=1796321486"></script>
+<script src="matchviz.js?v=1796321486"></script>
+<script src="app.js?v=1796321486"></script>
 </body>
 </html>
