@@ -17,6 +17,9 @@
 	}
 	handle {
 		root * /srv
+		# la página y los scripts se comprueban siempre con el servidor: así nadie se queda con una versión vieja
+		@fresh path / /index.html /estado.json /palco/ /palco/index.html *.js
+		header @fresh Cache-Control "no-cache"
 		file_server
 	}
 }

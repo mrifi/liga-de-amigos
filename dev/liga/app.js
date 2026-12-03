@@ -201,16 +201,23 @@ async function baulExpire() { if (!D || !D.my || S.baulBusy) return; const old =
 setInterval(baulExpire, 60000); setTimeout(baulExpire, 8000);
 document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.tog) return; try { localStorage.setItem(d.dataset.tog, d.open ? '1' : '0'); } catch (x) {} const c = d.querySelector('.tacd-c'); if (c) c.textContent = d.open ? 'Ocultar' : 'Cambiar'; }, true);
 let verT = 0;
-async function checkVersion() {
-  if (Date.now() - verT < 60000) return; verT = Date.now();
+// versión nueva: al volver a la app se recarga sola; si la estás usando, sale un aviso con el botón «Actualizar»
+async function checkVersion(back) {
+  if (!back && Date.now() - verT < 60000) return; verT = Date.now();
   try {
     const cur = (document.querySelector('script[src*="app.js"]') || {}).src || '', mv = cur.match(/v=(\d+)/); if (!mv) return;
     const html = await (await fetch('/index.html?x=' + Date.now(), { cache: 'no-store' })).text(), nv = html.match(/app\.js\?v=(\d+)/);
-    if (nv && nv[1] !== mv[1] && !VW && !document.querySelector('.tacov,.pk-ov,.palco-ov')) location.reload();
+    if (!nv || nv[1] === mv[1]) return;
+    const busy = VW || document.querySelector('.tacov,.pk-ov,.palco-ov');
+    if (back && !busy) return appUpdate(nv[1]);
+    if (S.newVer !== nv[1]) { S.newVer = nv[1]; render(); }
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
-setInterval(checkVersion, 5 * 60000);
+// recarga pidiendo la página nueva al servidor (la dirección cambia, así que no puede salir la vieja de la caché)
+function appUpdate(v) { try { sessionStorage.setItem('upd', '1'); } catch (e) {} location.replace(location.pathname + '?u=' + (v || Date.now())); }
+if (/[?&]u=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(true); });
+setInterval(checkVersion, 2 * 60000);
 function derive() {
   const c = S.cfg;
   if (!c || !c.started) { D = null; return; }
@@ -1035,7 +1042,8 @@ function header() {
   const vales = D && D.my ? Object.values((D.my.packs || {}).vale || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0) : 0, nRul = D && D.my && rulState(D.my).freeOk ? 1 : 0;
   const nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
   const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
-  return `<header class="top"><div class="row"><div class="club">${title}</div>${cash != null ? `<button class="tokchip" data-act="go" data-arg="club:tok" aria-label="Tokens: ${D.tok(D.myIdx)}">${IC.gem}${D.tok(D.myIdx)}</button><div class="cash ${cash < 0 ? 'neg' : ''}" aria-label="Caja">${IC.coin}${money(cash)}</div>` : ''}</div>${tabs}</header>`;
+  const upd = S.newVer ? `<div class="updbar" role="status"><span>🔄 Hay una versión nueva del juego.</span><button class="btn y sm" data-act="appupd">Actualizar</button></div>` : '';
+  return `${upd}<header class="top"><div class="row"><div class="club">${title}</div>${cash != null ? `<button class="tokchip" data-act="go" data-arg="club:tok" aria-label="Tokens: ${D.tok(D.myIdx)}">${IC.gem}${D.tok(D.myIdx)}</button><div class="cash ${cash < 0 ? 'neg' : ''}" aria-label="Caja">${IC.coin}${money(cash)}</div>` : ''}</div>${tabs}</header>`;
 }
 function body() {
   if (S.loadErr) return `<div class="panel"><h2>No se puede abrir la liga</h2><p class="mute">${esc(S.loadErr)}</p></div>`;
@@ -2204,6 +2212,7 @@ const ACT = {
   scout: async prem => { const t = D.my, id = 'y-' + D.Sx + '-' + t.id + '-' + (t.scouts || 0) + '-' + E.facLvl(t, 'can') + (prem === 'p' ? '-p' : ''), p = E.player(id); const patch = { squad: [...t.squad, id], scouts: (t.scouts || 0) + 1, lastScout: today(), ledger: ledgerAdd(t, -SCOUT_COST, 'Ojeador: ' + p.name) }; if (prem === 'p') { if (!(await spendTok(3, 'Ojeador premium', patch))) return; } else await saveTeam(t.id, patch); S.modal = { type: 'player', id }; render(); },
   tacopt: () => tacOptStart(),
   tacapply: a => { const [ment, press, est] = a.split('|'); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ment, press, est } }).then(() => { S.modal = null; toast('Táctica puesta: ' + tacName({ ment, press, est })); render(); }); },
+  appupd: () => appUpdate(S.newVer),
   csub: v => { S.csub = v; render(); }, cupsel: v => { S.cupSel = v; render(); }, afil: v => { S.afil = v; render(); }, help: () => { S.modal = { type: 'help' }; render(); },
   bid: id => bid(id).catch(e => console.warn(e)),
   auction: pid => { S.modal = { type: 'auction', id: pid }; render(); },
