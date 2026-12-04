@@ -31,11 +31,16 @@ for (const [k, t] of Object.entries(ST.sent)) if (Date.now() - t > 40 * DAY) del
 /* ---------- Telegram ---------- */
 const tg = async (method, body) => {
   try {
-    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body, (k, v) => k === '__retry' ? undefined : v) });
+    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body, (k, v) => k === '__retry' || k === '__net' ? undefined : v) });
     const j = await r.json();
     if (!j.ok && j.parameters?.retry_after && !body.__retry) { await sleep((j.parameters.retry_after + 1) * 1000); return tg(method, { ...body, __retry: 1 }); }
     if (!j.ok) console.warn('tg', method, j.description); return j;
-  } catch (e) { console.warn('tg', method, e.message); return {}; }
+  } catch (e) {
+    console.warn('tg', method, e.message);
+    // fallo de red (no llegó a Telegram): reintentar 2 veces (5 s y 20 s); getUpdates ya reintenta en su bucle
+    const n = body.__net || 0; if (method !== 'getUpdates' && n < 2) { await sleep(n ? 20000 : 5000); return tg(method, { ...body, __net: n + 1 }); }
+    return {};
+  }
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
