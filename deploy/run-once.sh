@@ -1,16 +1,18 @@
 #!/bin/bash
-# Consulta de solo lectura del bot (4-5 dic): cuándo se lanzó cada envío (claves del estado, sin ids de chat),
-# arranques/reinicios del contenedor, carga del servidor y log con horas. El JSON se borra en el siguiente cambio de este archivo.
-rm -f /var/www/liga/public/probe-7f3k.json /var/www/liga/public/limpieza.json /var/www/liga/public/recursos.json /var/www/liga/public/diag-bot-q8w3.json
-OUT=/var/www/liga/public/diag-bot-k4z9.json
-{
-  echo "== host"; date -Is; uptime; free -m | head -2
-  echo "== contenedor"; docker inspect -f 'started={{.State.StartedAt}} restarts={{.RestartCount}} status={{.State.Status}} oom={{.State.OOMKilled}}' liga-bot
-  docker stats --no-stream --format 'cpu={{.CPUPerc}} mem={{.MemUsage}}' liga-bot
-  echo "== log (48 h)"
-  docker logs --timestamps --since 48h liga-bot 2>&1 | grep -v "^\s*$" | tail -300
-} 2>&1 | sed -E 's/[0-9]{6,}:[A-Za-z0-9_-]{20,}/[x]/g; s/gsk_[A-Za-z0-9]+/[x]/g; s/Firebase OK como .*/Firebase OK/' \
-  | docker exec -i liga-bot node -e '
-const fs = require("fs"), s = JSON.parse(fs.readFileSync("/data/state.json", "utf8")), txt = fs.readFileSync(0, "utf8").split("\n");
-const lim = Date.now() - 3 * 86400000, sent = Object.entries(s.sent || {}).filter(([, t]) => t > lim).sort((a, b) => a[1] - b[1]).map(([k, t]) => new Date(t).toISOString() + " " + k.replace(/^7L4BPQ:/, ""));
-process.stdout.write(JSON.stringify({ now: new Date().toISOString(), sent, txt }, null, 1));' > "$OUT" 2>&1
+# Consulta de solo lectura (5 dic): horas de creación/actualización de las jornadas 8-10 en Firestore, leídas
+# desde el contenedor del bot con su propia cuenta. No imprime credenciales. El JSON se borra en el siguiente cambio.
+P=/var/www/liga/public
+rm -f $P/probe-7f3k.json $P/limpieza.json $P/recursos.json $P/diag-bot-q8w3.json $P/diag-bot-k4z9.json
+docker exec -i liga-bot node - > $P/diag-bot-k4z9b.json 2>&1 <<'JS'
+const fs = require('fs'), s = JSON.parse(fs.readFileSync('/data/state.json', 'utf8'));
+const key = fs.readFileSync('./game/firebase-config.js', 'utf8').match(/apiKey:\s*['"]([^'"]+)/)[1];
+(async () => {
+  const j = await (await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + key, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: s.cred.email, password: s.cred.pass, returnSecureToken: true }) })).json();
+  const H = { headers: { Authorization: 'Bearer ' + j.idToken } }, base = 'https://firestore.googleapis.com/v1/projects/liga-de-amigos-rifi/databases/(default)/documents/ligas/7L4BPQ/', out = { now: new Date().toISOString() };
+  for (const p of ['jornadas/s1-m8', 'jornadas/s1-m9', 'jornadas/s1-m10', 'vivo/jornadas_s1-m9', 'vivo/jornadas_s1-m10']) {
+    const d = await (await fetch(base + p + '?mask.fieldPaths=at&mask.fieldPaths=fin&mask.fieldPaths=pr&mask.fieldPaths=t', H)).json();
+    out[p] = { create: d.createTime, update: d.updateTime, err: d.error && d.error.message, f: d.fields && Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, String(v.stringValue ?? v.integerValue ?? v.booleanValue ?? '').slice(0, 400)])) };
+  }
+  console.log(JSON.stringify(out, null, 1));
+})().catch(e => console.log('error', e.message));
+JS
