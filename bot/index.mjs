@@ -7,7 +7,8 @@ import path from 'node:path';
 import { initializeApp } from 'firebase/app';
 import { createNews, render as renderNews, setKey as setAIKey, testKey } from './news/news.mjs';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, getDocs, collection, onSnapshot } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, getDocs, collection, onSnapshot, runTransaction } from 'firebase/firestore';
+import { makeCierre } from './cierre.mjs';
 
 const TOKEN = process.env.BOT_TOKEN, SITE = process.env.SITE_URL || 'https://169-58-150-135.sslip.io';
 const STATE_F = process.env.STATE_F || '/data/state.json', TZ = 'Europe/Madrid';
@@ -17,6 +18,7 @@ if (!TOKEN) { console.error('Falta BOT_TOKEN'); process.exit(1); }
 const ctx = { console, Math, Date, JSON }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
 for (const f of ['data.js', 'engine.js']) vm.runInContext(fs.readFileSync('./game/' + f, 'utf8'), ctx, { filename: f });
 const E = ctx.ENG, DAY = E.DAY, LIVE = E.LIVE_MS;
+const CIERRE = makeCierre(E);
 const cfgSrc = fs.readFileSync('./game/firebase-config.js', 'utf8').replace('export const FIREBASE_CONFIG =', 'FC =');
 const fcCtx = {}; vm.createContext(fcCtx); vm.runInContext(cfgSrc, fcCtx);
 
@@ -270,6 +272,31 @@ function pruneFiles() { // imágenes huérfanas (por si falló guardar el docume
 
 /* ---------- avisos por tiempo ---------- */
 // la hora va en la clave: si se cambia el horario (cupOff, forcedAt) después de avisar, se vuelve a avisar con la hora buena
+/* ---------- cierre de partidos ----------
+   El resultado lo cierra el primer navegador abierto tras el final (at + LIVE). Si nadie lo ha hecho 1 min después,
+   lo cierra el bot con la misma cuenta que la web (cierre.mjs, penaltis incluidos) y la misma reserva (_leases). */
+const CIERRE_ON = false, CIERRE_MARGEN = 60000, closing = new Set();
+function closeTick(lg, now) {
+  if (!CIERRE_ON) return;
+  for (const [cc, col, store] of [['jor', 'jornadas', lg.jor], ['cup', 'copa', lg.cup], ['cl', 'champions', lg.cl]])
+    for (const [id, d] of Object.entries(store)) {
+      if (!d || !d.pre || d.fin || !(now > d.at + LIVE + CIERRE_MARGEN)) continue;
+      const key = lg.code + '/' + col + '/' + id; if (closing.has(key)) continue; closing.add(key);
+      closeOne(lg, col, cc, id).catch(e => console.warn('cierre', col, id, e.code || e.message)).finally(() => closing.delete(key));
+    }
+}
+async function closeOne(lg, col, cc, id) {
+  const P = 'ligas/' + lg.code + '/', ref = doc(db, P + col + '/' + id), lref = doc(db, P + '_leases/' + (col + '/' + id).replace(/\//g, '__'));
+  const got = await runTransaction(db, async tx => { const s = await tx.get(lref), now = Date.now(), L0 = s.exists() ? s.data() : null; if (L0 && L0.exp > now && L0.h !== 'bot') return false; tx.set(lref, { h: 'bot', exp: now + 15000 }); return true; });
+  if (!got) return;
+  const fresh = dec((await getDoc(ref)).data()); if (!fresh || fresh.fin || !fresh.pre) return;
+  const vivo = dec((await getDoc(doc(db, P + 'vivo/' + col + '_' + id))).data()) || null, orders = {};
+  (await getDocs(collection(db, P + 'ordenes'))).docs.forEach(x => { const o = dec(x.data()); if (o && o.list) orders[x.id] = o; });
+  const upd = CIERRE.closeUpd(fresh, cc, vivo, orders, lg.teams, Date.now());
+  await setDoc(ref, Object.fromEntries(Object.entries(upd).filter(([, v]) => v !== undefined).map(([k, v]) => [k, JSON.stringify(v)])), { merge: true });
+  console.log('cierre', col, id, 'cerrado por el bot');
+}
+
 function tick() {
   const now = Date.now();
   { const [dk0, hr0] = madrid(now); if (hr0 >= 4 && hr0 < 7) once('files:prune:' + dk0, pruneFiles); }
@@ -285,6 +312,7 @@ function tick() {
       if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id + '@' + ev.at, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
       if (ev.k === 'jor' && dt <= 3 * 3600000 && dt > 20 * 60000) { const pv = previa(lg, ev); if (pv) once(code + ':pv:' + ev.id, () => { send(chat, pv); derbyPairs(lg, ev).forEach(([h, a]) => queueNews(chat, () => NEWS.caraacara(lg, ev, h, a), 20000)); }); }
     }
+    closeTick(lg, now);
     drawTick(lg, chat, now);
     const [dk, hr] = madrid(now); if (hr >= 10 && hr < 12) once(code + ':dig:' + dk, () => send(chat, digest(lg)));
     if (hr >= 4 && hr < 7) once(code + ':prune:' + dk, () => prune(lg));
