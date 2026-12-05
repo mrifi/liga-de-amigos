@@ -275,7 +275,7 @@ function pruneFiles() { // imágenes huérfanas (por si falló guardar el docume
 /* ---------- cierre de partidos ----------
    El resultado lo cierra el primer navegador abierto tras el final (at + LIVE). Si nadie lo ha hecho 1 min después,
    lo cierra el bot con la misma cuenta que la web (cierre.mjs, penaltis incluidos) y la misma reserva (_leases). */
-const CIERRE_ON = false, CIERRE_MARGEN = 60000, closing = new Set();
+const CIERRE_ON = true, CIERRE_MARGEN = 60000, closing = new Set();
 function closeTick(lg, now) {
   if (!CIERRE_ON) return;
   for (const [cc, col, store] of [['jor', 'jornadas', lg.jor], ['cup', 'copa', lg.cup], ['cl', 'champions', lg.cl]])
