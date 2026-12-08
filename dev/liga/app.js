@@ -83,7 +83,7 @@ const RES = {};
 const ordKey = (col, doc, ti) => col === 'jor' ? 's' + doc.season + '-m' + doc.md + '-t' + ti : col + '-s' + doc.season + '-r' + doc.round + '-t' + ti;
 function ordersFor(doc, k, col = 'jor') {
   const p = doc.pre[k], out = [];
-  [p.h, p.a].forEach((ti, s) => { const o = S.orders[ordKey(col, doc, ti)]; if (o && o.list) o.list.forEach(x => out.push({ ...x, s })); });
+  [p.h, p.a].forEach((ti, s) => { const o = S.orders[ordKey(col, doc, ti)]; if (o && o.list) o.list.forEach(x => out.push({ ...x, s, m: ordMin(doc, x) })); });
   return out;
 }
 function manageFor(col, doc, k) {
@@ -92,7 +92,7 @@ function manageFor(col, doc, k) {
   const manage = { side, bench: doc.pre[k].side[side].bench, onOrder: o => {
     if (Date.now() > doc.at + LIVE) return toast('El partido ya ha terminado');
     const cur = S.orders[okey]?.list || [], nowMin = E.minAt(Date.now() - doc.at), ord = { ...o, m: Math.max(o.m, nowMin), t: Date.now() };
-    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast(o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada'));
+    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada') + ' · entra en el min ' + o.m));
   }, openPanel: info => openTacPanel(info, manage, okey) };
   return manage;
 }
@@ -100,7 +100,10 @@ function manageFor(col, doc, k) {
 const MAXSEG = Math.floor(92 / E.SEG), PRES_TTL = 40000;
 const curMin = (doc, now) => E.minAt(now - doc.at);
 // se sortean dos tramos por delante: la animación necesita unos segundos para preparar cada jugada
-const segNeed = (doc, now) => Math.min(MAXSEG, Math.floor((curMin(doc, now) - 1 + 2 * E.SEG) / E.SEG));
+// cuántos tramos se pueden sortear ya: antes eran 2 por adelantado; ahora solo el que empieza en ≤3 s (ver segReady en engine.js)
+const segNeed = (doc, now) => (doc.at || 0) >= E.FAIR_FROM ? Math.min(MAXSEG, E.segReady(now - doc.at)) : Math.min(MAXSEG, Math.floor((curMin(doc, now) - 1 + 2 * E.SEG) / E.SEG));
+// minuto desde el que cuenta una orden en un partido en directo (juego limpio): nunca antes del primer tramo sin sortear
+const ordMin = (doc, x) => (doc.at || 0) >= E.FAIR_FROM && doc.lv && x.t ? Math.max(x.m, E.ordFrom(x.t - doc.at)) : x.m;
 // las semillas en directo van en un documento pequeño aparte (vivo/<colección>_<id>) para no reescribir la jornada entera
 const withVivo = (col, id, d) => { const v = S.vivo[col + '_' + id]; if (!(v && d && d.lv)) return d; const pkraw = {}; for (const f in v) if (f.startsWith('pk_')) pkraw[f] = v[f]; return { ...d, sl: { ...(d.sl || {}), ...(v.sl || {}) }, pr: { ...(d.pr || {}), ...(v.pr || {}) }, pkraw }; };
 /* penaltis en directo: elecciones guardadas en vivo/<col>_<id> como pk_<partido>_<lanzamiento>_<s|d> = { v, t, by } */
@@ -2034,7 +2037,7 @@ function openTacPanel(info, mg, okey) {
     const seg = (k, obj) => `<div class="tseg" role="group">${Object.entries(obj).map(([v, l]) => `<button data-tk="${k}:${v}" aria-pressed="${st.tac[k] === v}">${l}</button>`).join('')}</div>`;
     const tacDirty = ['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k]) || st.form !== info.form;
     ov.innerHTML = `<div class="tacbox">
-      <div class="tach"><div><b>Tácticas y cambios</b><small>Minuto ${info.mnow}' · Cambios ${used}/5 · lo que hagas entra en el minuto ${info.next}</small></div><button class="mvx" data-ta="close" aria-label="Cerrar">${IC.x}</button></div>
+      <div class="tach"><div><b>Tácticas y cambios</b><small>Minuto ${info.mnow}' · Cambios ${used}/5 · lo que hagas entra en el minuto ${Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0)}</small></div><button class="mvx" data-ta="close" aria-label="Cerrar">${IC.x}</button></div>
       ${st.form !== info.form ? `<p class="small" style="margin:0 0 6px;color:var(--amber)">Vista previa con ${st.form}: pulsa «Aplicar táctica» para que entre en el partido.</p>` : ''}<div class="pitch tpitch">${pitchLines()}${toks}</div>
       <div class="grp">Banquillo · ${left} cambio${left === 1 ? '' : 's'} disponible${left === 1 ? '' : 's'}</div><div class="tbench">${btoks}</div>
       ${bar}
@@ -2062,7 +2065,7 @@ function openTacPanel(info, mg, okey) {
     if (b.dataset.tf) { st.form = b.dataset.tf; return render(); }
     if (b.dataset.tpre != null) {
       const p = (D.my.presets || [])[+b.dataset.tpre]; if (!p) return;
-      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
       if (['ment', 'press', 'est'].some(k => p.tac[k] !== info.tac[k])) mg.onOrder({ k: 'tac', tac: { ...p.tac }, m: m0 });
       if (p.form !== info.form) mg.onOrder({ k: 'form', form: p.form, m: m0 });
       st.tac = { ...p.tac }; st.form = p.form; info.tac = { ...p.tac }; info.form = p.form; toast('Táctica ' + PRESET_N[+b.dataset.tpre] + ': entra en el minuto ' + m0); return render();
@@ -2071,16 +2074,16 @@ function openTacPanel(info, mg, okey) {
     if (a === 'close') return close();
     if (a === 'cancel') { st.sel = st.bsel = st.swp = null; return render(); }
     if (a === 'swap' && st.sel && st.swp) {
-      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
       mg.onOrder({ k: 'swap', a: st.sel, b: st.swp, m: m0 }); sw.push({ a: st.sel, b: st.swp, m: m0 }); st.sel = st.swp = null; return render();
     }
     if (a === 'sub' && st.sel && st.bsel) {
       if (info.used + pend.length >= 5) return toast('Ya has hecho los 5 cambios');
-      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
       mg.onOrder({ k: 'sub', out: st.sel, in: st.bsel, m: m0 }); pend.push({ out: st.sel, in: st.bsel, m: m0 }); st.sel = st.bsel = null; return render();
     }
     if (a === 'tac') {
-      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1);
+      const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
       if (['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k])) mg.onOrder({ k: 'tac', tac: { ...st.tac }, m: m0 });
       if (st.form !== info.form) mg.onOrder({ k: 'form', form: st.form, m: m0 });
       info.tac = { ...st.tac }; info.form = st.form; return render();
@@ -2184,7 +2187,7 @@ const ACT = {
   rulspin: (a, el) => { if (el.getAttribute('aria-disabled') === 'true') { const st = rulState(D.my); return toast(a === 'free' ? 'La tirada gratis vuelve mañana' : st.paid >= RUL_MAXPAID ? 'Ya no quedan tiradas extra hoy' : S.modal?.phase === 'spin' ? 'Espera a que pare' : 'No tienes tokens suficientes'); } rulSpin(a); },
   rulok: () => { S.modal = { type: 'ruleta', phase: 'idle' }; render(); },
   noticia: id => { S.modal = { type: 'noticia', id }; render(); },
-  playfriendly: () => { const rival = +$('#f-rival').value, view = $('#f-view').value, sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; try { localStorage.setItem('mv-view', view); } catch (e) {} S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast(o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada'); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
+  playfriendly: () => { const rival = +$('#f-rival').value, view = $('#f-view').value, sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; try { localStorage.setItem('mv-view', view); } catch (e) {} S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada') + ' · entra en el min ' + o.m); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
   close: () => { const m = S.modal; if (m && m.type === 'ruleta' && m.phase === 'spin') { S.rulRot = m.to % 360; toast('Te ha tocado: ' + RUL[m.win].n); } S.modal = null; S.rp = null; render(); },
   tuto: i => { S.modal = { type: 'tuto', i: +i }; render(); document.querySelector('.tuto-card .btn.y')?.focus(); },
   tutoend: to => { S.modal = null; if (D.my && !D.my.tuto) saveTeam(D.my.id, { tuto: 1 }); if (to === 'club') { S.view = 'club'; S.csub = 'club'; } render(); window.scrollTo(0, 0); },

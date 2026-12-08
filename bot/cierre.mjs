@@ -8,7 +8,8 @@ export function makeCierre(E) {
   const ordKey = (col, doc, ti) => col === 'jor' ? 's' + doc.season + '-m' + doc.md + '-t' + ti : col + '-s' + doc.season + '-r' + doc.round + '-t' + ti;
   function ordersFor(doc, k, col, orders) {
     const p = doc.pre[k], out = [];
-    [p.h, p.a].forEach((ti, s) => { const o = orders[ordKey(col, doc, ti)]; if (o && o.list) o.list.forEach(x => out.push({ ...x, s })); });
+    const ordMin = x => (doc.at || 0) >= E.FAIR_FROM && doc.lv && x.t ? Math.max(x.m, E.ordFrom(x.t - doc.at)) : x.m; // igual que ordMin de app.js
+    [p.h, p.a].forEach((ti, s) => { const o = orders[ordKey(col, doc, ti)]; if (o && o.list) o.list.forEach(x => out.push({ ...x, s, m: ordMin(x) })); });
     return out;
   }
   const pkStartAt = (at0, i) => at0 + E.PK_INTRO + i * E.PK_MS;
