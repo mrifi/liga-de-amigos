@@ -2,8 +2,8 @@
 # Consulta de solo lectura (9 dic): plantilla, caja, tokens y mercado de t0 para preparar la temporada 2
 # (medias con la edad de la T2, libres, subastas abiertas y ofertas). No escribe nada. El JSON se borra en el siguiente cambio.
 P=/var/www/liga/public
-rm -f $P/diag-bot-q8w3.json $P/diag-bot-k4z9.json $P/diag-bot-k4z9b.json $P/diag-cierre-r7m2.json $P/plan-t0-x8q2.json $P/diag-fair-p4v7.json
-timeout 300 docker exec -i liga-bot node - > $P/mercado-t0-w5k3.json 2>&1 <<'JS'
+rm -f $P/diag-bot-q8w3.json $P/diag-bot-k4z9.json $P/diag-bot-k4z9b.json $P/diag-cierre-r7m2.json $P/plan-t0-x8q2.json $P/diag-fair-p4v7.json $P/mercado-t0-w5k3.json
+timeout 300 docker exec -i liga-bot node - > $P/mercado2-t0-h8n4.json 2>&1 <<'JS'
 const fs = require('fs'), vm = require('vm'), s = JSON.parse(fs.readFileSync('/data/state.json', 'utf8'));
 const key = fs.readFileSync('./game/firebase-config.js', 'utf8').match(/apiKey:\s*['"]([^'"]+)/)[1];
 const ctx = { console, Math, Date, JSON }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -34,13 +34,30 @@ const E = ctx.ENG;
   out.rivalesT2 = teams.map((t, i) => { const c = E.makeCtx(t, 2, {}, 1); const b = Object.keys(E.FORMS).map(fm => { const l = E.autoXI(t.squad, fm, c), st = E.lineStrength(l, c); return st.A + st.M + st.D; }).sort((a, b) => b - a)[0]; return i + ':' + t.name + ' ' + r1(b) + (t.owner ? ' (humano)' : ''); });
   // libres: mejores por puesto según la media de la T2, con su precio de hoy (T1)
   const fa = E.freeAgents(owned).map(id => row(id, 0)).filter(x => x.o2 >= 82).sort((a, b) => b.o2 - a.o2);
-  out.libres = fa.slice(0, 40);
+  out.libres = fa.slice(0, 5);
   // mejora del once por fichaje: añadir cada libre a la plantilla y ver cuánto sube el mejor once
   const sumOf = sq => { const t = { ...t0, squad: sq }, c = E.makeCtx(t, 2, {}, 1); return Math.max(...Object.keys(E.FORMS).map(fm => { const l = E.autoXI(sq, fm, c), st = E.lineStrength(l, c); return st.A + st.M + st.D; })); };
   const base2 = sumOf(t0.squad);
   out.mejoraPorFichaje = fa.slice(0, 60).map(x => ({ n: x.n, pos: x.pos, edad1: x.edad1, o2: x.o2, precio: x.v1, sube: r1(sumOf([...t0.squad, x.id]) - base2) })).filter(x => x.sube > 0).sort((a, b) => b.sube / b.precio - a.sube / a.precio).slice(0, 15);
   out.subastasAbiertas = auc.filter(a => a.status === 'open').map(a => { const tb = (a.bids || []).reduce((b, x) => (!b || x.amt > b.amt ? x : b), null); const r = row(a.pid, 0); return { n: r.n, pos: r.pos, edad1: r.edad1, o2: r.o2, valor1: r.v1, min: a.min, puja: tb ? tb.amt : null, fin: new Date(+a.ends).toISOString(), vende: a.seller }; });
   out.ofertasRecibidas = off.filter(o => o.to === 't0' && o.status === 'pend').map(o => ({ n: nm(o.pid), precio: o.price ?? o.amt, de: o.from, exp: o.exp ? new Date(+o.exp).toISOString() : null }));
+  // compras a la IA (venden al 135 % de su valor si les quedan más de 17) + plan voraz con el dinero, liberando al que menos resta (liberar = 50 % de su valor de hoy)
+  const sumSq = sq => { const t = { ...t0, squad: sq }, c = E.makeCtx(t, 2, {}, 1); let b = -1, bf = null; for (const fm of Object.keys(E.FORMS)) { const l = E.autoXI(sq, fm, c), st = E.lineStrength(l, c), v = st.A + st.M + st.D; if (v > b) { b = v; bf = { fm, l }; } } return { v: b, bf }; };
+  const ai = []; teams.forEach((t, i) => { if (t.owner || (t.squad || []).length <= 17) return; t.squad.forEach(id => { const xp = (t.xp || {})[id] || 0, p = E.player(id); if (p.esp) return; const o2 = E.ovr(id, 2, xp); if (o2 < 86) return; ai.push({ id, n: p.name, pos: p.pos + ((p.alt || []).length ? '/' + p.alt.join('/') : ''), edad1: E.age(p, 1), o2, precio: r1(E.pval(id, 1, xp) * 1.35), de: t.name }); }); });
+  const b0 = sumSq(t0.squad).v;
+  out.compraIA = ai.map(x => ({ ...x, sube: r1(sumSq([...t0.squad, x.id]).v - b0) })).filter(x => x.sube > 0.2).sort((a, b) => b.sube - a.sube).slice(0, 25);
+  let sq = t0.squad.slice(), cash = out.caja.total, cur = b0; const plan = [];
+  for (let k = 0; k < 5; k++) {
+    let best = null;
+    for (const x of out.compraIA) { if (sq.includes(x.id) || x.precio > cash + 40) continue;
+      // al que menos resta al liberarlo (no leyendas)
+      let rel = null; for (const id of sq) { if (E.player(id).esp) continue; const v = sumSq([...sq.filter(z => z !== id), x.id]).v; if (!rel || v > rel.v) rel = { id, v }; }
+      const relCash = r1(E.pval(rel.id, 1, (t0.xp || {})[rel.id] || 0) * .5), net = x.precio - relCash; if (net > cash) continue;
+      const g = rel.v - cur; if (g <= 0.2) continue; const score = g / Math.max(5, net); if (!best || score > best.score) best = { x, rel, relCash, net, g, score, v: rel.v }; }
+    if (!best) break; sq = [...sq.filter(z => z !== best.rel.id), best.x.id]; cash = r1(cash - best.net); cur = best.v;
+    plan.push({ ficha: best.x.n + ' (' + best.x.pos + ', ' + best.x.o2 + ', ' + best.x.edad1 + ' años, de ' + best.x.de + ')', precio: best.x.precio, libera: nm(best.rel.id), cobraLiberando: best.relCash, sube: r1(best.g), fuerzaTras: r1(cur), cajaTras: cash });
+  }
+  out.planVoraz = { base: r1(b0), plan, onceFinal: (() => { const r = sumSq(sq); return r.bf.fm + ': ' + r.bf.l.xi.map(id => nm(id)).join(', '); })() };
   console.log(JSON.stringify(out, null, 1));
 })().catch(e => console.log('error', e.stack));
 JS
