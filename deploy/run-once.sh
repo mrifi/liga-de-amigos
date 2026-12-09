@@ -2,8 +2,8 @@
 # Consulta de solo lectura (9 dic): plantilla, caja, tokens y mercado de t0 para preparar la temporada 2
 # (medias con la edad de la T2, libres, subastas abiertas y ofertas). No escribe nada. El JSON se borra en el siguiente cambio.
 P=/var/www/liga/public
-rm -f $P/diag-bot-q8w3.json $P/diag-bot-k4z9.json $P/diag-bot-k4z9b.json $P/diag-cierre-r7m2.json $P/plan-t0-x8q2.json $P/diag-fair-p4v7.json $P/mercado-t0-w5k3.json
-timeout 300 docker exec -i liga-bot node - > $P/mercado2-t0-h8n4.json 2>&1 <<'JS'
+rm -f $P/diag-bot-q8w3.json $P/diag-bot-k4z9.json $P/diag-bot-k4z9b.json $P/diag-cierre-r7m2.json $P/plan-t0-x8q2.json $P/diag-fair-p4v7.json $P/mercado-t0-w5k3.json $P/mercado2-t0-h8n4.json
+timeout 300 docker exec -i liga-bot node - > $P/mercado3-t0-z2c6.json 2>&1 <<'JS'
 const fs = require('fs'), vm = require('vm'), s = JSON.parse(fs.readFileSync('/data/state.json', 'utf8'));
 const key = fs.readFileSync('./game/firebase-config.js', 'utf8').match(/apiKey:\s*['"]([^'"]+)/)[1];
 const ctx = { console, Math, Date, JSON }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -58,6 +58,33 @@ const E = ctx.ENG;
     plan.push({ ficha: best.x.n + ' (' + best.x.pos + ', ' + best.x.o2 + ', ' + best.x.edad1 + ' años, de ' + best.x.de + ')', precio: best.x.precio, libera: nm(best.rel.id), cobraLiberando: best.relCash, sube: r1(best.g), fuerzaTras: r1(cur), cajaTras: cash });
   }
   out.planVoraz = { base: r1(b0), plan, onceFinal: (() => { const r = sumSq(sq); return r.bf.fm + ': ' + r.bf.l.xi.map(id => nm(id)).join(', '); })() };
+  const cfgD = await (await fetch(base + 'liga/config', H)).json(); const cfg = P(cfgD.fields);
+  out.cfg = { season: cfg.season, firstKick: cfg.firstKick ? new Date(+cfg.firstKick).toISOString() : null, hour: cfg.hour };
+  // escenarios exactos (A+M+D y portero aparte), precios con la temporada actual de la app
+  const Sx = +cfg.season || 1, X = id => (t0.xp || {})[id] || 0;
+  const best = sq => { const t = { ...t0, squad: sq }, c = E.makeCtx(t, 2, {}, 1); let b = null; for (const fm of Object.keys(E.FORMS)) { const l = E.autoXI(sq, fm, c), st = E.lineStrength(l, c), v = st.A + st.M + st.D; if (!b || v > b.v) b = { v: r1(v), G: r1(st.G), fm, xi: l.xi.map(id => nm(id)).join(', ') }; } return b; };
+  const ID = n => t0.squad.find(id => nm(id) === n) || Object.keys(E.PL || {}).find(id => nm(id) === n);
+  const venta = n => { const id = ID(n); return { n, liberar: r1(E.pval(id, Sx, X(id)) * .5), subastaMin: r1(E.pval(id, Sx, X(id)) * .6), valorHoy: r1(E.pval(id, Sx, X(id))) }; };
+  out.ventas = ['Luis Díaz', 'Joshua Kimmich', 'Bruno Fernandes', 'Jonathan Tah', 'Yann Sommer', 'Andrew Robertson', 'Lautaro Martínez', 'Nick Woltemade', 'Jon Bouzid', 'Noni Madueke', 'Pierre Kalulu'].map(venta);
+  const yam = 'r203', wir = 'r179';
+  const own = id => teams.find(t => (t.squad || []).includes(id)), fin = i => E.finances(i, teams[i], jor, n).cash;
+  out.precioIA = [yam, wir].map(id => { const t = own(id), i = teams.indexOf(t); return { n: nm(id), duenyo: t.name, plantilla: t.squad.length, precioHoy: r1(E.pval(id, Sx, (t.xp || {})[id] || 0) * 1.35), precioT2: r1(E.pval(id, 2, (t.xp || {})[id] || 0) * 1.35), o1: E.ovr(id, 1, (t.xp || {})[id] || 0), o2: E.ovr(id, 2, (t.xp || {})[id] || 0) }; });
+  out.cajaIA = teams.map((t, i) => t.owner ? null : { n: t.name, caja: r1(fin(i)), pujaMax: r1(fin(i) * .5), plantilla: t.squad.length }).filter(Boolean);
+  const sc = (lbl, add, rem) => { const sq = [...t0.squad.filter(id => !rem.map(ID).includes(id)), ...add]; return { lbl, ...best(sq) }; };
+  out.escenarios = [
+    sc('ahora', [], []),
+    sc('+Yamal -Díaz -Kimmich', [yam], ['Luis Díaz', 'Joshua Kimmich']),
+    sc('+Yamal -Díaz -Bruno', [yam], ['Luis Díaz', 'Bruno Fernandes']),
+    sc('+Yamal -Díaz -Tah', [yam], ['Luis Díaz', 'Jonathan Tah']),
+    sc('+Yamal -Díaz -Sommer', [yam], ['Luis Díaz', 'Yann Sommer']),
+    sc('-Díaz -Kimmich', [], ['Luis Díaz', 'Joshua Kimmich']),
+    sc('-Díaz', [], ['Luis Díaz']),
+    sc('-Kimmich', [], ['Joshua Kimmich']),
+    sc('-Bruno', [], ['Bruno Fernandes']),
+    sc('+Wirtz -Díaz', [wir], ['Luis Díaz']),
+    sc('+Yamal +Wirtz -Díaz -Kimmich -Bruno', [yam, wir], ['Luis Díaz', 'Joshua Kimmich', 'Bruno Fernandes'])
+  ];
+  delete out.libres; delete out.subastasAbiertas; delete out.plantilla;
   console.log(JSON.stringify(out, null, 1));
 })().catch(e => console.log('error', e.stack));
 JS
