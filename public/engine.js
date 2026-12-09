@@ -230,7 +230,8 @@
     });
     return rows.sort((a, b) => b.pts - a.pts || (b.gf - b.gc) - (a.gf - a.gc) || b.gf - a.gf || a.t - b.t);
   }
-  function prize(rank, n) { return r1(25 - rank * (22 / Math.max(1, n - 1))); }
+  // premio de liga por puesto. T1: de 25 a 3 M€. Desde la T2 (9 dic 2026, con el sí de Rifi): de 60 a 10 M€.
+  function prize(rank, n, season) { return (season || 1) >= 2 ? r1(60 - rank * (50 / Math.max(1, n - 1))) : r1(25 - rank * (22 / Math.max(1, n - 1))); }
 
   /* ---------- alineaciones ---------- */
   function makeCtx(team, S, state, md) {
@@ -664,7 +665,7 @@
     const total = 2 * (n - 1);
     for (const s in bySeason) {
       const ds = [...new Map(bySeason[s].map(d => [d.md, d])).values()];
-      if (ds.length >= total) { const rank = table(n, ds).findIndex(x => x.t === tIdx); prizes += prize(rank, n); }
+      if (ds.length >= total) { const rank = table(n, ds).findIndex(x => x.t === tIdx); prizes += prize(rank, n, +s); }
     }
     const led = (team.ledger || []).reduce((a, x) => a + (+x.amt || 0), 0);
     return { inc: r1(inc), wage: r1(wg), prizes: r1(prizes), ledger: r1(led), cash: r1(START_CASH + inc - wg + prizes + led) };

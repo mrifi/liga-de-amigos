@@ -607,14 +607,15 @@ body[data-tutonav=inicio] nav.tabs [data-arg=inicio],body[data-tutonav=equipo] n
 .auc-tag.friend{background:rgba(90,209,255,.16);color:#7fd3ff}
 
 /* ---------- sobres ---------- */
-.packs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:8px}
-@media(max-width:560px){.packs{gap:8px}.pack-btns .btn{padding:8px 6px;font-size:12px;width:100%}.pack-info b{font-size:14px}}
+.packs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:8px}
+@media(max-width:560px){.packs{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.pack-btns .btn{padding:8px 6px;font-size:12px;width:100%}.pack-info b{font-size:14px}}
 .pack-card{display:flex;flex-direction:column;gap:10px}
 .pack-info b{display:block;font-size:16px}.pack-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .pack{container-type:inline-size;position:relative;width:100%;aspect-ratio:3/4.2;border-radius:4px;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.45)}
 .pack-bronce{background:linear-gradient(135deg,#ffd9b0,#c98a4b 22%,#8a5227 45%,#e0a56b 60%,#7a4520 80%,#d89a5c)}
 .pack-plata{background:linear-gradient(135deg,#ffffff,#cfd6de 20%,#8e9aa6 42%,#eef2f5 58%,#7d8893 78%,#dfe5ea)}
 .pack-oro{background:linear-gradient(135deg,#fff3c4,#e9c46a 18%,#b8862b 40%,#f7dc8b 55%,#a9781f 75%,#f3d27a)}
+.pack-icono{background:linear-gradient(135deg,#f1d2ff,#b45cf0 18%,#5d1a8f 40%,#d79bff 55%,#4b1275 75%,#c77df5)}
 .pack::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.07) 0 6px,transparent 6px 14px)}
 .pack::after{content:"";position:absolute;top:-20%;bottom:-20%;width:45%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:packShine 3.2s ease-in-out infinite}
 @keyframes packShine{0%,55%{left:-60%}100%{left:130%}}
@@ -869,9 +870,9 @@ body.gated #app{display:none}
 <div id="app"><div class="boot">Cargando la liga…</div></div>
 <script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>
 <script type="module" src="web.js"></script>
-<script src="data.js?v=1796761094"></script>
-<script src="engine.js?v=1796761094"></script>
-<script src="matchviz.js?v=1796761094"></script>
-<script src="app.js?v=1796761094"></script>
+<script src="data.js?v=1796802761"></script>
+<script src="engine.js?v=1796802761"></script>
+<script src="matchviz.js?v=1796802761"></script>
+<script src="app.js?v=1796802761"></script>
 </body>
 </html>

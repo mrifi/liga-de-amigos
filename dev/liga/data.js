@@ -359,7 +359,12 @@ her;her-18;Antonio Di Natale;DC;85;ITA;chi
 her;her-19;Fernando Morientes;DC;85;ESP;cab
 her;her-20;Mario Gómez;DC;85;GER;cel
 her;her-21;Tim Cahill;MCO;84;AUS;cab
-her;her-22;Iván Córdoba;DFC;84;COL;ent`;
+her;her-22;Iván Córdoba;DFC;84;COL;ent
+her;her-23;Neymar Jr.;EI;89;BRA;run
+her;her-24;Adriano;DC;88;BRA;cel
+her;her-25;Rivaldo;MCO;89;BRA;chi
+her;her-26;Romário;DC;89;BRA;del
+her;her-27;Juninho Pernambucano;MC;86;BRA;mco`;
 
 /* banderas (SVG 30x20) de los países de las cartas especiales; las usan el juego y el bot */
 window.FLAGS = {

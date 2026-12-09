@@ -9,6 +9,7 @@ const MENT = { def: 'Defensiva', equ: 'Equilibrada', ofe: 'Ofensiva' }, PRESS = 
 const FOCUS = { general: ['General', 'Todos por igual'], ataque: ['Ataque', 'Delanteros y extremos'], medio: ['Medio campo', 'Centrocampistas'], defensa: ['Defensa', 'Defensas y porteros'] };
 const LN = { G: 'Porteros', D: 'Defensas', M: 'Centrocampistas', A: 'Delanteros' };
 const SCOUT_COST = 1.5, SQ_MAX = 25, SQ_MIN = 16;
+const relPct = () => D && D.Sx >= 2 ? .65 : .5; // al liberar: 65 % del valor desde la T2 (antes 50 %; sí de Rifi, 9 dic 2026)
 
 const S = { db: null, user: null, me: null, canWrite: true, owner: false, cfg: null, cfgOk: false, teams: {}, jor: {}, offers: {}, orders: {}, auctions: {}, cup: {}, cl: {}, cupRaw: {}, clRaw: {}, pres: {}, vivo: {}, muro: {}, names: {}, view: 'inicio', sub: 'xi', lsub: 'tabla', msub: 'subastas', mdSel: null, sel: null, lin: null, linDirty: false, modal: null, q: '', fpos: '', sort: 'ovr', otherTeam: null, busy: false, loadErr: '', toast: null, rp: null, sig: '' };
 let D = null;
@@ -237,9 +238,8 @@ function derive() {
   const owned = new Set(); teams.forEach(t => { t.squad.forEach(id => owned.add(id)); (t.baul || []).forEach(b => owned.add(b.pid)); });
   const myIdx = S.me ? teams.findIndex(t => t.owner === S.me) : -1;
   D = { n, teams, Sx, total, all, cur, revealed, live, nextMd, state: E.deriveState(cur, E.adjOf(teams)), stats: E.deriveState(revealed), table: E.table(n, revealed), fx: E.fixtures(n, c.seed + ':' + Sx), owned, myIdx, my: myIdx >= 0 ? teams[myIdx] : null, done: revealed.length >= total };
-  const cs = cupState(), cupP = {}; if (cs && cs.champ != null) { cupP[cs.champ] = 12; if (cs.finalist != null) cupP[cs.finalist] = 5; }
   const done = all.filter(d => now >= d.at + LIVE);
-  D.fin = i => { const f = E.finances(i, teams[i], done, n), c = (cupP[i] || 0) + clMoney(i) + objPrizes(i).c; return c ? { ...f, prizes: E.r1(f.prizes + c), cash: E.r1(f.cash + c) } : f; };
+  D.fin = i => { const f = E.finances(i, teams[i], done, n), c = cupMoney(i) + clMoney(i) + objPrizes(i).c; return c ? { ...f, prizes: E.r1(f.prizes + c), cash: E.r1(f.cash + c) } : f; };
   D.tok = i => E.tokens(i, teams[i], done, n) + clTokens(i) + objPrizes(i).t;
   D.fans = i => E.fansOf(i, teams[i], done);
   D.ctx = t => E.makeCtx(t, Sx, D.state, Math.min(D.nextMd, total));
@@ -556,16 +556,32 @@ function clState() {
   if (F.revealed) { champ = E.cupWinner(F.doc, 0); finalist = F.pairs[0].find(t => t !== champ); }
   return (D._clst = { ...st, rounds, tables, champ, finalist });
 }
-function clMoney(i) {
-  const cs = clState(); if (!cs) return 0; let v = 0;
-  for (const R of cs.rounds) if (R.revealed) R.doc.m.forEach((m, k) => { const won = (m.h === i && m.hg > m.ag) || (m.a === i && m.ag > m.hg); if (won) v += CL_PRIZE.win; });
-  if (cs.champ === i) v += CL_PRIZE.champ; else if (cs.finalist === i) v += CL_PRIZE.final;
+// premios de Copa y Champions de TODAS las temporadas (antes solo contaba la actual y al cambiar de temporada se perdían)
+const CUP_PRIZE = Sx => Sx >= 2 ? { champ: 25, final: 10 } : { champ: 12, final: 5 }; // desde la T2 (sí de Rifi, 9 dic 2026)
+const finDone = doc => !!doc && doc.m && doc.m[0] && Date.now() >= doc.at + LIVE;
+const finSides = doc => { const champ = E.cupWinner(doc, 0), m = doc.m[0]; return { champ, finalist: m.h === champ ? m.a : m.h }; };
+function cupMoney(i) {
+  let v = 0;
+  for (let Sx = 1; Sx <= D.Sx; Sx++) {
+    const R = E.cupBracket(D.n, S.cfg.seed + ':' + Sx).rounds, f = S.cup['s' + Sx + '-r' + (R - 1)]; if (!finDone(f)) continue;
+    const r = finSides(f), P = CUP_PRIZE(Sx); if (r.champ === i) v += P.champ; else if (r.finalist === i) v += P.final;
+  }
   return v;
 }
+function clSeasons(i, f) { let v = 0; for (let Sx = 1; Sx <= D.Sx; Sx++) for (let r = 0; r < 5; r++) { const doc = S.cl['s' + Sx + '-r' + r]; if (doc && doc.m && Date.now() >= doc.at + LIVE) v += f(doc, r, Sx); } return v; }
+function clMoney(i) {
+  return clSeasons(i, (doc, r) => {
+    let v = 0; doc.m.forEach(m => { if ((m.h === i && m.hg > m.ag) || (m.a === i && m.ag > m.hg)) v += CL_PRIZE.win; });
+    if (r === 4) { const x = finSides(doc); if (x.champ === i) v += CL_PRIZE.champ; else if (x.finalist === i) v += CL_PRIZE.final; }
+    return v;
+  });
+}
 function clTokens(i) {
-  const cs = clState(); if (!cs) return 0; let v = 0;
-  for (const R of cs.rounds) if (R.revealed) R.doc.m.forEach((m, k) => { const p = R.r >= 3 && R.doc.pens && R.doc.pens[k]; const won = (m.h === i && (m.hg > m.ag || (p && p[0] > p[1]))) || (m.a === i && (m.ag > m.hg || (p && p[1] > p[0]))); if (won) v += CL_TOK.win; });
-  return v + (cs.champ === i ? CL_TOK.champ : 0);
+  return clSeasons(i, (doc, r) => {
+    let v = 0; doc.m.forEach((m, k) => { const p = r >= 3 && doc.pens && doc.pens[k]; if ((m.h === i && (m.hg > m.ag || (p && p[0] > p[1]))) || (m.a === i && (m.ag > m.hg || (p && p[1] > p[0])))) v += CL_TOK.win; });
+    if (r === 4 && finSides(doc).champ === i) v += CL_TOK.champ;
+    return v;
+  });
 }
 async function clTick() {
   const cs = clState(); if (!cs) return false;
@@ -636,7 +652,7 @@ function aiBids(a) {
   if (!D || espOf(a.pid)) return []; // la IA no puja por leyendas ni héroes
   const p = E.player(a.pid), o = ovrOf(a.pid, null), out = [];
   D.teams.forEach((t, i) => {
-    if (t.owner || a.seller === t.id || t.squad.length >= SQ_MAX) return;
+    if (t.owner || a.seller === t.id) return; // con la plantilla llena también puja: si gana, libera a su peor jugador de esa línea (aiMakeRoom)
     const r = E.rng('aib' + a.id + t.id)();
     const same = t.squad.filter(id => E.player(id).pos === p.pos).map(id => ovrOf(id, t)).sort((x, y) => y - x);
     const need = same.length < 2 || o >= (same[0] || 0) ? .55 : o > (same[1] || 0) ? .3 : .08;
@@ -653,18 +669,23 @@ function aiBids(a) {
 const PACKS = {
   bronce: { name: 'Sobre Bronce', n: 1, note: '1 gratis al día', cost: null },
   plata: { name: 'Sobre Plata', n: 2, note: '3 tokens', cost: { tok: 3 } },
-  oro: { name: 'Sobre Oro', n: 3, note: '8 tokens o 15 M€ · máx. 2 por semana', cost: { tok: 8, cash: 15 } }
+  oro: { name: 'Sobre Oro', n: 3, note: '8 tokens o 15 M€ · máx. 2 por semana', cost: { tok: 8, cash: 15 } },
+  icono: { name: 'Sobre Icono', n: 1, note: '30 tokens · máx. 1 por semana · héroe o leyenda seguro', cost: { tok: 30 } }
 };
+const PACK_K = ['bronce', 'plata', 'oro', 'icono'], ICON_COST = 30, ICON_LEY = .15; // Sobre Icono: 85 % héroe, 15 % leyenda (sí de Rifi, 9 dic 2026)
 const PACK_ODDS = {
   bronce: [['Jugador de 65-74', 40], ['1-3 M€', 35], ['1 token', 25]],
   plata: [['Jugador de 75-82', 35], ['Promesa joven (≤21)', 15], ['3-6 M€', 25], ['2 tokens', 10], ['Bono (forma, cura o entreno)', 15]],
-  oro: [['1º premio: jugador de 80-85', 91.7], ['1º premio: CRACK de 86+ (1 por temporada)', 4.8], ['1º premio: HÉROE (84-89)', 3], ['1º premio: LEYENDA (88-96, 1 por temporada)', .5], ['Otros: jugador de 76-84', 30], ['Otros: 6-12 M€', 30], ['Otros: 3-4 tokens', 15], ['Otros: bono', 25]]
+  oro: [['1º premio: jugador de 80-85', 85.5], ['1º premio: CRACK de 86+ (1 por temporada)', 4.5], ['1º premio: HÉROE (84-89)', 8], ['1º premio: LEYENDA (88-96, 1 por temporada)', 2], ['Otros: jugador de 76-84', 30], ['Otros: 6-12 M€', 30], ['Otros: 3-4 tokens', 15], ['Otros: bono', 25]],
+  icono: [['HÉROE (84-89)', 85], ['LEYENDA (88-96)', 15], ['Si ya tienes el máximo de uno (3 héroes o 2 leyendas), sale el otro', '']]
 };
 const ITEM_N = { forma: 'Bono de forma', cura: 'Bono de curación', entreno: 'Entreno extra' };
 const rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
 const wpick = list => { const tot = list.reduce((a, x) => a + x[1], 0); let r = rnd() * tot; for (const x of list) { r -= x[1]; if (r <= 0) return x[0]; } return list[list.length - 1][0]; };
 const isoWeek = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return d.getFullYear() + '-W' + (1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7)); };
-const packState = t => { const pk = t.packs || {}; return { freeOk: pk.free !== today(), goldLeft: 2 - (pk.week === isoWeek() ? pk.gold || 0 : 0), crackUsed: pk.crack === D.Sx }; };
+const packState = t => { const pk = t.packs || {}; return { freeOk: pk.free !== today(), goldLeft: 2 - (pk.week === isoWeek() ? pk.gold || 0 : 0), iconLeft: 1 - (pk.iweek === isoWeek() ? pk.icon || 0 : 0), crackUsed: pk.crack === D.Sx }; };
+// qué puede salir hoy en un Sobre Icono (topes: 3 héroes y 2 leyendas; y que quede alguno libre)
+const iconCan = t => ({ her: espCount(t, 'her') < ESP_MAX.her && espFree('her').length > 0, ley: espCount(t, 'ley') < ESP_MAX.ley && espFree('ley').length > 0 });
 function rollPack(kind, used) {
   const t = D.my, st = packState(t), inAuc = new Set(Object.values(S.auctions).filter(a => a.status === 'open').map(a => a.pid)), pool = E.freeAgents(D.owned).filter(id => !used.has(id) && !inAuc.has(id)).map(id => ({ id, o: ovrOf(id), a: E.age(E.player(id), D.Sx) }));
   const player = (f, tag) => { const c = pool.filter(x => !used.has(x.id) && f(x)); if (!c.length) return { k: 'dinero', v: 3 }; const x = c[Math.floor(rnd() * c.length)]; used.add(x.id); return { k: 'jugador', pid: x.id, o: x.o, tag }; };
@@ -673,10 +694,15 @@ function rollPack(kind, used) {
   const out = [];
   if (kind === 'bronce') out.push(wpick([[() => player(x => x.o >= 65 && x.o <= 74), 40], [() => cash(1, 3), 35], [() => ({ k: 'tokens', v: 1 }), 25]])());
   if (kind === 'plata') for (let i = 0; i < 2; i++) out.push(wpick([[() => player(x => x.o >= 75 && x.o <= 82), 35], [() => player(x => x.a <= 21 && x.o >= 66, 'promesa'), 15], [() => cash(3, 6), 25], [() => ({ k: 'tokens', v: 2 }), 10], [item, 15]])());
+  const espPick = k => { const pool = espFree(k, used); if (!pool.length) return null; const id = pool[Math.floor(rnd() * pool.length)]; used.add(id); return { k: 'jugador', pid: id, o: E.player(id).base, tag: k }; };
+  if (kind === 'icono') {
+    const ok = iconCan(t); let k = rnd() < ICON_LEY ? 'ley' : 'her'; if (!ok[k]) k = k === 'ley' ? 'her' : 'ley';
+    const x = ok[k] ? espPick(k) : null; out.push(x || { k: 'tokens', v: ICON_COST }); // si no queda ninguno, devuelve los tokens
+  }
   if (kind === 'oro') {
     const rr = rnd(), full = t.squad.length >= SQ_MAX, legOk = !full && (t.packs || {}).leyS !== D.Sx && espCount(t, 'ley') < ESP_MAX.ley, herOk = !full && espCount(t, 'her') < ESP_MAX.her;
-    const espPick = k => { const pool = espFree(k, used); if (!pool.length) return null; const id = pool[Math.floor(rnd() * pool.length)]; used.add(id); return { k: 'jugador', pid: id, o: E.player(id).base, tag: k }; };
-    const sp = rr < .005 ? (legOk ? espPick('ley') : null) : rr < .035 && herOk ? espPick('her') : null;
+    // desde el 9 dic 2026: leyenda 2 % (antes 0,5) y héroe 8 % (antes 3)
+    const sp = rr < .02 ? (legOk ? espPick('ley') : null) : rr < .10 && herOk ? espPick('her') : null;
     const crackOk = !st.crackUsed && pool.some(x => x.o >= 86 && !used.has(x.id)); // si no hay ningún crack libre, sale un 80-85 (no dinero)
     out.push(sp || (crackOk && rnd() < .05 ? player(x => x.o >= 86, 'crack') : player(x => x.o >= 80 && x.o <= 85)));
     for (let i = 0; i < 2; i++) out.push(wpick([[() => player(x => x.o >= 76 && x.o <= 84), 30], [() => cash(6, 12), 30], [() => ({ k: 'tokens', v: 3 + Math.floor(rnd() * 2) }), 15], [item, 25]])());
@@ -690,12 +716,18 @@ async function openPack(kind, pay) {
   if (pay === 'vale' ? !vale : kind === 'bronce' ? pay !== 'free' : !(P.cost && P.cost[pay])) return; // solo formas de pago válidas para ese sobre
   if (kind === 'bronce' && !st.freeOk) return toast('Ya has abierto tu sobre gratis de hoy');
   if (kind === 'oro' && pay !== 'vale' && st.goldLeft <= 0) return toast('Ya has abierto 2 sobres de oro esta semana');
+  if (kind === 'icono') {
+    if (st.iconLeft <= 0) return toast('Ya has abierto tu Sobre Icono de esta semana');
+    if (t.squad.length >= SQ_MAX) return toast(`Tienes la plantilla llena (${SQ_MAX}): haz hueco antes de abrirlo`);
+    const ok = iconCan(t); if (!ok.her && !ok.ley) return toast('Ya tienes el máximo de héroes (3) y leyendas (2)');
+  }
   if (pay === 'tok' && D.tok(D.myIdx) < P.cost.tok) return toast('No tienes tokens suficientes');
   if (pay === 'cash' && D.fin(D.myIdx).cash < P.cost.cash) return toast('No tienes dinero suficiente');
   S.opening = true;
   try {
     const prizes = rollPack(kind, new Set()); let squad = [...t.squad], led = t.ledger || [], tok = t.tok || [], items = { ...(t.items || {}) }, baul = [...(t.baul || [])];
     const pk = { ...(t.packs || {}) }; if (kind === 'bronce') pk.free = today(); if (kind === 'oro' && pay !== 'vale') { pk.gold = (pk.week === isoWeek() ? pk.gold || 0 : 0) + 1; pk.week = isoWeek(); }
+    if (kind === 'icono') { pk.icon = (pk.iweek === isoWeek() ? pk.icon || 0 : 0) + 1; pk.iweek = isoWeek(); }
     if (pay === 'vale') pk.vale = { ...(pk.vale || {}), [kind]: vale - 1 };
     if (pay === 'tok') tok = tokAdd({ tok }, -P.cost.tok, P.name);
     if (pay === 'cash') led = ledgerAdd({ ledger: led }, -P.cost.cash, P.name);
@@ -736,20 +768,21 @@ function packsView() {
   const card = k => { const P = PACKS[k]; let btns = '';
     if (k === 'bronce') btns = `<button class="btn y" data-act="pack" data-arg="bronce:free" ${st.freeOk ? '' : 'disabled'}>${st.freeOk ? 'Abrir gratis' : 'Mañana otro'}</button>`;
     if (k === 'plata') btns = `<button class="btn y" data-act="pack" data-arg="plata:tok">Abrir · 3 ${IC.gem}</button>`;
+    if (k === 'icono') { const ok = iconCan(t), why = st.iconLeft <= 0 ? 'Vuelve la semana que viene' : t.squad.length >= SQ_MAX ? 'Plantilla llena' : !ok.her && !ok.ley ? 'Ya tienes el máximo' : ''; btns = why ? `<button class="btn" disabled>${why}</button>` : `<button class="btn y" data-act="pack" data-arg="icono:tok">Abrir · ${ICON_COST} ${IC.gem}</button>`; }
     if (k === 'oro') btns = st.goldLeft > 0 ? `<button class="btn y" data-act="pack" data-arg="oro:tok">8 ${IC.gem}</button><button class="btn" data-act="pack" data-arg="oro:cash">${money(15)}</button>` : '<button class="btn" disabled>Vuelve la semana que viene</button>';
     const nv = ((t.packs || {}).vale || {})[k] || 0; if (nv > 0) btns = `<button class="btn y" data-act="pack" data-arg="${k}:vale">Abrir con vale (${nv})</button>` + btns;
     return `<div class="pack-card">${packArt(k)}<div class="pack-info"><b>${P.name}</b><small class="mute">${P.note}${k === 'oro' ? ` · te quedan ${Math.max(0, st.goldLeft)}` : ''}</small><div class="pack-btns">${btns}</div></div></div>`; };
   const items = Object.entries(it).filter(([, n]) => n > 0);
   return `<section class="panel"><div class="ph"><h3>Sobres</h3><small class="mute">${D.tok(D.myIdx)} ${IC.gem} · ${money(D.fin(D.myIdx).cash)}</small></div>
-    <div class="packs">${['bronce', 'plata', 'oro'].map(card).join('')}</div>
+    <div class="packs">${PACK_K.map(card).join('')}</div>
     ${items.length ? `<p class="small" style="margin-top:12px">Tus bonos: ${items.map(([k, n]) => `<b>${ITEM_N[k]} ×${n}</b>`).join(' · ')}. Se usan solos en lugar de tokens.</p>` : ''}
-    <details class="odds"><summary>Ver probabilidades</summary>${['bronce', 'plata', 'oro'].map(k => `<b>${PACKS[k].name}</b><ul>${PACK_ODDS[k].map(([l, p]) => `<li><span>${l}</span><span>${p}%</span></li>`).join('')}</ul>`).join('')}
+    <details class="odds"><summary>Ver probabilidades</summary>${PACK_K.map(k => `<b>${PACKS[k].name}</b><ul>${PACK_ODDS[k].map(([l, p]) => `<li><span>${l}</span><span>${p === '' ? '' : p + '%'}</span></li>`).join('')}</ul>`).join('')}
     <p class="small mute">Solo salen jugadores libres, nunca los de otro equipo. Con la plantilla llena (${SQ_MAX}), el jugador va a tu baúl (máx. ${BAUL_MAX}, 72 h): fíchalo haciendo hueco o véndelo al 80 %. Si el baúl también está lleno, se vende solo al 80 %. Los sobres se pagan con tokens o dinero del juego, nunca con dinero real.</p></details></section>`;
 }
 
-/* ---------- ruleta diaria: 1 tirada gratis al día y hasta 3 más por 2 tokens (nunca dinero real) ---------- */
+/* ---------- ruleta diaria: 1 tirada gratis al día y hasta 5 más por 2 tokens (oro 4 %, desde el 9 dic 2026) (nunca dinero real) ---------- */
 const RUL = [
-  { s: '0,5 M€', n: 'Medio millón', img: 3, w: 24, k: 'dinero', v: .5 },
+  { s: '0,5 M€', n: 'Medio millón', img: 3, w: 21, k: 'dinero', v: .5 },
   { s: '1 TOKEN', n: '1 token', img: 5, w: 15, k: 'tokens', v: 1 },
   { s: 'FORMA', n: 'Bono de forma', img: 7, w: 12, k: 'bono', it: 'forma' },
   { s: '1 M€', n: '1 millón', img: 3, w: 15, k: 'dinero', v: 1 },
@@ -758,9 +791,9 @@ const RUL = [
   { s: 'ENTRENO', n: 'Entreno extra', img: 9, w: 8, k: 'bono', it: 'entreno' },
   { s: '3 M€', n: '3 millones', img: 4, w: 6, k: 'dinero', v: 3 },
   { s: 'PLATA', n: 'Sobre de plata', img: 10, w: 6, k: 'vale', p: 'plata' },
-  { s: 'ORO', n: 'Sobre de oro', img: 11, w: 1, k: 'vale', p: 'oro' }
+  { s: 'ORO', n: 'Sobre de oro', img: 11, w: 4, k: 'vale', p: 'oro' }
 ];
-const RUL_COST = 2, RUL_MAXPAID = 3, RUL_SL = 360 / RUL.length, RUL_W = RUL.reduce((a, p) => a + p.w, 0);
+const RUL_COST = 2, RUL_MAXPAID = 5, RUL_SL = 360 / RUL.length, RUL_W = RUL.reduce((a, p) => a + p.w, 0);
 const RUL_TXT = { dinero: 'Ya está en tu caja.', tokens: 'Ya están en tu saldo de tokens.', bono: 'Se usa solo, gratis, en lugar de tokens.', vale: 'Ábrelo gratis en Mercado → Sobres.' };
 const RUL_BULB = [0, 15.5, 32.8, 49.4, 66.1, 80.6, 96.5, 113.2, 129.5, 146.7, 163.1, 181.1, 198.5, 214, 230.9, 247.7, 263.3, 278.4, 293.7, 310.7, 327.3, 343.9];
 const rulImg = n => `img/ruleta/r${n}.webp`;
@@ -989,6 +1022,23 @@ async function seasonRoll() {
   await write('liga/config', () => S.db.doc('liga/config').update({ season: D.Sx + 1, firstKick: next, forcedAt: {} }));
   return true;
 }
+/* la IA hace hueco cuando gana una subasta con 23 o más: libera al peor (menos media) de la línea del que llega y cobra lo mismo que un humano al liberar */
+const AI_ROOM = 23;
+function aiDrop(t, pid) {
+  const ln = lineOf(E.player(pid).pos), val = id => ovrOf(id, t) * 1000 + E.pval(id, D.Sx, (t.xp || {})[id] || 0);
+  const c = t.squad.filter(id => !espOf(id) && lineOf(E.player(id).pos) === ln).sort((x, y) => val(x) - val(y)); // el de menos media (a igualdad, el de menos valor)
+  return c[0] || null;
+}
+async function aiMakeRoom(t, pid) {
+  if (t.squad.length < AI_ROOM) return t;
+  const out = aiDrop(t, pid); if (!out) return t;
+  const xp = { ...(t.xp || {}) }; delete xp[out];
+  const lin = t.lineup ? { ...t.lineup, xi: (t.lineup.xi || []).map(x => x === out ? null : x), bench: (t.lineup.bench || []).filter(x => x !== out) } : null;
+  const v = E.r1(E.pval(out, D.Sx, (t.xp || {})[out] || 0) * relPct());
+  const upd = { squad: t.squad.filter(x => x !== out), xp, lineup: lin, ledger: ledgerAdd(t, v, 'Liberado: ' + E.player(out).name) };
+  await saveTeam(t.id, upd);
+  return { ...t, ...upd };
+}
 async function settleAuctions() {
   const due = Object.values(S.auctions).find(a => a.status === 'open' && Date.now() > a.ends + 2000); if (!due) return false;
   const ref = S.db.doc('subastas/' + due.id); const l = await ref.acquire({ holder: S.me || 'x', ttlMs: 15000 }); if (!l.acquired) return true;
@@ -996,12 +1046,13 @@ async function settleAuctions() {
   const byTeam = {}; [...(a.bids || []), ...aiBids(a)].forEach(b => { if (!byTeam[b.team] || b.amt > byTeam[b.team].amt) byTeam[b.team] = b; });
   const order = Object.values(byTeam).sort((x, y) => y.amt - x.amt);
   let winner = null;
-  for (const b of order) { const tm = S.teams[b.team]; if (tm && D.fin(tm.idx).cash >= espPrice(a, tm, b.amt) && tm.squad.length < SQ_MAX && !espFull(tm, a.pid)) { winner = { ...b, amt: espPrice(a, tm, b.amt) }; break; } }
+  for (const b of order) { const tm = S.teams[b.team]; if (tm && D.fin(tm.idx).cash >= espPrice(a, tm, b.amt) && (tm.squad.length < SQ_MAX || (!tm.owner && aiDrop(tm, a.pid))) && !espFull(tm, a.pid)) { winner = { ...b, amt: espPrice(a, tm, b.amt) }; break; } }
   const seller = a.seller ? S.teams[a.seller] : null;
   if (winner && seller && !seller.squad.includes(a.pid)) winner = null;
   if (winner && !seller && D.owned.has(a.pid)) winner = null;
   if (winner) {
-    const to = S.teams[winner.team];
+    let to = S.teams[winner.team];
+    if (!to.owner) to = await aiMakeRoom(to, a.pid);
     if (seller) await movePlayer(seller, to, a.pid, winner.amt);
     else await saveTeam(to.id, { squad: [...to.squad, a.pid], ledger: ledgerAdd(to, -winner.amt, 'Subasta: ' + E.player(a.pid).name) });
   }
@@ -1432,7 +1483,7 @@ function quickActsHTML(id, sm) {
   if ((t.boost || {})[id] === key) out.push('<span class="qa-ok">⚡ Recargado al 100 %</span>');
   else if (!ss && c < 100) out.push(`<button class="btn y${b}" data-act="boost" data-arg="${id}">⚡ Al 100 % · ${it.forma > 0 ? 'bono (' + it.forma + ')' : '2 tokens'}</button>`);
   out.push(onAuc ? '<span class="qa-ok">🔨 Ya está en subasta</span>' : `<button class="btn${b}" data-act="auction" data-arg="${id}" ${can ? '' : 'disabled'}>🔨 Subastar</button>`);
-  if (!espOf(id)) out.push(`<button class="btn ghost${b}" data-act="release" data-arg="${id}" ${can ? '' : 'disabled'}>Liberar · ${money(E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * .5))}</button>`);
+  if (!espOf(id)) out.push(`<button class="btn ghost${b}" data-act="release" data-arg="${id}" ${can ? '' : 'disabled'}>Liberar · ${money(E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * relPct()))}</button>`);
   return out.join('');
 }
 // papel de cada jugador en la alineación guardada: titular (con su puesto), suplente o no convocado
@@ -1477,7 +1528,7 @@ async function baulIn(pid, outId) {
   if (squad.length >= SQ_MAX) {
     if (!outId) { S.modal = { type: 'baulswap', pid }; return render(); }
     if (espOf(outId)) return toast('Las leyendas y los héroes no se pueden liberar');
-    const v = E.r1(E.pval(outId, D.Sx, xp[outId] || 0) * .5); squad = squad.filter(x => x !== outId); delete xp[outId];
+    const v = E.r1(E.pval(outId, D.Sx, xp[outId] || 0) * relPct()); squad = squad.filter(x => x !== outId); delete xp[outId];
     led = ledgerAdd({ ledger: led }, v, 'Liberado (hueco para ' + E.player(pid).name + '): ' + E.player(outId).name);
     if (lineup) lineup = { ...lineup, xi: (lineup.xi || []).map(x => x === outId ? null : x), bench: (lineup.bench || []).filter(x => x !== outId) };
     if (S.lin) { S.lin.xi = S.lin.xi.map(x => x === outId ? null : x); S.lin.bench = S.lin.bench.filter(x => x !== outId); }
@@ -1494,8 +1545,8 @@ async function baulSell(pid, auto) {
 }
 function baulSwapModal(pid) {
   const t = D.my, p = E.player(pid), list = t.squad.filter(id => !espOf(id)).sort((a, b) => ovrOf(a, t) - ovrOf(b, t));
-  return `<h2>Hacer hueco para ${esc(p.name)}</h2><p class="mute">Tu plantilla está llena (${SQ_MAX}). Elige a quién liberas: cobras el 50 % de su valor y ${esc(surname(p.name))} (${E.posList(p).join('·')}, ${E.ovr(pid, D.Sx, 0)}) entra en su lugar.</p>
-    <div class="rows">${list.map(id => { const q = E.player(id), v = E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * .5);
+  return `<h2>Hacer hueco para ${esc(p.name)}</h2><p class="mute">Tu plantilla está llena (${SQ_MAX}). Elige a quién liberas: cobras el ${Math.round(relPct() * 100)} % de su valor y ${esc(surname(p.name))} (${E.posList(p).join('·')}, ${E.ovr(pid, D.Sx, 0)}) entra en su lugar.</p>
+    <div class="rows">${list.map(id => { const q = E.player(id), v = E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * relPct());
       return `<button class="prow" data-act="baulswap" data-arg="${pid}|${id}">${posTag(q)}<span class="pname">${esc(q.name)}<small>Forma ${cond(id)}% · cobras ${money(v)}</small></span><span class="ovr">${ovrOf(id, t)}</span></button>`; }).join('')}</div>
     <div style="margin-top:12px"><button class="btn ghost" data-act="close">Cancelar</button></div>`;
 }
@@ -1569,7 +1620,7 @@ function leagueView() {
     html += prensaHTML() + muroHTML(50);
   } else if (S.lsub === 'clubes') {
     html += `<section class="panel"><div class="teams">${D.teams.map(t => { const avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length); return `<div class="tm">${crest(t, 40)}<div><b>${esc(t.name)}</b><div class="small mute">${t.owner ? esc(t.owner === S.me ? 'Tú' : mgrName(t.owner)) : 'IA'} · media ${avg}</div></div><button class="btn sm ghost" data-act="seeteam" data-arg="${t.id}">Ver</button></div>`; }).join('')}</div></section>`;
-  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n))} al campeón a ${money(E.prize(D.n - 1, D.n))} al último.</p>${scorersHTML()}</section>`;
+  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n, D.Sx))} al campeón a ${money(E.prize(D.n - 1, D.n, D.Sx))} al último.</p>${scorersHTML()}</section>`;
   return html;
 }
 
@@ -2132,7 +2183,7 @@ async function buyAI(pid) {
 }
 async function release(pid) {
   if (espOf(pid)) return toast('Las leyendas y los héroes no se pueden liberar: súbastalo o véndelo a un amigo');
-  const t = D.my, v = E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * .5);
+  const t = D.my, v = E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * relPct());
   if (t.squad.length <= SQ_MIN) return;
   const xp = { ...(t.xp || {}) }; delete xp[pid];
   const lin = t.lineup ? { ...t.lineup, xi: (t.lineup.xi || []).map(x => x === pid ? null : x), bench: (t.lineup.bench || []).filter(x => x !== pid) } : null;
@@ -2208,7 +2259,7 @@ const ACT = {
   buyai: id => { const own = ownerOf(id), price = E.r1(E.pval(id, D.Sx, own.xp?.[id] || 0) * 1.35); ask('Comprar a ' + E.player(id).name, `${own.name} lo vende por ${money(price)}. Te quedarán ${money(D.fin(D.myIdx).cash - price)}.`, 'Comprar', () => buyAI(id)); },
   baulin: id => baulIn(id), baulsell: id => ask('Vender del baúl', `Vendes a ${E.player(id).name} por ${money(E.r1(E.pval(id, D.Sx, 0) * .8))} (80 % de su valor).`, 'Vender', () => baulSell(id)), baulswap: a => { const [pid, out] = a.split('|'); baulIn(pid, out); },
   gobaul: () => { S.modal = null; S.view = 'equipo'; S.sub = 'squad'; render(); window.scrollTo(0, 0); },
-  release: id => { const v = E.r1(E.pval(id, D.Sx, D.my.xp?.[id] || 0) * .5); ask('Liberar a ' + E.player(id).name, `Se va al mercado de agentes libres y cobras ${money(v)}. Cualquiera podrá ficharlo.`, 'Liberar', () => release(id), true); },
+  release: id => { const v = E.r1(E.pval(id, D.Sx, D.my.xp?.[id] || 0) * relPct()); ask('Liberar a ' + E.player(id).name, `Se va al mercado de agentes libres y cobras ${money(v)}. Cualquiera podrá ficharlo.`, 'Liberar', () => release(id), true); },
   offer: id => { S.modal = { type: 'offer', id, val: E.pval(id, D.Sx, ownerOf(id).xp?.[id] || 0) }; render(); },
   sendoffer: sendOffer, offok: acceptOffer, offno: id => setOffer(id, 'no'), offcancel: id => write('ofertas/' + id, () => S.db.doc('ofertas/' + id).delete()),
   stadium: () => { const t = D.my, l = (t.stadium || 0) + 1, nx = E.STADIUM[l]; if (!nx) return; if (t.build && t.build.done > Date.now()) return toast('Ya tienes una obra en marcha.'); ask('Construir: ' + nx.n, `${nx.cap.toLocaleString('es-ES')} asientos por ${money(nx.cost)}. La obra dura ${nx.h} horas; mientras tanto juegas en tu estadio actual.`, 'Construir', () => saveTeam(t.id, { stadium: l, build: { k: 'stadium', lvl: l, done: Date.now() + nx.h * 3600000 }, ledger: ledgerAdd(t, -nx.cost, 'Obras: ' + nx.n) })); },

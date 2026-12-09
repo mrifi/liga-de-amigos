@@ -857,16 +857,16 @@ function aucNews(lg, type, id, a) {
 
 
 /* ---------- sobres ---------- */
-const PACK_N = { bronce: 'Sobre Bronce', plata: 'Sobre Plata', oro: 'Sobre Oro' };
+const PACK_N = { bronce: 'Sobre Bronce', plata: 'Sobre Plata', oro: 'Sobre Oro', icono: 'Sobre Icono' };
 function packNews(lg, id, x) {
   const chat = chatOf(lg.code); if (!chat || !x || !x.t || x.t < lg.boot - 60000 || !lg.cfg) return;
   const t = lg.teams[x.team]; if (!t) return;
   const ps = (x.premios || []).filter(p => p.k === 'jugador'), best = ps.sort((a, b) => b.o - a.o)[0];
-  if (!(x.tipo === 'oro' || (best && best.o >= 84))) return;
+  if (!(x.tipo === 'oro' || x.tipo === 'icono' || (best && best.o >= 84))) return;
   once(lg.code + ':pack:' + id, () => {
     const desc = (x.premios || []).map(p => p.k === 'jugador' ? `${p.tag === 'crack' ? '💎' : '⭐'} <b>${esc(E.player(p.pid).name)}</b> (${p.o})` : p.k === 'dinero' ? `💰 ${fmtM(p.v)}` : p.k === 'tokens' ? `💎 ${p.v} tokens` : '🎟️ bono').join(' · ');
     const crack = ps.find(p => p.tag === 'crack'), espP = (x.premios || []).find(p => p.k === 'jugador' && E.espOf(p.pid));
-    if (espP) { const k = E.espOf(espP.pid); send(chat, `${k === 'ley' ? '🚨🏆 ¡¡UNA LEYENDA EN UN SOBRE!!' : '🚨⭐ ¡HÉROE EN UN SOBRE!'} ${who(lg, t.idx)} abre un sobre de oro y le sale <b>${esc(E.player(espP.pid).name)}</b> (${E.player(espP.pid).base}).`); queueNews(chat, async () => ({ kind: 'carta', caption: '🎁 ' + E.player(espP.pid).name + ' sale en un sobre', data: { k, tag: 'SOBRE DE ORO', title: `¡<em>${esc(E.player(espP.pid).name.split(' ').slice(-1)[0])}</em> en un sobre!`, sub: 'Para ' + teamsArr(lg)[t.idx].name, cards: [espCardData(espP.pid)] } }), 15000); return; }
+    if (espP) { const k = E.espOf(espP.pid); send(chat, `${k === 'ley' ? '🚨🏆 ¡¡UNA LEYENDA EN UN SOBRE!!' : '🚨⭐ ¡HÉROE EN UN SOBRE!'} ${who(lg, t.idx)} abre un ${x.tipo === 'icono' ? 'Sobre Icono' : 'sobre de oro'} y le sale <b>${esc(E.player(espP.pid).name)}</b> (${E.player(espP.pid).base}).`); queueNews(chat, async () => ({ kind: 'carta', caption: '🎁 ' + E.player(espP.pid).name + ' sale en un sobre', data: { k, tag: x.tipo === 'icono' ? 'SOBRE ICONO' : 'SOBRE DE ORO', title: `¡<em>${esc(E.player(espP.pid).name.split(' ').slice(-1)[0])}</em> en un sobre!`, sub: 'Para ' + teamsArr(lg)[t.idx].name, cards: [espCardData(espP.pid)] } }), 15000); return; }
     send(chat, `${crack ? '🚨💎 ¡¡CRACK EN UN SOBRE!!' : '🎁'} ${who(lg, t.idx)} abre un <b>${PACK_N[x.tipo] || 'sobre'}</b>: ${desc}`);
     if (crack && !crack.sold) queueNews(chat, () => NEWS.fichaje(lg, t.idx, E.player(crack.pid).name, E.pval(crack.pid, lg.cfg.season, 0), 'Sobre de oro'), 20000);
   });

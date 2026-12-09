@@ -8,7 +8,7 @@ cp "$R/dev/liga/"*.js "$R/dev/liga/index.html" "$R/dev/test/fake.js" $G/
 # gancho de pruebas: expone el estado interno de app.js como window.__t
 python3 - <<'PY'
 p='/tmp/gt/app.js'; s=open(p).read(); i=s.rstrip().rfind('}')
-s=s[:i]+"window.__t={E,get D(){return D},get S(){return S},teamByIdx,openViewer,openTacPanel,clState,clView,openPack,saveTeam,baulIn,baulSell,render,ACT};\n"+s[i:]
+s=s[:i]+"window.__t={E,get D(){return D},get S(){return S},teamByIdx,openViewer,openTacPanel,clState,clView,openPack,saveTeam,baulIn,baulSell,render,ACT,cupMoney,clMoney,clTokens,aiDrop,aiMakeRoom,aiBids,settleAuctions,iconCan,relPct};\n"+s[i:]
 open(p,'w').write(s)
 PY
 sed 's#<script src="data.js"></script>#<script src="fake.js"></script><script src="data.js"></script>#' $G/index.html > $G/preview.html
