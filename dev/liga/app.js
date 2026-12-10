@@ -38,7 +38,7 @@ const mgrName = id => S.names[id] || 'Mánager';
 
 // escudos generados con IA (img/escudos/*.webp): si el equipo tiene uno elegido (crestImg), se usa en lugar del escudo de colores
 const CRESTS = 'ancla,ambar,toro,aguila,volcan,mareas,triton,montes,cobalto,tormenta,norte,olivo,halcon,acero,faro,lince,leon,lobo,fenix,dragon,tiburon,oso,pantera,rino,corona,torre,cohete,abeja,buho,escorpion,ciervo,cobra'.split(',').map(x => 'img/escudos/' + x + '.webp'); // 32 escudos modernos (Higgsfield, 10 dic 2026)
-// amistosos: quitados para los jugadores (10 dic 2026, decisión de Rifi). Solo para pruebas: localStorage 'liga-pruebas' = '1'
+// amistosos y «Mejorar táctica»: quitados para los jugadores (10 dic 2026, decisión de Rifi). Solo para pruebas: localStorage 'liga-pruebas' = '1'
 const frOk = () => { try { return localStorage.getItem('liga-pruebas') === '1'; } catch (e) { return false; } };
 function crest(t, sz = 40) {
   if (!t) return '';
@@ -1583,7 +1583,7 @@ function nextBoard(nx) {
   const derby = H.owner && A.owner;
   return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
-  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button>${frOk() ? '<button class="btn ghost" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
+  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button>${frOk() ? '<button class="btn" data-act="tacopt">🎯 Mejorar táctica</button>' : ''}${frOk() ? '<button class="btn ghost" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
 }
 function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);
@@ -1664,7 +1664,7 @@ function lineupView() {
   const outXI = L.xi.filter(id => id && status(id)).length;
   const tacOpen = (() => { try { return localStorage.getItem('tac-open') === '1'; } catch (e) { return false; } })();
   return `<div class="grid"><section class="panel"><div class="ph"><h3>${nx && !nx.live ? 'Para la jornada ' + nx.md : 'Tu once'}</h3><div style="display:flex;gap:6px"><button class="btn sm ghost" data-act="autoxi">Automática</button></div></div>
-  <div class="lin-top"><select id="t-form" data-chg="form" aria-label="Formación">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>Formación ${f}</option>`).join('')}</select><button class="btn sm" data-act="tacopt">🎯 Mejorar táctica</button></div>
+  <div class="lin-top"><select id="t-form" data-chg="form" aria-label="Formación">${Object.keys(E.FORMS).map(f => `<option value="${f}" ${f === L.form ? 'selected' : ''}>Formación ${f}</option>`).join('')}</select>${frOk() ? '<button class="btn sm" data-act="tacopt">🎯 Mejorar táctica</button>' : ''}</div>
   <div class="pitch">${pitchLines()}${toks}</div>
   <div class="grp">Banquillo · ${L.bench.filter(Boolean).length}/7</div><div class="bench">${bench}</div>
   ${resIds.length ? `<div class="grp">Reserva (no convocados) · ${resIds.length}</div><div class="bench resv">${res}</div>` : ''}
@@ -2552,7 +2552,7 @@ const ACT = {
   sendoffer: sendOffer, offok: acceptOffer, offno: id => setOffer(id, 'no'), offcancel: id => write('ofertas/' + id, () => S.db.doc('ofertas/' + id).delete()),
   stadium: () => { const t = D.my, l = (t.stadium || 0) + 1, nx = E.STADIUM[l]; if (!nx) return; if (t.build && t.build.done > Date.now()) return toast('Ya tienes una obra en marcha.'); ask('Construir: ' + nx.n, `${nx.cap.toLocaleString('es-ES')} asientos por ${money(nx.cost)}. La obra dura ${nx.h} horas; mientras tanto juegas en tu estadio actual.`, 'Construir', () => saveTeam(t.id, { stadium: l, build: { k: 'stadium', lvl: l, done: Date.now() + nx.h * 3600000 }, ledger: ledgerAdd(t, -nx.cost, 'Obras: ' + nx.n) })); },
   scout: async prem => { const t = D.my, id = 'y-' + D.Sx + '-' + t.id + '-' + (t.scouts || 0) + '-' + E.facLvl(t, 'can') + (prem === 'p' ? '-p' : ''), p = E.player(id); const patch = { squad: [...t.squad, id], scouts: (t.scouts || 0) + 1, lastScout: today(), ledger: ledgerAdd(t, -SCOUT_COST, 'Ojeador: ' + p.name) }; if (prem === 'p') { if (!(await spendTok(3, 'Ojeador premium', patch))) return; } else await saveTeam(t.id, patch); S.modal = { type: 'player', id }; render(); },
-  tacopt: () => tacOptStart(),
+  tacopt: () => frOk() ? tacOptStart() : toast('No disponible'),
   tacapply: a => { const [ment, press, est] = a.split('|'); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ment, press, est } }).then(() => { S.modal = null; toast('Táctica puesta: ' + tacName({ ment, press, est })); render(); }); },
   appupd: () => appUpdate(S.newVer),
   csub: v => { S.csub = v; render(); }, cupsel: v => { S.cupSel = v; render(); }, afil: v => { S.afil = v; render(); }, help: () => { S.modal = { type: 'help' }; render(); },
