@@ -289,7 +289,191 @@ Victor Boniface;DC;2000;80;NGA
 Georges Mikautadze;DC;2000;80;GEO
 Cristiano Ronaldo;DC;1985;80;POR
 Endrick;DC;2006;79;BRA
-Álvaro Morata;DC;1992;78;ESP`;
+Álvaro Morata;DC;1992;78;ESP
+Gerard Moreno;DC;1992;82;ESP
+Dani Parejo;MC;1989;80;ESP
+Thomas Partey;MCD;1993;81;GHA
+Santi Comesaña;MC;1996;79;ESP
+Nicolas Pépé;ED;1995;80;CIV
+Tajon Buchanan;ED;1999;79;CAN
+Luiz Júnior;POR;2001;80;BRA
+Renato Veiga;DFC;2003;80;POR
+Juan Foyth;DFC;1998;80;ARG
+Sergi Cardona;LI;1999;78;ESP
+Abde Ezzalzouli;EI;2001;82;MAR
+Antony;ED;2000;82;BRA
+Pablo Fornals;MCO;1996;80;ESP
+Johnny Cardoso;MCD;2001;80;USA
+Cucho Hernández;DC;1999;80;COL
+Marc Roca;MCD;1996;79;ESP
+Natan;DFC;2001;79;BRA
+Diego Llorente;DFC;1993;79;ESP
+Rodrigo Riquelme;EI;2000;79;ESP
+Héctor Bellerín;LD;1995;78;ESP
+Alexander Sørloth;DC;1995;82;NOR
+Conor Gallagher;MC;2000;81;ENG
+Marcos Llorente;MC;1995;82;ESP
+Nahuel Molina;LD;1998;80;ARG
+Clément Lenglet;DFC;1995;79;FRA
+Giacomo Raspadori;DC;2000;80;ITA
+Franco Mastantuono;ED;2007;80;ARG
+David Alaba;DFC;1992;79;AUT
+Fran García;LI;1999;78;ESP
+Gonzalo García;DC;2004;78;ESP
+Eric García;DFC;2001;81;ESP
+Andreas Christensen;DFC;1996;79;DEN
+Roony Bardghji;ED;2005;77;SWE
+Brais Méndez;MCO;1997;80;ESP
+Igor Zubeldia;DFC;1997;79;ESP
+Sergio Gómez;LI;2000;79;ESP
+Mikel Jauregizar;MC;2003;79;ESP
+Gorka Guruzeta;DC;1996;79;ESP
+Javi Guerra;MC;2003;79;ESP
+Hugo Duro;DC;1999;78;ESP
+José Gayà;LI;1995;78;ESP
+Iago Aspas;DC;1987;80;ESP
+Borja Iglesias;DC;1993;79;ESP
+Viktor Tsygankov;ED;1997;80;UKR
+Ante Budimir;DC;1991;79;CRO
+Isi Palazón;ED;1994;79;ESP
+Vedat Muriqi;DC;1994;79;KOS
+Jurriën Timber;LD;2001;83;NED
+Kai Havertz;DC;1999;83;GER
+Christian Nørgaard;MCD;1994;79;DEN
+Myles Lewis-Skelly;LI;2006;79;ENG
+Estêvão;ED;2007;82;BRA
+Pedro Neto;ED;2000;82;POR
+Jamie Gittens;EI;2004;80;ENG
+Romeo Lavia;MCD;2004;80;BEL
+Trevoh Chalobah;DFC;1999;80;ENG
+Robert Sánchez;POR;1997;80;ESP
+Wesley Fofana;DFC;2000;79;FRA
+Cody Gakpo;EI;1999;84;NED
+Federico Chiesa;ED;1997;80;ITA
+Curtis Jones;MC;2001;80;ENG
+Omar Marmoush;DC;1999;83;EGY
+Rayan Aït-Nouri;LI;2001;82;ALG
+Savinho;ED;2004;81;BRA
+Abdukodir Khusanov;DFC;2004;79;UZB
+Amad Diallo;ED;2002;82;CIV
+Leny Yoro;DFC;2005;80;FRA
+Mason Mount;MCO;1999;79;ENG
+Patrick Dorgu;LI;2004;78;DEN
+Pape Matar Sarr;MC;2002;80;SEN
+Rodrigo Bentancur;MC;1997;80;URU
+Brennan Johnson;ED;2001;80;WAL
+Richarlison;DC;1997;79;BRA
+Yves Bissouma;MCD;1996;79;MLI
+Joelinton;MC;1996;81;BRA
+Sven Botman;DFC;2000;81;NED
+Yoane Wissa;DC;1996;80;COD
+Nick Pope;POR;1992;80;ENG
+Harvey Barnes;EI;1997;79;ENG
+Youri Tielemans;MC;1997;82;BEL
+Amadou Onana;MCD;2001;81;BEL
+John McGinn;MC;1994;80;SCO
+Ezri Konsa;DFC;1997;80;ENG
+Jan Paul van Hecke;DFC;2000;80;NED
+Georginio Rutter;MCO;2002;79;FRA
+Yankuba Minteh;ED;2004;79;GAM
+Danny Welbeck;DC;1990;78;ENG
+Daniel Muñoz;LD;1996;81;COL
+Ismaïla Sarr;ED;1998;80;SEN
+Dean Henderson;POR;1997;80;ENG
+Murillo;DFC;2002;81;BRA
+Chris Wood;DC;1991;80;NZL
+Callum Hudson-Odoi;EI;2000;79;ENG
+Iliman Ndiaye;EI;2000;80;SEN
+Evanilson;DC;1999;79;BRA
+Adrien Rabiot;MC;1995;82;FRA
+Youssouf Fofana;MC;1999;80;FRA
+Santiago Giménez;DC;2001;80;MEX
+Strahinja Pavlović;DFC;2001;80;SRB
+Yann Bisseck;DFC;2000;80;GER
+Henrikh Mkhitaryan;MC;1989;79;ARM
+Francesco Pio Esposito;DC;2005;78;ITA
+Khéphren Thuram;MC;2001;81;FRA
+Francisco Conceição;ED;2002;81;POR
+Andrea Cambiaso;LD;2000;81;ITA
+Teun Koopmeiners;MC;1998;80;NED
+Edon Zhegrova;ED;1999;80;KOS
+Weston McKennie;MC;1998;79;USA
+André-Frank Zambo Anguissa;MC;1995;81;CMR
+Alex Meret;POR;1997;80;ITA
+Amir Rrahmani;DFC;1994;80;KOS
+Noa Lang;EI;1999;80;NED
+Isak Hien;DFC;1999;80;SWE
+Gianluca Scamacca;DC;1999;79;ITA
+Marten de Roon;MCD;1991;79;NED
+Nikola Krstović;DC;2000;79;MNE
+Evan Ndicka;DFC;1999;80;CIV
+Matías Soulé;ED;2003;80;ARG
+Lorenzo Pellegrini;MCO;1996;79;ITA
+Gianluca Mancini;DFC;1996;79;ITA
+Mattia Zaccagni;EI;1995;80;ITA
+Mattéo Guendouzi;MC;1999;80;FRA
+Valentín Castellanos;DC;1998;79;ARG
+Riccardo Orsolini;ED;1997;80;ITA
+Lewis Ferguson;MC;1999;79;SCO
+David de Gea;POR;1990;82;ESP
+Albert Gudmundsson;MCO;1997;79;ISL
+Edin Džeko;DC;1986;78;BIH
+Warren Zaïre-Emery;MC;2006;82;FRA
+Lee Kang-in;MCO;2001;80;KOR
+Illia Zabarnyi;DFC;2002;81;UKR
+Lucas Hernández;DFC;1996;81;FRA
+Pierre-Emerick Aubameyang;DC;1989;80;GAB
+Amine Gouiri;DC;2000;80;ALG
+Leonardo Balerdi;DFC;1999;80;ARG
+Pierre-Emile Højbjerg;MC;1995;80;DEN
+Igor Paixão;EI;2000;79;BRA
+Paul Pogba;MC;1993;80;FRA
+Maghnes Akliouche;ED;2002;80;FRA
+Takumi Minamino;MCO;1995;79;JPN
+Aleksandr Golovin;MCO;1996;79;RUS
+Ansu Fati;EI;2002;77;ESP
+Hákon Arnar Haraldsson;MCO;2002;79;ISL
+Olivier Giroud;DC;1986;77;FRA
+Corentin Tolisso;MC;1994;79;FRA
+Malick Fofana;EI;2005;79;BEL
+Florian Thauvin;ED;1993;79;FRA
+Josip Stanišić;LD;2000;80;CRO
+Lennart Karl;MCO;2008;76;GER
+Karim Adeyemi;EI;2002;81;GER
+Felix Nmecha;MC;2000;80;GER
+Marcel Sabitzer;MC;1994;79;AUT
+Waldemar Anton;DFC;1996;79;GER
+Maximilian Beier;DC;2002;79;GER
+Patrik Schick;DC;1996;81;CZE
+Exequiel Palacios;MC;1998;80;ARG
+Malik Tillman;MCO;2002;80;USA
+Mark Flekken;POR;1993;79;NED
+Castello Lukeba;DFC;2002;81;FRA
+Christoph Baumgartner;MCO;1999;79;AUT
+Willi Orbán;DFC;1992;79;HUN
+Can Uzun;MCO;2005;79;TUR
+Jonathan Burkardt;DC;2000;79;GER
+Ritsu Doan;ED;1998;79;JPN
+Deniz Undav;DC;1996;80;GER
+Angelo Stiller;MC;2001;81;GER
+Chris Führich;EI;1998;78;GER
+Sadio Mané;EI;1992;81;SEN
+João Félix;MCO;1999;80;POR
+Marcelo Brozović;MC;1992;80;CRO
+N'Golo Kanté;MC;1991;80;FRA
+Fabinho;MCD;1993;79;BRA
+Moussa Diaby;ED;1999;80;FRA
+Sergej Milinković-Savić;MC;1995;82;SRB
+Rúben Neves;MC;1997;81;POR
+João Cancelo;LD;1994;81;POR
+Yassine Bounou;POR;1991;82;MAR
+Aleksandar Mitrović;DC;1994;80;SRB
+Malcom;ED;1997;80;BRA
+Kalidou Koulibaly;DFC;1991;79;SEN
+Riyad Mahrez;ED;1991;81;ALG
+Ivan Toney;DC;1996;81;ENG
+Édouard Mendy;POR;1992;80;SEN
+Merih Demiral;DFC;1998;79;TUR`;
 
 window.GEN_NAMES = {
   first: ["Adrián","Bruno","Carlos","Dani","Eric","Fran","Gonzalo","Héctor","Iker","Javi","Kevin","Luis","Marcos","Nacho","Óscar","Pablo","Raúl","Sergio","Tomás","Unai","Víctor","Yeray","Aitor","Borja","Diego","Enzo","Hugo","Izan","Joel","Leo","Mateo","Nico","Rubén","Samuel","Thiago","Youssef","Ilyas","Bilal","Amir","Rayan","Moussa","Lucas","André","Rafa","Mario","Álex","Jon","Pol","Martí","Ander"],
@@ -364,7 +548,41 @@ her;her-23;Neymar Jr.;EI;92;BRA;run
 her;her-24;Adriano;DC;91;BRA;cel
 her;her-25;Rivaldo;MCO;92;BRA;chi
 her;her-26;Romário;DC;92;BRA;del
-her;her-27;Juninho Pernambucano;MC;89;BRA;mco`;
+her;her-27;Juninho Pernambucano;MC;89;BRA;mco
+ley;ley-40;Zlatan Ibrahimović;DC;93;SWE;cel
+ley;ley-41;Roberto Baggio;MCO;93;ITA;mco
+ley;ley-42;Francesco Totti;MCO;92;ITA;mco
+ley;ley-43;Alessandro Del Piero;DC;92;ITA;cel
+ley;ley-44;Toni Kroos;MC;91;GER;ent
+ley;ley-45;Dennis Bergkamp;DC;91;NED;run
+ley;ley-46;Gabriel Batistuta;DC;91;ARG;del
+ley;ley-47;Michael Laudrup;MCO;91;DEN;mco
+ley;ley-48;George Weah;DC;91;LBR;run
+her;her-28;Robin van Persie;DC;91;NED;del
+her;her-29;Ruud van Nistelrooy;DC;90;NED;cel
+her;her-30;Sergio Agüero;DC;90;ARG;cel
+her;her-31;Gareth Bale;ED;90;WAL;run
+her;her-32;Patrick Vieira;MC;90;FRA;ent
+her;her-33;Gheorghe Hagi;MCO;90;ROU;mco
+her;her-34;Hristo Stoichkov;DC;90;BUL;del
+her;her-35;Pavel Nedvěd;MC;90;CZE;run
+her;her-36;Mesut Özil;MCO;89;GER;mco
+her;her-37;David Silva;MCO;89;ESP;mco
+her;her-38;David Beckham;MC;89;ENG;ent
+her;her-39;Paul Scholes;MC;89;ENG;ent
+her;her-40;John Terry;DFC;89;ENG;def
+her;her-41;Rio Ferdinand;DFC;89;ENG;def
+her;her-42;Bastian Schweinsteiger;MC;89;GER;ent
+her;her-43;Michael Ballack;MC;89;GER;cab
+her;her-44;Miroslav Klose;DC;89;GER;cab
+her;her-45;Christian Vieri;DC;89;ITA;cel
+her;her-46;Hernán Crespo;DC;89;ARG;del
+her;her-47;Fernando Hierro;DFC;89;ESP;def
+her;her-48;Davor Šuker;DC;89;CRO;del
+her;her-49;Javier Mascherano;MCD;88;ARG;def
+her;her-50;Gerard Piqué;DFC;88;ESP;cab
+her;her-51;Petr Čech;POR;88;CZE;por
+her;her-52;Nemanja Vidić;DFC;88;SRB;cab`;
 
 /* banderas (SVG 30x20) de los países de las cartas especiales; las usan el juego y el bot */
 window.FLAGS = {

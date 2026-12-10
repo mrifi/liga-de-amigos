@@ -80,6 +80,13 @@ async def main():
     print('diario dia 7', d7, '->', d7b)
     # pantallas
     await pg.evaluate(CL + "__t.S.modal=null;__t.ACT.go('liga');__t.render()"); await pg.wait_for_timeout(500); await pg.screenshot(path='/tmp/exp_liga.png', full_page=True)
+    for i in range(15):
+      if await pg.evaluate("!!__t.S.cfg.realSquads"): break
+      await pg.wait_for_timeout(1000)
+    rs = await pg.evaluate("""() => { const D = __t.D, E = __t.E, own = new Map(); D.teams.forEach(t => t.squad.forEach(id => own.set(id, (own.get(id) || 0) + 1)));
+      return { flag: __t.S.cfg.realSquads, dups: [...own.values()].filter(v => v > 1).length, eq: D.teams.slice(8).map(t => { const o = t.squad.map(id => E.ovr(id, 2, 0)).sort((a, b) => b - a), pos = {}; t.squad.forEach(id => { const l = E.LINE[E.player(id).pos]; pos[l] = (pos[l] || 0) + 1; });
+        return [t.name, t.squad.length, t.squad.every(id => /^r\\d+$/.test(id)), (o.slice(0, 11).reduce((a, b) => a + b, 0) / 11).toFixed(1), JSON.stringify(pos), E.player(t.squad[0]).name]; }) }; }""")
+    print('reales', rs['flag'], 'jugadores repetidos', rs['dups']); [print('  ', x) for x in rs['eq']]
     await pg.evaluate(CL + "__t.ACT.go('mercado');__t.S.msub='sobres';__t.render()"); await pg.wait_for_timeout(500); await pg.screenshot(path='/tmp/exp_sobres.png', full_page=True)
     await pg.evaluate(CL + "__t.ACT.go('inicio');__t.render()"); await pg.wait_for_timeout(500); await pg.screenshot(path='/tmp/exp_inicio.png', full_page=True)
     await pg.evaluate(CL + "__t.S.modal={type:'player',id:__t.D.my.squad[5]};__t.render()"); await pg.wait_for_timeout(500); await pg.screenshot(path='/tmp/exp_ficha.png')

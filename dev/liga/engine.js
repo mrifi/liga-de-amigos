@@ -328,6 +328,7 @@
     // así nadie (ni el propio juego) conoce el resultado antes de tiempo. lv.pr[i] = equipos con el míster conectado.
     let r = rng(lv ? pre.seed + ':g0:' + lv.sl[0] : pre.seed), part = null, pres = [0, 0];
     const NEW = !!pre.pb;
+    const LES_P = pre.lz === 2 ? .0022 : .0011; // lesiones ×2 desde la T2 (sí de Rifi, 10 dic 2026); los partidos viejos no cambian
     const ev = [], mins = [{}, {}], lastPos = {}, goals = [0, 0], shots = [0, 0], ot = [0, 0], poss = [0, 0];
     const stats = { rob: [0, 0], fal: [0, 0], cor: [0, 0], off: [0, 0] };
     const T = [0, 1].map(s => {
@@ -502,7 +503,7 @@
         const pp = clamp(.27 * Math.pow(R[a].crea / (.55 * R[1 - a].def + .45 * R[1 - a].prs), 2) * mod(A, D), .08, .75);
         if (r() < pp) attack(a, m, false); else turnover(a, m);
       }
-      for (const t of T) if (t.on.length && r() < .0011) {
+      for (const t of T) if (t.on.length && r() < LES_P) {
         const x = wpick(r, t.on, x => 1.5 - curCond(t, x, m) / 100), n = Math.max(1, 1 + Math.floor(r() * r() * 6) - Math.floor(t.med / 2));
         ev.push({ m, t: 'les', s: t.s, p: x.id, n }); sub(t, x, m); reRate(m);
       }
@@ -619,7 +620,7 @@
   function buildPre(cfg, teams, h, a, S, md, state, formOf, seed, allDocs) {
     const side = [h, a].map(t => { const team = teams[t]; const ctx = makeCtx(team, S, state, md); const lin = resolveLineup(team, ctx); return { team, ctx, lin, str: lineStrength(lin, ctx), ...formOf(t) }; });
     return {
-      seed, h, a, alt: 1, pb: 1, fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
+      seed, h, a, alt: 1, pb: 1, ...(S >= 2 ? { lz: 2 } : {}), fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
       side: side.map((sd, i) => {
         const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner ? prevTac(allDocs, [h, a][1 - i]) : null);
         const ids = [...sd.lin.xi.filter(Boolean), ...sd.lin.bench], p = {};
