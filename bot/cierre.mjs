@@ -1,6 +1,7 @@
 // Cierre de partidos en el bot: la misma cuenta que hace la web en finalize() (dev/liga/app.js).
 // Copiado de app.js: withVivo, ordKey/ordersFor, pkPicksOf, pkHere, pkSeed, lvOf y resolveDoc, penaltis incluidos.
 // Tiene que dar EXACTAMENTE lo mismo que la web: si cambias algo allí, cámbialo aquí y pasa bot/test-cierre.mjs.
+// Desde la T2 los penaltis siguen E.pensNeeded (ida sin penaltis; vuelta, solo si el global queda empatado), igual que resolveDoc de app.js.
 export function makeCierre(E) {
   const MAXSEG = Math.floor(92 / E.SEG);
   // las semillas, la presencia y las elecciones de penaltis del directo van en vivo/<colección>_<id>
@@ -40,7 +41,7 @@ export function makeCierre(E) {
     });
     if (!changed) return doc;
     const out = { ...doc, m };
-    if (lv && (col !== 'jor' || (doc.at || 0) >= E.PENS_FROM)) out.pens = m.map((x, k) => x.part == null && x.hg === x.ag ? ((doc.at || 0) >= E.PENS_FROM ? E.shootout(doc.pre[k], x, pkSeed(doc, k, lv), pkPicksOf(doc, k, teams), pkHere(doc, k, lv)).score : E.penaltyShootout(doc.pre[k].seed + ':' + lv.sl[MAXSEG])) : null);
+    if (lv && (col !== 'jor' || (doc.at || 0) >= E.PENS_FROM)) out.pens = m.map((x, k) => E.pensNeeded(doc, k, x) ? ((doc.at || 0) >= E.PENS_FROM ? E.shootout(doc.pre[k], x, pkSeed(doc, k, lv), pkPicksOf(doc, k, teams), pkHere(doc, k, lv)).score : E.penaltyShootout(doc.pre[k].seed + ':' + lv.sl[MAXSEG])) : null);
     return out;
   }
   // lo que escribe la web al cerrar: { m, fin: true } y, si toca, los penaltis

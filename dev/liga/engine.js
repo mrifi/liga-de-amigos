@@ -186,6 +186,16 @@
     }
     return squads;
   }
+  // reparto con una bolsa de jugadores dada (equipos nuevos de la T2): mismos pasos que draft (19 por equipo) y luego `extra` más por equipo,
+  // en serpiente y con la media de la temporada S (los jóvenes y veteranos cuentan con su edad)
+  function draftFrom(pool, n, seed, S, extra) {
+    const r = rng('drf' + seed), squads = [...Array(n)].map(() => []), used = new Set(), o = id => ovr(id, S, 0);
+    const snake = chosen => { const order = shufR(r, [...Array(n).keys()]); chosen.forEach((id, i) => { const rd = Math.floor(i / n), k = i % n; squads[order[rd % 2 ? n - 1 - k : k]].push(id); }); };
+    for (const [set, c] of STEPS) { const chosen = pool.filter(id => !used.has(id) && set.includes(player(id).pos)).map(id => ({ id, k: o(id) + r() * 2.5 })).sort((a, b) => b.k - a.k).slice(0, c * n).map(x => x.id); chosen.forEach(id => used.add(id)); snake(chosen); }
+    const rest = pool.filter(id => !used.has(id)).map(id => ({ id, k: o(id) + r() * 2.5 })).sort((a, b) => b.k - a.k).slice(0, (extra || 0) * n).map(x => x.id); rest.forEach(id => used.add(id)); snake(rest);
+    return squads;
+  }
+  const shufR = (r, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   function freeAgents(owned) {
     const ids = REAL.map(p => p.id);
     POS.forEach(pos => { for (let k = 0; k < 4; k++) ids.push('f-' + pos + '-' + (900 + k)); });
@@ -193,10 +203,14 @@
   }
 
   /* ---------- estado derivado de los resultados ---------- */
-  function deriveState(docs, adj) {
-    const ps = {};
+  // inj (desde la T2): lesiones de Copa y competiciones europeas [{ day, p, n }]: el lesionado se pierde n días de partidos
+  // en TODAS las competiciones (también la jornada de liga de ese mismo día, que va después). Las tarjetas no pasan de una a otra.
+  function deriveState(docs, adj, inj) {
+    const ps = {}, injQ = (inj || []).slice().sort((a, b) => a.day - b.day);
     const get = id => ps[id] || (ps[id] = { cond: 100, out: 0, why: '', g: 0, a: 0, apps: 0, rs: 0, y: 0 });
+    const injUpTo = md => { while (injQ.length && injQ[0].day <= md) { const x = injQ.shift(), st = get(x.p); if (x.day + x.n - 1 >= st.out) { st.out = x.day + x.n - 1; st.why = 'Lesión'; } } };
     for (const d of docs) {
+      injUpTo(d.md);
       for (const m of d.m) {
         for (const s of [0, 1]) for (const pid in m.min[s]) {
           const mn = m.min[s][pid]; const st = get(pid);
@@ -216,6 +230,7 @@
         for (const pid in adj.boost || {}) if (adj.boost[pid] === key) get(pid).cond = 100;
       }
     }
+    injUpTo(1e9);
     return ps;
   }
   // Desde el 27-11-2026 a las 18:00 (Madrid) no hay empates: se decide en penaltis y el ganador se lleva 3 puntos.
@@ -627,8 +642,8 @@
       xi: pre.side.map(sd => sd.xi.filter(Boolean)), xs: pre.side.map(sd => sd.xi), sd: pre.seed, v: 2, derby: !!pre.derby, part: res.part
     };
   }
-  function simulateMatchday(cfg, teams, prev, S, md, at, allDocs, lv) {
-    const n = teams.length, fx = fixtures(n, cfg.seed + ':' + S)[md - 1], state = deriveState(prev, adjOf(teams)), formOf = formHelper(n, prev);
+  function simulateMatchday(cfg, teams, prev, S, md, at, allDocs, lv, inj) {
+    const n = teams.length, fx = fixtures(n, cfg.seed + ':' + S)[md - 1], state = deriveState(prev, adjOf(teams), inj), formOf = formHelper(n, prev);
     const pre = fx.map(([h, a], k) => buildPre(cfg, teams, h, a, S, md, state, formOf, cfg.seed + ':' + S + ':' + md + ':' + k, allDocs));
     if (lv) return { season: S, md, at, pre, lv: 1, sl: lv.sl, pr: lv.pr, m: pre.map(p => resultFromPre(p, [], lv)), v: 2 };
     const m = pre.map(p => resultFromPre(p, []));
@@ -769,16 +784,17 @@
     if (sc[0] === sc[1]) sc[0]++; // salvaguarda (40 lanzamientos sin decidir: prácticamente imposible)
     return { kicks, score: sc };
   }
-  function simulateCupRound(cfg, teams, pairs, S, round, at, state, lv) {
-    const formOf = () => ({ mor: 1, fill: .6 }), m = [], pens = [], pres = [];
+  // opts (desde la T2): { leg: 1 | 2, agg: [[goles en la ida del local de este partido, goles en la ida del visitante], ...] }
+  function simulateCupRound(cfg, teams, pairs, S, round, at, state, lv, opts) {
+    const formOf = () => ({ mor: 1, fill: .6 }), m = [], pens = [], pres = [], o = opts || {}, meta = { ...(o.leg ? { leg: o.leg } : {}), ...(o.agg ? { agg: o.agg } : {}) };
     pairs.forEach(([h, a], k) => {
       const pre = buildPre(cfg, teams, h, a, S, 999, state, formOf, cfg.seed + ':copa:' + S + ':' + round + ':' + k, []);
       pre.side.forEach(sd => { sd.eco = { ...sd.eco, pm: 0, pw: 0, tie: 0, bar: 0, park: 0 }; sd.wage = 0; sd.eco.mant = 0; });
       const res = resultFromPre(pre, [], lv); m.push(res); pres.push(pre);
-      pens.push(lv ? null : res.hg === res.ag ? penaltyShootout(pre.seed) : null);
+      pens.push(lv ? null : pensNeeded(meta, k, res) ? penaltyShootout(pre.seed) : null);
     });
-    if (lv) return { season: S, round, at, m, pens, pre: pres, lv: 1, sl: lv.sl, pr: lv.pr };
-    return { season: S, round, at, m, pens };
+    if (lv) return { season: S, round, at, m, pens, pre: pres, lv: 1, sl: lv.sl, pr: lv.pr, ...meta };
+    return { season: S, round, at, m, pens, ...meta };
   }
 
   /* ---------- Champions: clubes europeos de la IA ---------- */
@@ -809,5 +825,127 @@
   const segStartMs = g => { if (SEG_MS[g] != null) return SEG_MS[g]; const m = g * SEG + 1; let lo = 0, hi = MATCH_MS; while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (minAt(mid) >= m) hi = mid; else lo = mid + 1; } return (SEG_MS[g] = lo); };
   const segReady = ms => { let g = 0; while (g < NSEG && segStartMs(g + 1) - SALT_LEAD_MS <= ms) g++; return g; };
   const ordFrom = ms => Math.min(94, (segReady(ms + ORD_SKEW_MS) + 1) * SEG + 1);
-  G.ENG = { nOfDocs, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  /* ---------- Copa, Champions, Europa League y Supercopa desde la T2 (sí de Rifi, 10 dic 2026) ----------
+     Un solo planificador para la web y el bot: calendario, sorteos, cruces, ida y vuelta (global y penaltis en la vuelta),
+     grupos, campeones y clubes europeos. La T1 sigue con el formato antiguo (cupBracket, clDraw, euroClubs). */
+  // ¿hay penaltis en este partido? ida: nunca; vuelta: si el global queda empatado; partido único: si hay empate
+  function pensNeeded(doc, k, x) {
+    if (!x || x.part != null) return false;
+    if (doc && doc.leg === 1) return false;
+    const g = doc && doc.agg && doc.agg[k];
+    return g ? x.hg + g[0] === x.ag + g[1] : x.hg === x.ag;
+  }
+  // ganador de un partido (o de la eliminatoria, si es la vuelta: suma la ida). null si no hay ganador (ida empatada)
+  function matchWinner(doc, k) {
+    const x = doc && doc.m && doc.m[k]; if (!x) return null;
+    const g = (doc.agg && doc.agg[k]) || [0, 0], H = x.hg + g[0], A = x.ag + g[1];
+    if (H !== A) return H > A ? x.h : x.a;
+    if (doc.leg === 1) return null;
+    const p = doc.pens && doc.pens[k]; return p ? (p[0] > p[1] ? x.h : x.a) : null;
+  }
+  const C2_ON = (S, T) => S >= 2 && T >= 26;
+  const g6 = (pre, d0) => [0, 1, 2, 3, 4, 5].map(g => [pre + g, 'Grupos · jornada ' + (g + 1), d0 + 2 * g, 0, 'g', g]);
+  // [id de ronda, nombre, día de la temporada, ida(1)/vuelta(2)/único(0), fase, jornada de grupos]
+  const C2_PLAN = {
+    cup: [['r0', 'Octavos · ida', 4, 1, 'r16'], ['r1', 'Octavos · vuelta', 6, 2, 'r16'], ['r2', 'Cuartos · ida', 10, 1, 'qf'], ['r3', 'Cuartos · vuelta', 12, 2, 'qf'], ['r4', 'Semifinales · ida', 16, 1, 'sf'], ['r5', 'Semifinales · vuelta', 18, 2, 'sf'], ['r6', 'Final', 22, 0, 'f']],
+    cl: [...g6('r', 3), ['r6', 'Cuartos · ida', 15, 1, 'qf'], ['r7', 'Cuartos · vuelta', 17, 2, 'qf'], ['r8', 'Semifinales · ida', 19, 1, 'sf'], ['r9', 'Semifinales · vuelta', 21, 2, 'sf'], ['r10', 'Final', 25, 0, 'f']],
+    el: [...g6('e', 3), ['e6', 'Semifinales · ida', 15, 1, 'sf'], ['e7', 'Semifinales · vuelta', 17, 2, 'sf'], ['e8', 'Final', 21, 0, 'f']],
+    sc: [['sc', 'Supercopa', 26, 0, 'f']]
+  };
+  const C2_NAME = { cup: 'Copa', cl: 'Champions', el: 'Europa League', sc: 'Supercopa' };
+  const C2_COL = { cup: 'copa', cl: 'champions', el: 'champions', sc: 'champions' };
+  const RR6 = [...CL_RR, ...CL_RR.map(r => r.map(([a, b]) => [b, a]))]; // grupos de 4 a ida y vuelta
+  const shuf = (r, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const tAvg = (t, S) => { const q = (t && t.squad) || []; return q.reduce((a, id) => a + ovr(id, S, t.xp?.[id] || 0), 0) / Math.max(1, q.length); };
+  // 10 clubes europeos de la IA: 8 para la Champions (nivel lvlCl) y 2 para la Europa League (lvlEl); idx = n + k
+  function euro2(seed, S, n, lvlCl, lvlEl) {
+    const r = rng('euro2' + seed + S), pool = shuf(r, EURO).slice(0, 10);
+    return pool.map(([name, short, colors], i) => {
+      const lvl = i < 8 ? lvlCl : lvlEl, str = Math.round((lvl || 84) - 2 + r() * 5);
+      const squad = EURO_SQ.map((pos, j) => 'e-' + S + '-' + short + '-' + pos + '-' + j + '-' + clamp(Math.round(str - 3 + r() * 6 - (j > 0 && EURO_SQ[j - 1] === pos ? 3 : 0)), 70, 94));
+      return { id: 'eu' + i, idx: n + i, eu: true, comp: i < 8 ? 'cl' : 'el', name, short, colors, owner: null, squad, lineup: null, tac: null, xp: {}, stadium: 4, fac: {}, str };
+    });
+  }
+  // sorteos (deterministas con la semilla; la web y el bot sacan lo mismo). Se guardan en sorteos/s<S>-cl, -el y -copa.
+  function draw2(seed, S, kind, pots) { // pots: listas de equipos; cada grupo recibe uno de cada bombo
+    const r = rng('sorteo2:' + kind + ':' + seed + ':' + S), G = pots[0].length, groups = [...Array(G)].map(() => []), seq = [];
+    pots.forEach((pot, pi) => shuf(r, pot).forEach((t, g) => { groups[g].push(t); seq.push({ t, pot: pi + 1, g }); }));
+    return { groups, seq };
+  }
+  function cupDraw2(seed, S, byes, others) { // cuadro de 16: los 2 primeros de la temporada anterior pasan directos a cuartos, uno en cada mitad
+    const r = rng('sorteo2:copa:' + seed + ':' + S), sh = shuf(r, others), first = []; let k = 0;
+    for (let s = 0; s < 8; s++) first.push(s === 0 ? [byes[0], null] : s === 4 ? [byes[1], null] : [sh[k++], sh[k++]]);
+    return { first };
+  }
+  /* estado completo. ctx = { cfg, S, n, T, teams, prevRank (idx por puesto de la temporada anterior), docs: { copa: {id: doc}, champions: {id: doc} },
+     sorteos: {id: doc}, rev: doc => bool (partido acabado y visible), dayAt: día => ms (hora de Copa), kicks: [ms de cada jornada de liga] } */
+  function comp2(ctx) {
+    const { cfg, S, n, T, teams } = ctx, seed = cfg.seed, sx = 's' + S + '-';
+    const docOf = (col, rid) => (ctx.docs[col] || {})[sx + rid] || null, sd = k => (ctx.sorteos || {})[sx + k] || null;
+    const ranked = (ctx.prevRank || []).filter(i => i < n), rest = [...Array(n).keys()].filter(i => !ranked.includes(i)).sort((a, b) => tAvg(teams[b], S) - tAvg(teams[a], S) || a - b), order = [...ranked, ...rest];
+    const avg = l => Math.round(l.reduce((a, i) => a + tAvg(teams[i], S), 0) / Math.max(1, l.length));
+    const drawAtCl = drawTime(ctx.dayAt(3), ctx.kicks), drawAtEl = drawAtCl + 15 * 60000, drawAtCup = drawTime(ctx.dayAt(4), ctx.kicks);
+    // Champions: 8 de la liga (los 8 primeros de la temporada anterior) + 8 europeos; Europa League: los demás + 2 europeos
+    const sCl = sd('cl'), sEl = sd('el'), sCup = sd('copa');
+    const clQual = (sCl && sCl.qual) || order.slice(0, 8), elQual = (sEl && sEl.qual) || order.slice(8);
+    const lvlCl = (sCl && sCl.lvl) || avg(clQual), lvlEl = (sEl && sEl.lvl) || avg(elQual);
+    const euro = euro2(seed, S, n, lvlCl, lvlEl), euCl = euro.slice(0, 8), euEl = euro.slice(8);
+    const byStr = l => l.slice().sort((a, b) => b.str - a.str).map(t => t.idx);
+    const clD = sCl && sCl.groups ? { groups: sCl.groups, seq: null } : draw2(seed, S, 'cl', [clQual.slice(0, 4), clQual.slice(4, 8), byStr(euCl).slice(0, 4), byStr(euCl).slice(4, 8)]);
+    const elD = sEl && sEl.groups ? { groups: sEl.groups, seq: null } : draw2(seed, S, 'el', [elQual.slice(0, 2), elQual.slice(2, 4), elQual.slice(4, 6), byStr(euEl)]);
+    const cupByes = (sCup && sCup.byes) || order.slice(0, 2), cupD = sCup && sCup.first ? { first: sCup.first } : cupDraw2(seed, S, cupByes, order.slice(2));
+    const all = [...teams, ...euro], at = (day) => ctx.dayAt(day);
+    const mk = (comp, row, pairs, extra) => { const [rid, name, day, leg, ph, gi] = row, col = C2_COL[comp], doc = docOf(col, rid), rev = !!(doc && ctx.rev(doc));
+      const P = doc && doc.pairs ? doc.pairs : pairs; return { comp, rid, id: sx + rid, col, name, cname: C2_NAME[comp], day, at: doc ? doc.at : at(day), leg, phase: ph, gi, pairs: P, doc, revealed: rev, ready: P.length > 0 && P.every(p => p && p[0] != null && p[1] != null), ...(extra || {}) }; };
+    const winOf = (R, h, a) => { if (!R || !R.revealed) return undefined; const k = R.doc.pairs.findIndex(p => p[0] === h && p[1] === a); return k >= 0 ? matchWinner(R.doc, k) : undefined; };
+    // eliminatoria a doble partido: ties = [[equipo con la vuelta en casa, el otro]] (undefined = por decidir)
+    const twoLeg = (comp, rows, ties) => {
+      const r1 = mk(comp, rows[0], ties.map(([x, y]) => [y, x]));
+      // global de la ida desde el punto de vista del partido de vuelta: [goles en la ida del local de la vuelta, goles del visitante]
+      const agg = r1.revealed ? ties.map(([x, y]) => { const k = r1.doc.pairs.findIndex(p => p[0] === y && p[1] === x), m = k >= 0 ? r1.doc.m[k] : null; return m ? [m.ag, m.hg] : null; }) : null;
+      const r2 = mk(comp, rows[1], ties.map(([x, y]) => [x, y]), { agg: agg && agg.every(Boolean) ? agg : null, needs: r1.id });
+      if (r2.doc && r2.doc.agg) r2.agg = r2.doc.agg;
+      if (!r2.agg) r2.ready = false; // la vuelta necesita la ida jugada
+      const winners = ties.map(([x, y]) => winOf(r2, x, y));
+      return { r1, r2, winners };
+    };
+    const groupsOf = (comp, D, pre) => {
+      const rounds = C2_PLAN[comp].filter(x => x[4] === 'g').map(row => mk(comp, row, D.groups.flatMap(g => RR6[row[5]].map(([a, b]) => [g[a], g[b]]))));
+      const docs = rounds.filter(R => R.revealed).map(R => R.doc), tables = D.groups.map(g => groupTable(g, docs)), done = rounds.every(R => R.revealed);
+      return { rounds, tables, done };
+    };
+    const U = undefined, w = (l, i) => (l ? l[i] : U);
+    // ---- Champions
+    const clG = groupsOf('cl', clD), tb = clG.tables, pos = (g, p) => clG.done ? tb[g][p].t : U;
+    const clQF = twoLeg('cl', C2_PLAN.cl.slice(6, 8), [[pos(0, 0), pos(1, 1)], [pos(1, 0), pos(0, 1)], [pos(2, 0), pos(3, 1)], [pos(3, 0), pos(2, 1)]]);
+    const clSF = twoLeg('cl', C2_PLAN.cl.slice(8, 10), [[w(clQF.winners, 0), w(clQF.winners, 2)], [w(clQF.winners, 1), w(clQF.winners, 3)]]);
+    const clF = mk('cl', C2_PLAN.cl[10], [[w(clSF.winners, 0), w(clSF.winners, 1)]]), clChamp = clF.revealed ? matchWinner(clF.doc, 0) : null;
+    clQF.r2.ph = [['1.º A', '2.º B'], ['1.º B', '2.º A'], ['1.º C', '2.º D'], ['1.º D', '2.º C']]; clQF.r1.ph = clQF.r2.ph.map(p => [p[1], p[0]]);
+    clSF.r2.ph = [['Ganador A1-B2', 'Ganador C1-D2'], ['Ganador B1-A2', 'Ganador D1-C2']]; clSF.r1.ph = clSF.r2.ph.map(p => [p[1], p[0]]); clF.ph = [['Ganador semi 1', 'Ganador semi 2']];
+    const cl = { qual: clQual, lvl: lvlCl, eu: euCl, groups: clD.groups, seq: clD.seq, tables: tb, groupsDone: clG.done, drawAt: drawAtCl, drawn: !!sCl || clG.rounds.some(R => R.doc),
+      rounds: [...clG.rounds, clQF.r1, clQF.r2, clSF.r1, clSF.r2, clF], champ: clChamp, finalist: clChamp != null ? clF.pairs[0].find(t => t !== clChamp) : null, ties: { qf: clQF, sf: clSF } };
+    // ---- Europa League
+    const elG = groupsOf('el', elD), te = elG.tables, epos = (g, p) => elG.done ? te[g][p].t : U;
+    const elSF = twoLeg('el', C2_PLAN.el.slice(6, 8), [[epos(0, 0), epos(1, 1)], [epos(1, 0), epos(0, 1)]]);
+    const elF = mk('el', C2_PLAN.el[8], [[w(elSF.winners, 0), w(elSF.winners, 1)]]), elChamp = elF.revealed ? matchWinner(elF.doc, 0) : null;
+    elSF.r2.ph = [['1.º A', '2.º B'], ['1.º B', '2.º A']]; elSF.r1.ph = elSF.r2.ph.map(p => [p[1], p[0]]); elF.ph = [['Ganador semi 1', 'Ganador semi 2']];
+    const el = { qual: elQual, lvl: lvlEl, eu: euEl, groups: elD.groups, seq: elD.seq, tables: te, groupsDone: elG.done, drawAt: drawAtEl, drawn: !!sEl || elG.rounds.some(R => R.doc),
+      rounds: [...elG.rounds, elSF.r1, elSF.r2, elF], champ: elChamp, finalist: elChamp != null ? elF.pairs[0].find(t => t !== elChamp) : null, ties: { sf: elSF } };
+    // ---- Copa: octavos (6 eliminatorias y 2 pases directos), cuartos, semis y final
+    const F = cupD.first, r16ties = F.map(([x, y]) => (x != null && y != null ? [x, y] : null));
+    const r16 = twoLeg('cup', C2_PLAN.cup.slice(0, 2), r16ties.filter(Boolean));
+    const slotW = F.map(([x, y], s) => (y == null ? x : (() => { const k = r16ties.filter(Boolean).findIndex(t => t[0] === x && t[1] === y); return r16.winners[k]; })()));
+    const qf = twoLeg('cup', C2_PLAN.cup.slice(2, 4), [[slotW[0], slotW[1]], [slotW[2], slotW[3]], [slotW[4], slotW[5]], [slotW[6], slotW[7]]]);
+    const sf = twoLeg('cup', C2_PLAN.cup.slice(4, 6), [[w(qf.winners, 0), w(qf.winners, 1)], [w(qf.winners, 2), w(qf.winners, 3)]]);
+    const cupF = mk('cup', C2_PLAN.cup[6], [[w(sf.winners, 0), w(sf.winners, 1)]]), cupChamp = cupF.revealed ? matchWinner(cupF.doc, 0) : null;
+    qf.r2.ph = [['Ganador 1', 'Ganador 2'], ['Ganador 3', 'Ganador 4'], ['Ganador 5', 'Ganador 6'], ['Ganador 7', 'Ganador 8']]; qf.r1.ph = qf.r2.ph.map(p => [p[1], p[0]]);
+    sf.r2.ph = [['Ganador cuartos 1', 'Ganador cuartos 2'], ['Ganador cuartos 3', 'Ganador cuartos 4']]; sf.r1.ph = sf.r2.ph.map(p => [p[1], p[0]]); cupF.ph = [['Ganador semi 1', 'Ganador semi 2']];
+    const cup = { byes: cupByes, first: F, drawAt: drawAtCup, drawn: !!sCup || !!r16.r1.doc, rounds: [r16.r1, r16.r2, qf.r1, qf.r2, sf.r1, sf.r2, cupF], champ: cupChamp, finalist: cupChamp != null ? cupF.pairs[0].find(t => t !== cupChamp) : null, ties: { r16, qf, sf }, slotW };
+    // ---- Supercopa: campeón de la Champions contra campeón de la Europa League
+    const scR = mk('sc', C2_PLAN.sc[0], [[clChamp ?? U, elChamp ?? U]]); scR.ph = [['Campeón de la Champions', 'Campeón de la Europa League']];
+    const sc = { rounds: [scR], champ: scR.revealed ? matchWinner(scR.doc, 0) : null };
+    const rounds = [...cup.rounds, ...cl.rounds, ...el.rounds, ...sc.rounds].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    return { on: true, euro, all, cl, el, cup, sc, rounds, teamOf: i => all[i] || null };
+  }
+  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

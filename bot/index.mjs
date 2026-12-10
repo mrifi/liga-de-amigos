@@ -184,6 +184,7 @@ const teamsArr = lg => { const n = lg.cfg?.n || 0; return [...Array(n)].map((_, 
 const teamName = (lg, id) => (typeof id === 'number' ? teamsArr(lg)[id]?.name : lg.teams[id]?.name);
 function idxName(lg, i, doc) {
   const n = lg.cfg.n; if (i < n) return teamsArr(lg)[i]?.name || 'Equipo ' + (i + 1);
+  if (C2on(lg)) return c2lg(lg)?.all[i]?.name || 'Club europeo';
   const r0 = lg.cl['s' + lg.cfg.season + '-r0'] || lg.sorteos['s' + lg.cfg.season + '-cl'] || doc; if (!r0 || !r0.qual) return 'Club europeo';
   return E.euroClubs(lg.cfg.seed, lg.cfg.season, 8 - r0.qual.length, r0.lvl)[i - n]?.name || 'Club europeo';
 }
@@ -194,8 +195,24 @@ const total = lg => 2 * (lg.cfg.n - 1);
 const kickAt = (lg, md) => lg.cfg.forcedAt?.[md] ?? (lg.cfg.firstKick + (md - 1) * DAY);
 const cupOff = lg => lg.cfg.cupOff != null ? lg.cfg.cupOff : ((parseInt(lg.cfg.hour || '21', 10) >= 15 ? -7 : 6) * 3600000);
 const dayAt = (lg, d) => lg.cfg.firstKick + (d - 1) * DAY + cupOff(lg);
+/* desde la T2: Copa, Champions, Europa League y Supercopa a ida y vuelta (mismo planificador que la web: E.comp2) */
+const C2on = lg => !!(lg.cfg && E.C2_ON(lg.cfg.season, total(lg)));
+function c2lg(lg) {
+  if (!C2on(lg)) return null;
+  const now = Date.now(); if (lg._c2 && now - lg._c2.t < 4000) return lg._c2.v;
+  const c = lg.cfg, Sx = c.season, n = c.n, prev = Object.values(lg.jor).filter(d => d && d.season === Sx - 1 && Array.isArray(d.m));
+  const prevRank = prev.length ? E.table(E.nOfDocs(prev, n), prev).map(r => r.t) : [];
+  const v = E.comp2({ cfg: c, S: Sx, n, T: total(lg), teams: teamsArr(lg), prevRank, docs: { copa: lg.cup, champions: lg.cl }, sorteos: lg.sorteos, rev: d => !!(d && d.fin && d.m && now >= d.at + LIVE), dayAt: d => dayAt(lg, d), kicks: drawKicks(lg) });
+  lg._c2 = { t: now, v }; return v;
+}
+const LBL2 = { cup: '🏆', cl: '⭐', el: '🟠', sc: '🏅' };
 function upcoming(lg) {
   const c = lg.cfg, T = total(lg), out = [];
+  if (C2on(lg)) {
+    for (let md = 1; md <= T; md++) out.push({ k: 'jor', id: 's' + c.season + '-m' + md, at: kickAt(lg, md), name: 'Jornada ' + md, md });
+    const st = c2lg(lg); if (st) for (const R of st.rounds) out.push({ k: R.col === 'copa' ? 'cup' : 'cl', id: R.id, at: R.at, name: R.comp === 'sc' ? R.cname : R.cname + ' · ' + R.name, comp: R.comp, R });
+    return out.sort((a, b) => a.at - b.at);
+  }
   for (let md = 1; md <= T; md++) out.push({ k: 'jor', id: 's' + c.season + '-m' + md, at: kickAt(lg, md), name: 'Jornada ' + md, md });
   const R = E.cupBracket(c.n, c.seed + ':' + c.season).rounds, step = 4 * R <= T - 3 ? 4 : 2;
   for (let r = 0; r < R; r++) out.push({ k: 'cup', id: 's' + c.season + '-r' + r, at: dayAt(lg, Math.min(T, 4 + step * r)), name: 'Copa · ' + E.cupRoundName(r, R) });
@@ -239,7 +256,8 @@ function clRoundPairs(lg, r) {
 }
 function humanPairs(lg, ev) {
   let fx = [];
-  if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season)[ev.md - 1] || [];
+  if (ev.R) { const d = lg[ev.k][ev.id]; fx = d?.pairs || ev.R.pairs; }
+  else if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + lg.cfg.season)[ev.md - 1] || [];
   else if (ev.k === 'cup') { const d = lg.cup[ev.id]; fx = d?.pairs || cupRoundPairs(lg, +ev.id.split('-r')[1]); }
   else if (ev.k === 'cl') { const d = lg.cl[ev.id]; fx = d?.pairs || clRoundPairs(lg, +ev.id.split('-r')[1]); }
   fx = fx.filter(p => p && p[0] != null && p[1] != null);
@@ -307,9 +325,9 @@ function tick() {
       const dt = ev.at - now;
       if (dt <= 10 * 60000 && dt > 7 * 60000) once(code + ':pre:' + ev.k + ev.id + '@' + ev.at, () => {
         const ps = humanPairs(lg, ev), tl = tiredLines(lg, ev);
-        send(chat, `${label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado rinde <b>+6%</b> y tiene <b>+12% de posesión</b>, y cada cambio de verdad da otro +6% durante 15 min. En la app se ve si tu rival está conectado.\n${SITE}`);
+        send(chat, `${ev.comp ? LBL2[ev.comp] : label[ev.k]} <b>${esc(ev.name)}</b> a las ${hhmm(ev.at)} (en 10 min)\n${ps.join('\n')}${ps.length ? '\n' : ''}${tl.length ? '\n' + tl.join('\n') + '\nUsa los bonos ⚡ en Inicio → Prepara la jornada.\n' : ''}\nVedlo en directo: quien esté conectado rinde <b>+6%</b> y tiene <b>+12% de posesión</b>, y cada cambio de verdad da otro +6% durante 15 min. En la app se ve si tu rival está conectado.\n${SITE}`);
       });
-      if (dt <= 0 && dt > -90000) once(code + ':ko:' + ev.k + ev.id + '@' + ev.at, () => send(chat, `🔴 ¡Empieza ${esc(ev.name)}! ${SITE}`));
+      if (dt <= 60000 && dt > -90000) once(code + ':ko:' + ev.k + ev.id + '@' + ev.at, () => { const ps = humanPairs(lg, ev); send(chat, `🔴 <b>¡${dt > 15000 ? 'En 1 minuto empieza' : 'Empieza'} ${esc(ev.name)}!</b> Entrad ya para estar desde el minuto 1.${ps.length ? '\n' + ps.join('\n') : ''}\n${SITE}`); });
       if (ev.k === 'jor' && dt <= 3 * 3600000 && dt > 20 * 60000) { const pv = previa(lg, ev); if (pv) once(code + ':pv:' + ev.id, () => { send(chat, pv); derbyPairs(lg, ev).forEach(([h, a]) => queueNews(chat, () => NEWS.caraacara(lg, ev, h, a), 20000)); }); }
     }
     closeTick(lg, now);
@@ -324,6 +342,7 @@ function tick() {
 function onFinal(lg, k, id, d) {
   const code = lg.code, chat = chatOf(code); if (!chat || !lg.cfg) return;
   if (Date.now() - (d.at || 0) > 2 * DAY) return; // no repetir partidos antiguos al arrancar
+  if (k !== 'jor' && C2on(lg)) { lg._c2 = null; const st = c2lg(lg), R = st && st.rounds.find(Q => Q.id === id); if (R) return onFinal2(lg, k, id, d, R, st); }
   if (k === 'cup') once(code + ':cuadro:' + id, () => setTimeout(() => sendCuadro(lg, chat, '📋 <b>Así queda el cuadro de la Copa</b>'), 8000));
   if (k === 'cl' && +String(id).split('-r')[1] < 3) once(code + ':grupos:' + id, () => setTimeout(() => sendGrupos(lg, chat, '⭐ <b>Así van los grupos de la Champions</b>'), 8000));
   once(code + ':fin:' + k + id, () => {
@@ -347,6 +366,27 @@ function onFinal(lg, k, id, d) {
   });
 }
 
+
+function onFinal2(lg, k, id, d, R, st) {
+  const code = lg.code, chat = chatOf(code);
+  if (R.phase === 'g') once(code + ':grupos:' + id, () => setTimeout(() => sendGrupos2(lg, chat, R.comp, `${LBL2[R.comp]} <b>Así van los grupos de la ${R.cname}</b>`), 8000));
+  if (R.comp === 'cup' && R.leg !== 1) once(code + ':cuadro:' + id, () => setTimeout(() => sendCuadro(lg, chat, '📋 <b>Así queda el cuadro de la Copa</b>'), 8000));
+  once(code + ':fin:' + k + id, () => {
+    const lines = d.m.map((m, i) => {
+      const hum = isHuman(lg, m.h) || isHuman(lg, m.a), derby = isHuman(lg, m.h) && isHuman(lg, m.a), pn = d.pens && d.pens[i], g = d.agg && d.agg[i];
+      let s = `${derby ? '🔥 ' : ''}${hum ? '<b>' : ''}${esc(idxName(lg, m.h, d))} ${m.hg}-${m.ag} ${esc(idxName(lg, m.a, d))}${hum ? '</b>' : ''}${g ? ` · global ${m.hg + g[0]}-${m.ag + g[1]}` : ''}${pn ? ` (pen. ${pn[0]}-${pn[1]})` : ''}`;
+      if (R.leg !== 1 && R.phase !== 'g') { const w = E.matchWinner(d, i); if (w != null) s += `\n   ➡️ ${R.phase === 'f' ? '🏆 Campeón' : 'Pasa'}: <b>${esc(idxName(lg, w, d))}</b>`; }
+      if (hum) { const gl = (m.ev || []).filter(e => e.t === 'gol').map(e => `${esc(E.player(e.p).name.split(' ').slice(-1)[0])} ${e.m}'`); if (gl.length) s += `\n   ⚽ ${gl.join(', ')}`; }
+      return s;
+    });
+    let txt = `${LBL2[R.comp]} <b>${esc(R.comp === 'sc' ? R.cname : R.cname + ' · ' + R.name)}</b>\n\n${lines.join('\n')}`;
+    if (R.phase === 'g') txt += groupsText2(lg, R.comp);
+    if (R.leg === 1) txt += '\n\n<i>Partido de ida: todo se decide en la vuelta.</i>';
+    send(chat, txt);
+    setTimeout(() => { const b = pique(lg, k, d); if (b.length) { send(chat, '🎙️ <b>El vestuario opina</b>\n\n' + b.join('\n\n')); storeNews(code, { kind: 'texto', caption: '🎙️ El vestuario opina · ' + R.cname }, null, b.join('\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); } }, 15000);
+    if (humansIdx(lg).length && NEWS.mainStory(lg, d)) { const final = R.phase === 'f'; queueNews(chat, () => NEWS.portada(lg, d, { comp: final ? 'Final de la ' + R.cname : R.cname + ' · ' + R.name }), 60000); if (!final && Math.random() < .4) queueNews(chat, () => NEWS.radio(lg, { ...d, md: R.cname }), 4 * 60000); }
+  });
+}
 
 /* ---------- piques y noticias ---------- */
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -594,7 +634,20 @@ async function cupCeremony(lg, chat) {
   await sendCuadro(lg, chat, '📋 <b>El cuadro de la Copa</b>');
 }
 // imagen del cuadro de la copa (con los ganadores de las rondas ya jugadas)
+function cuadroData2(lg) {
+  const st = c2lg(lg), X = st.cup, S = lg.cfg.season;
+  const tm = (i, win) => { if (i == null) return null; const t = teamsArr(lg)[i] || {}, h = isHuman(lg, i); return { name: t.name || 'Equipo', colors: t.colors, human: h, nick: h ? (mgr(lg, i) || '') : '', win }; };
+  const fecha = (a, b) => new Date(a).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: TZ }) + (b ? ' y ' + new Date(b).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: TZ }) : '');
+  const two = (ties, tw, R) => ({ date: fecha(R.r1.at, R.r2.at), matches: ties.map(([x, y], k) => [x === undefined ? null : tm(x, tw[k] === undefined ? undefined : tw[k] === x), y === undefined ? null : tm(y, tw[k] === undefined ? undefined : tw[k] === y)]) });
+  const r16 = X.first.map(([x, y], s) => [tm(x, X.slotW[s] === undefined ? undefined : X.slotW[s] === x), y == null ? { name: 'Pasa directo', nick: '1.º/2.º la temporada pasada', colors: ['#1f2937', '#64748b'], human: false } : tm(y, X.slotW[s] === undefined ? undefined : X.slotW[s] === y)]);
+  const qfT = [[X.slotW[0], X.slotW[1]], [X.slotW[2], X.slotW[3]], [X.slotW[4], X.slotW[5]], [X.slotW[6], X.slotW[7]]], qw = X.ties.qf.winners, sw = X.ties.sf.winners;
+  const sfT = [[qw[0], qw[1]], [qw[2], qw[3]]], F = X.rounds[6], fp = F.pairs[0];
+  return { titulo: 'CUADRO DE LA COPA', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · TEMPORADA ' + S,
+    rounds: [{ name: 'Octavos', date: fecha(X.rounds[0].at, X.rounds[1].at), matches: r16 }, { name: 'Cuartos', ...two(qfT, qw, X.ties.qf) }, { name: 'Semifinales', ...two(sfT, sw, X.ties.sf) }, { name: 'Final', date: fecha(F.at), matches: [[fp[0] == null ? null : tm(fp[0], X.champ == null ? undefined : X.champ === fp[0]), fp[1] == null ? null : tm(fp[1], X.champ == null ? undefined : X.champ === fp[1])]] }],
+    pie: X.champ != null ? 'Campeón: ' + idxName(lg, X.champ) : 'Ida y vuelta · si el global empata, penaltis en la vuelta · final a partido único' };
+}
 function cuadroData(lg) {
+  if (C2on(lg)) return cuadroData2(lg);
   const S = lg.cfg.season, b = E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + S), now = Date.now(), rounds = [];
   const tm = (i, win) => { if (i == null) return null; const t = teamsArr(lg)[i] || {}, h = isHuman(lg, i); return { name: t.name || 'Equipo', colors: t.colors, human: h, nick: h ? (mgr(lg, i) || '') : '', win }; };
   const fecha = t => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }) + ' · ' + hhmm(t);
@@ -609,6 +662,16 @@ function cuadroData(lg) {
   return { titulo: 'CUADRO DE LA COPA', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · TEMPORADA ' + S, rounds, pie: champ != null ? 'Campeón: ' + (teamsArr(lg)[champ]?.name || '') : 'Eliminatorias a partido único · empate = penaltis' };
 }
 // clasificación de los grupos de la Champions (texto + imagen)
+function groupsData2(lg, comp) {
+  const st = c2lg(lg); if (!st) return null; const X = st[comp], n = lg.cfg.n;
+  const tm = i => { if (i < n) { const t = teamsArr(lg)[i] || {}, h = isHuman(lg, i); return { name: t.name || 'Equipo', colors: t.colors, human: h, nick: h ? (mgr(lg, i) || '') : 'IA' }; } const e = st.all[i] || {}; return { name: e.name || 'Club europeo', colors: e.colors, human: false, nick: 'Europa' }; };
+  return { jornada: X.rounds.filter(R => R.phase === 'g' && R.revealed).length, groups: X.tables.map(rows => rows.map(r => ({ ...tm(r.t), ...r }))) };
+}
+function groupsText2(lg, comp) {
+  const g = groupsData2(lg, comp); if (!g) return '';
+  return `\n\n<b>Grupos</b> (pasan los 2 primeros)\n` + g.groups.map((rows, gi) => `<i>Grupo ${'ABCD'[gi]}</i>\n` + rows.map((r, i) => `${i + 1}. ${r.human ? '<b>' : ''}${esc(r.name)} · ${r.pts} pts${r.human ? '</b>' : ''}`).join('\n')).join('\n');
+}
+async function sendGrupos2(lg, chat, comp, caption) { try { const g = groupsData2(lg, comp); if (!g) return; const buf = await renderNews('grupos', { titulo: comp === 'cl' ? 'GRUPOS CHAMPIONS' : 'GRUPOS EUROPA LEAGUE', sub: (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · JORNADA ' + g.jornada + ' DE 6', groups: g.groups, pie: comp === 'cl' ? 'Pasan los 2 primeros a cuartos' : 'Pasan los 2 primeros a semis' }); await sendPhoto(chat, buf, caption); } catch (e) { console.warn('grupos', e.message); } }
 function clGroupsData(lg) {
   const S = lg.cfg.season, n = lg.cfg.n, r0 = lg.cl['s' + S + '-r0'], sd = lg.sorteos['s' + S + '-cl'], src = r0 && r0.groups ? r0 : sd; if (!src || !src.groups) return null;
   const eu = src.qual ? E.euroClubs(lg.cfg.seed, S, 8 - src.qual.length, src.lvl) : [];
@@ -629,17 +692,20 @@ function calendarItems(lg) {
     let fx = [];
     if (ev.k === 'jor') fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + S)[ev.md - 1] || [];
     else if (d && d.pairs) fx = d.pairs;
+    else if (ev.R) fx = ev.R.pairs;
     else if (ev.k === 'cup' && ev.id.endsWith('-r0')) fx = E.cupBracket(lg.cfg.n, lg.cfg.seed + ':' + S).first;
     else if (ev.k === 'cl') { const sd = lg.sorteos['s' + S + '-cl'] || lg.cl['s' + S + '-r0'], r = +ev.id.split('-r')[1]; if (sd && sd.groups && r < 3) fx = sd.groups.flatMap(g => E.CL_RR[r].map(([a, b]) => [g[a], g[b]])); }
     fx = fx.filter(p => p && p[0] != null && p[1] != null);
     const nm = i => i < lg.cfg.n ? idxName(lg, i) : idxName(lg, i, d);
     let lines = fx.filter(([h, a]) => isHuman(lg, h) || isHuman(lg, a)).map(([h, a]) => {
       let res = ''; if (done) { const k = d.m.findIndex(m => m.h === h && m.a === a); if (k >= 0) { const m = d.m[k], pn = m.hg === m.ag && d.pens && E.pensOf(d, k); res = `${m.hg}-${m.ag}${pn ? ` (p ${pn[0]}-${pn[1]})` : ''}`; } }
+      if (done && d.agg) { const k = d.m.findIndex(m => m.h === h && m.a === a), g = k >= 0 && d.agg[k]; if (g) res += ` · gl ${d.m[k].hg + g[0]}-${d.m[k].ag + g[1]}`; }
       return { txt: `${nm(h)} vs ${nm(a)}`, hum: true, derby: isHuman(lg, h) && isHuman(lg, a), res };
     });
+    if (!lines.length && ev.R) lines = [{ txt: ev.R.ready ? 'Sin equipos de amigos' : 'Por decidir (según la ronda anterior)', hum: false }];
     if (!lines.length) lines = [{ txt: ev.k === 'cl' && /-r[34]$/.test(ev.id) ? (ev.id.endsWith('-r3') ? '1.º A vs 2.º B · 1.º B vs 2.º A' : 'Ganadores de las semis') : ev.k === 'cup' ? 'Por decidir (según la ronda anterior)' : 'Sin equipos de amigos', hum: false }];
     const mine = lines.some(l => l.hum);
-    return { at: ev.at, dia: new Date(ev.at).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }), hora: hhmm(ev.at), ico: label[ev.k], name: ev.name, done, live, mine, lines };
+    return { at: ev.at, dia: new Date(ev.at).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }), hora: hhmm(ev.at), ico: ev.comp ? LBL2[ev.comp] : label[ev.k], name: ev.name, done, live, mine, lines };
   });
 }
 async function sendResumen(lg, chat, intro) {
@@ -648,7 +714,8 @@ async function sendResumen(lg, chat, intro) {
     const md = seasonDocs(lg).length, sub = (lg.cfg.name || 'LIGA DE AMIGOS').toUpperCase() + ' · TEMPORADA ' + lg.cfg.season;
     if (md) { const n = NEWS.clasificacion(lg, md); if (n) { await publishNews(chat, n); await sleep(2500); } }
     await sendCuadro(lg, chat, '🏆 <b>Copa</b> · así está el cuadro'); await sleep(2500);
-    if (clGroupsData(lg)) { await sendGrupos(lg, chat, '⭐ <b>Champions</b> · grupos (pasan los 2 primeros a semis)'); await sleep(2500); }
+    if (C2on(lg)) { for (const comp of ['cl', 'el']) { const X = c2lg(lg)[comp]; if (X.drawn) { await sendGrupos2(lg, chat, comp, `${LBL2[comp]} <b>${comp === 'cl' ? 'Champions' : 'Europa League'}</b> · grupos (pasan los 2 primeros)`); await sleep(2500); } } }
+    else if (clGroupsData(lg)) { await sendGrupos(lg, chat, '⭐ <b>Champions</b> · grupos (pasan los 2 primeros a semis)'); await sleep(2500); }
     // calendario troceado en imágenes que quepan (alto aproximado por tarjeta)
     const items = calendarItems(lg), pages = []; let cur = [], h = 0;
     for (const it of items) { const ih = 92 + 33 * it.lines.length; if (h + ih > 1090 && cur.length) { pages.push(cur); cur = []; h = 0; } cur.push(it); h += ih; }
@@ -674,7 +741,7 @@ Eres el míster de un club de fútbol. Gana la <b>liga</b> a tus amigos, levanta
 
 📅 <b>Calendario</b>
 • ⚽ <b>Liga:</b> un partido cada día a las <b>${hL}</b>.
-• 🏆 <b>Copa</b> y ⭐ <b>Champions:</b> en días alternos a las <b>${hC}</b>, a partido único.
+• 🏆 <b>Copa</b>, ⭐ <b>Champions</b> y 🟠 <b>Europa League</b> a las <b>${hC}</b>, a ida y vuelta (si el global empata, penaltis en la vuelta); las finales, a partido único. Al final, 🏅 <b>Supercopa</b>.
 • Si no te conectas, tu equipo juega igual con tu última alineación.
 
 🔴 <b>Partidos en directo</b>
@@ -698,7 +765,8 @@ Eres el míster de un club de fútbol. Gana la <b>liga</b> a tus amigos, levanta
 
 🔥 <b>Entre amigos</b>
 • Ganar un <b>derbi</b> a un amigo da prima doble y el doble de tokens.
-• <b>Champions:</b> 2 grupos de 4. Pasan los 2 primeros a semis (1.º contra 2.º del otro grupo) y luego final.
+• <b>Champions:</b> 8 de vuestra liga y 8 europeos en 4 grupos de 4; pasan los 2 primeros a cuartos. <b>Europa League:</b> el resto, en 2 grupos; pasan los 2 primeros a semis. Los campeones juegan la <b>Supercopa</b>.
+• Las lesiones cuentan en todas las competiciones; las tarjetas, solo en la suya.
 
 🤖 <b>Comandos del bot</b>
 /proximos próximos partidos · /tabla clasificación · /resumen todo en imágenes · /noticias · /pique · /tutorial esta guía
@@ -730,6 +798,7 @@ async function sendCuadro(lg, chat, caption) { try { const buf = await renderNew
 const cupAtR = (lg, r) => { const R = cupRounds(lg), T = total(lg), step = 4 * R <= T - 3 ? 4 : 2; return dayAt(lg, Math.min(T, 4 + step * r)); };
 const running = {};
 function drawTick(lg, chat, now) {
+  if (C2on(lg)) return drawTick2(lg, chat, now);
   const S = lg.cfg.season, list = [{ k: 'cup', at: cupDrawAt(lg), name: 'la Copa', ico: '🏆', run: cupCeremony, done: !!lg.cup['s' + S + '-r0'] }];
   if (clOn(lg)) list.push({ k: 'cl', at: clDrawAt(lg), name: 'la Champions', ico: '⭐', run: clCeremony, done: !!lg.cl['s' + S + '-r0'] || !!lg.sorteos['s' + S + '-cl'] });
   for (const x of list) {
@@ -741,6 +810,68 @@ function drawTick(lg, chat, now) {
   }
 }
 
+
+function drawTick2(lg, chat, now) {
+  const S = lg.cfg.season, st = c2lg(lg); if (!st) return;
+  const list = [
+    { k: 'cl', at: st.cl.drawAt, name: 'la Champions', ico: '⭐', run: (l, c) => groupCeremony(l, c, 'cl'), done: !!st.cl.rounds[0].doc || !!lg.sorteos['s' + S + '-cl'] },
+    { k: 'el', at: st.el.drawAt, name: 'la Europa League', ico: '🟠', run: (l, c) => groupCeremony(l, c, 'el'), done: !!st.el.rounds[0].doc || !!lg.sorteos['s' + S + '-el'] },
+    { k: 'cup', at: st.cup.drawAt, name: 'la Copa', ico: '🏆', run: cupCeremony2, done: !!st.cup.rounds[0].doc || !!lg.sorteos['s' + S + '-copa'] }];
+  for (const x of list) {
+    if (x.done && !running[lg.code + x.k]) continue;
+    const dt = x.at - now, id = lg.code + ':draw:' + x.k + ':s' + S;
+    if (dt <= 8 * 3600000 && dt > 15 * 60000) once(id + ':ann', () => send(chat, `${x.ico}🎱 <b>Hoy a las ${hhmm(x.at)}: sorteo de ${x.name} EN DIRECTO</b> aquí en el grupo.\nNo vale mirar en el juego: los cruces se desvelan cuando acabe. Traed palomitas 🍿`));
+    if (dt <= 10 * 60000 && dt > 60000) once(id + ':10', () => send(chat, `⏳ En 10 minutos, sorteo de ${x.name}. Id preparando las excusas.`));
+    if (dt <= 0 && dt > -10 * 60000 && !x.done) once(id + ':run', () => { running[lg.code + x.k] = 1; x.run(lg, chat).catch(e => console.warn('sorteo', e.message)).finally(() => { delete running[lg.code + x.k]; }); });
+  }
+}
+const encDoc = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, JSON.stringify(v)]));
+async function saveDraw(lg, key, data) {
+  const ref = doc(db, 'ligas/' + lg.code + '/sorteos/' + key);
+  let saved = (await getDoc(ref).catch(() => null))?.data(); saved = saved ? dec(saved) : null;
+  if (!saved) { await setDoc(ref, encDoc({ ...data, by: 'bot' })); lg.sorteos[key] = { ...data }; }
+  else lg.sorteos[key] = saved;
+  lg._c2 = null; return c2lg(lg);
+}
+// Champions (4 grupos) y Europa League (2 grupos): un bombo por puesto del grupo
+async function groupCeremony(lg, chat, comp) {
+  const Sx = lg.cfg.season; let st = c2lg(lg), X = st[comp];
+  st = await saveDraw(lg, 's' + Sx + '-' + comp, { qual: X.qual, lvl: X.lvl, groups: X.groups, at: X.drawAt }); X = st[comp];
+  const eu = st.euro, G = 'ABCD', nm = comp === 'cl' ? 'CHAMPIONS' : 'EUROPA LEAGUE', ico = comp === 'cl' ? '⭐' : '🟠', NG = X.groups.length;
+  const seq = []; for (let p = 0; p < 4; p++) for (let g = 0; g < NG; g++) seq.push({ t: X.groups[g][p], pot: p + 1, g });
+  const pots = [0, 1, 2, 3].map(p => X.groups.map(g => g[p]));
+  await send(chat, `${ico} <b>SORTEO DE LA ${nm} · EN DIRECTO</b>\n\n${pots.map((pt, i) => `<b>Bombo ${i + 1}</b>\n${pt.map(t => '• ' + whoAny(lg, t, eu)).join('\n')}`).join('\n\n')}\n\n${NG} grupos de 4 a ida y vuelta. Pasan los 2 primeros a ${comp === 'cl' ? 'cuartos' : 'semis'} (eliminatorias a ida y vuelta) y la final es a partido único. Empezamos 👇`);
+  await sleep(6000);
+  const placed = X.groups.map(() => []);
+  for (const [k, x] of seq.entries()) {
+    placed[x.g].push(x.t);
+    let line = `${['🟡', '🔵', '🟢', '🟣'][x.pot - 1]} ${whoAny(lg, x.t, eu)} → <b>Grupo ${G[x.g]}</b>`;
+    if (isHuman(lg, x.t)) { const mates = placed[x.g].filter(t => t !== x.t && isHuman(lg, t)); if (mates.length) line += `\n💥 ¡DERBI EN EL GRUPO ${G[x.g]}! ${mates.map(t => nick(lg, t)).join(' y ')} contra ${nick(lg, x.t)}, ida y vuelta.`; else line += `\n${pick(['😬 A ver qué le toca…', '🙏 Que no le caiga un gigante…', '👀 Atentos a sus rivales…'])}`; }
+    await ball(chat, `${pick(BALL)}\n<i>Bola ${k + 1} de ${seq.length} · bombo ${x.pot}</i>`, line);
+  }
+  const first = X.rounds[0];
+  await send(chat, `📋 <b>ASÍ QUEDAN LOS GRUPOS DE LA ${nm}</b>\n\n${X.groups.map((g, gi) => `<b>Grupo ${G[gi]}</b>\n${g.map(i => '• ' + whoAny(lg, i, eu)).join('\n')}`).join('\n\n')}\n\n${ico} Primera jornada: ${dayName(first.at)} a las ${hhmm(first.at)}.\n${SITE}`);
+}
+async function cupCeremony2(lg, chat) {
+  const Sx = lg.cfg.season; let st = c2lg(lg), X = st.cup;
+  st = await saveDraw(lg, 's' + Sx + '-copa', { byes: X.byes, first: X.first, at: X.drawAt }); X = st.cup;
+  const eu = [];
+  await send(chat, `🏆 <b>SORTEO DE LA COPA · EN DIRECTO</b>\n\n${lg.cfg.n} equipos. ${X.byes.map(t => whoAny(lg, t, eu)).join(' y ')} pasan directos a cuartos por ser los 2 primeros de la temporada pasada.\nOctavos, cuartos y semis a ida y vuelta (si el global empata, penaltis en la vuelta); la final, a partido único. Empezamos 👇`);
+  await sleep(6000);
+  const ties = X.first.map((p, s) => ({ p, s })).filter(x => x.p[0] != null && x.p[1] != null);
+  for (const [k, { p: [x, y] }] of ties.entries()) {
+    let line = `⚔️ ${whoAny(lg, x, eu)} 🆚 ${whoAny(lg, y, eu)}\n<i>Ida en casa de ${esc(idxName(lg, y))}, vuelta en casa de ${esc(idxName(lg, x))}</i>`;
+    if (isHuman(lg, x) && isHuman(lg, y)) line += `\n💥 ¡DERBI EN OCTAVOS! ${nick(lg, x)} y ${nick(lg, y)}: uno se va a casa ya.`;
+    else if (isHuman(lg, x) || isHuman(lg, y)) line += `\n${pick(['😏 Cruce asequible… o no.', '👀 Ojo, que la IA también muerde.', '🍀 Suerte, la va a necesitar.'])}`;
+    await ball(chat, `${pick(BALL)}\n<i>Eliminatoria ${k + 1} de ${ties.length}</i>`, line);
+  }
+  const H = []; X.first.forEach((p, s) => p.forEach(t => { if (t != null && isHuman(lg, t)) H.push({ t, s }); }));
+  const meets = [], RN = ['Octavos', 'Cuartos', 'Semifinales', 'Final'];
+  for (let a = 0; a < H.length; a++) for (let b = a + 1; b < H.length; b++) { const r = E.cupMeetRound(H[a].s * 2, H[b].s * 2); if (r > 1) meets.push(`🔮 ${nick(lg, H[a].t)} y ${nick(lg, H[b].t)} se cruzarían en <b>${RN[r - 1]}</b>.`); }
+  const r0 = X.rounds[0];
+  await send(chat, `📋 <b>CUADRO DE LA COPA</b>\n\n${X.first.map(([x, y]) => y == null ? `• ${whoAny(lg, x, eu)} (a cuartos)` : `• ${whoAny(lg, x, eu)} 🆚 ${whoAny(lg, y, eu)}`).join('\n')}\n\n${meets.slice(0, 6).join('\n')}${meets.length ? '\n' : ''}🏆 Octavos (ida): ${dayName(r0.at)} a las ${hhmm(r0.at)}.\n${SITE}`);
+  await sendCuadro(lg, chat, '📋 <b>El cuadro de la Copa</b>');
+}
 
 /* ---------- noticias en imagen ---------- */
 const who2 = (lg, i) => `${idxName(lg, i)}${mgr(lg, i) ? ' (' + mgr(lg, i) + ')' : ''}`;

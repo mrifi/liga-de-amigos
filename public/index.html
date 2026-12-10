@@ -180,6 +180,10 @@ input[type=checkbox]{accent-color:var(--pitch)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}@media(max-width:520px){.two{grid-template-columns:1fr}}
 .dl-al{margin:6px 0 0;padding-left:18px}.dl-al li{margin:4px 0}
 .cupseg{margin:0 0 12px;display:inline-flex}.cupseg button{display:inline-flex;align-items:center;gap:6px}
+.crest-img{object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}.crests{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.crests button{background:rgba(255,255,255,.05);border:2px solid var(--line2);border-radius:10px;padding:4px;cursor:pointer}.crests button[aria-pressed=true]{border-color:var(--amber);background:rgba(250,204,21,.12)}
+.cupseg.seg4{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:520px}.cupseg.seg4 button{justify-content:center;font-size:15px}
+.c2r{border-top:1px solid var(--line2);padding-top:4px;margin-top:6px}.c2r:first-child{border-top:0;margin-top:0}.c2r>summary{cursor:pointer;list-style:none}.c2r>summary::-webkit-details-marker{display:none}.c2r>summary .grp::after{content:' ▸';color:var(--mute)}.c2r[open]>summary .grp::after{content:' ▾'}
+tr.qual td:first-child{color:var(--amber)}
 /* textos legibles: tamaño mínimo y más contraste en los textos secundarios */
 .top .club b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media(max-width:600px){.top .club b{font-size:17px;line-height:1.02}}
@@ -870,9 +874,9 @@ body.gated #app{display:none}
 <div id="app"><div class="boot">Cargando la liga…</div></div>
 <script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>
 <script type="module" src="web.js"></script>
-<script src="data.js?v=1796929094"></script>
-<script src="engine.js?v=1796929094"></script>
-<script src="matchviz.js?v=1796929094"></script>
-<script src="app.js?v=1796929094"></script>
+<script src="data.js?v=1796933569"></script>
+<script src="engine.js?v=1796933569"></script>
+<script src="matchviz.js?v=1796933569"></script>
+<script src="app.js?v=1796933569"></script>
 </body>
 </html>

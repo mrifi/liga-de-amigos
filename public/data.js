@@ -329,42 +329,42 @@ ley;ley-27;Iker Casillas;POR;91;ESP;por
 ley;ley-28;Alessandro Nesta;DFC;90;ITA;def
 ley;ley-29;Raúl González;DC;90;ESP;cel
 ley;ley-30;Steven Gerrard;MC;90;ENG;cab
-ley;ley-31;Didier Drogba;DC;89;CIV;cab
-ley;ley-32;Samuel Eto'o;DC;89;CMR;del
-ley;ley-33;Carles Puyol;DFC;89;ESP;cab
-ley;ley-34;Franck Ribéry;EI;89;FRA;run
-ley;ley-35;Frank Lampard;MC;89;ENG;cel
-ley;ley-36;Philipp Lahm;LD;89;GER;ent
-ley;ley-37;Wayne Rooney;DC;89;ENG;chi
-ley;ley-38;Clarence Seedorf;MC;89;NED;mco
-ley;ley-39;Xabi Alonso;MC;88;ESP;mco
-her;her-1;Arjen Robben;ED;89;NED;run
-her;her-2;David Villa;DC;89;ESP;cel
-her;her-3;Eden Hazard;EI;88;BEL;mco
-her;her-4;Yaya Touré;MC;88;CIV;run
-her;her-5;Fernando Torres;DC;88;ESP;del
-her;her-6;Javier Zanetti;LD;88;ARG;ent
-her;her-7;Juan Román Riquelme;MCO;88;ARG;mco
-her;her-8;Carlos Tévez;DC;87;ARG;cel
-her;her-9;Diego Forlán;DC;87;URU;chi
-her;her-10;Claude Makélélé;MCD;87;FRA;def
-her;her-11;Wesley Sneijder;MCO;87;NED;mco
-her;her-12;Jay-Jay Okocha;MCO;86;NGA;run
-her;her-13;Dimitar Berbatov;DC;86;BUL;del
-her;her-14;Diego Milito;DC;86;ARG;cab
-her;her-15;Rafa Márquez;DFC;86;MEX;def
-her;her-16;Joaquín;ED;85;ESP;run
-her;her-17;Marek Hamšík;MC;85;SVK;mco
-her;her-18;Antonio Di Natale;DC;85;ITA;chi
-her;her-19;Fernando Morientes;DC;85;ESP;cab
-her;her-20;Mario Gómez;DC;85;GER;cel
-her;her-21;Tim Cahill;MCO;84;AUS;cab
-her;her-22;Iván Córdoba;DFC;84;COL;ent
-her;her-23;Neymar Jr.;EI;89;BRA;run
-her;her-24;Adriano;DC;88;BRA;cel
-her;her-25;Rivaldo;MCO;89;BRA;chi
-her;her-26;Romário;DC;89;BRA;del
-her;her-27;Juninho Pernambucano;MC;86;BRA;mco`;
+ley;ley-31;Didier Drogba;DC;91;CIV;cab
+ley;ley-32;Samuel Eto'o;DC;91;CMR;del
+ley;ley-33;Carles Puyol;DFC;91;ESP;cab
+ley;ley-34;Franck Ribéry;EI;91;FRA;run
+ley;ley-35;Frank Lampard;MC;91;ENG;cel
+ley;ley-36;Philipp Lahm;LD;91;GER;ent
+ley;ley-37;Wayne Rooney;DC;91;ENG;chi
+ley;ley-38;Clarence Seedorf;MC;91;NED;mco
+ley;ley-39;Xabi Alonso;MC;90;ESP;mco
+her;her-1;Arjen Robben;ED;92;NED;run
+her;her-2;David Villa;DC;92;ESP;cel
+her;her-3;Eden Hazard;EI;91;BEL;mco
+her;her-4;Yaya Touré;MC;91;CIV;run
+her;her-5;Fernando Torres;DC;91;ESP;del
+her;her-6;Javier Zanetti;LD;91;ARG;ent
+her;her-7;Juan Román Riquelme;MCO;91;ARG;mco
+her;her-8;Carlos Tévez;DC;90;ARG;cel
+her;her-9;Diego Forlán;DC;90;URU;chi
+her;her-10;Claude Makélélé;MCD;90;FRA;def
+her;her-11;Wesley Sneijder;MCO;90;NED;mco
+her;her-12;Jay-Jay Okocha;MCO;89;NGA;run
+her;her-13;Dimitar Berbatov;DC;89;BUL;del
+her;her-14;Diego Milito;DC;89;ARG;cab
+her;her-15;Rafa Márquez;DFC;89;MEX;def
+her;her-16;Joaquín;ED;88;ESP;run
+her;her-17;Marek Hamšík;MC;88;SVK;mco
+her;her-18;Antonio Di Natale;DC;88;ITA;chi
+her;her-19;Fernando Morientes;DC;88;ESP;cab
+her;her-20;Mario Gómez;DC;88;GER;cel
+her;her-21;Tim Cahill;MCO;87;AUS;cab
+her;her-22;Iván Córdoba;DFC;87;COL;ent
+her;her-23;Neymar Jr.;EI;92;BRA;run
+her;her-24;Adriano;DC;91;BRA;cel
+her;her-25;Rivaldo;MCO;92;BRA;chi
+her;her-26;Romário;DC;92;BRA;del
+her;her-27;Juninho Pernambucano;MC;89;BRA;mco`;
 
 /* banderas (SVG 30x20) de los países de las cartas especiales; las usan el juego y el bot */
 window.FLAGS = {
