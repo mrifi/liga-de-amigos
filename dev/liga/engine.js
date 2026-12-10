@@ -3,6 +3,8 @@
   'use strict';
   const SEG = 3, HOME_P = .03, PRES_P = .08, PRES_P2 = .12, PRES_R = .06, ORD_R = .06, ORD_MIN = 15, DAY = 86400000, PLAY_MS = 8 * 60000, HT_MS = 40000, MATCH_MS = PLAY_MS + HT_MS, PK_INTRO = 5000, PK_MS = 11000, PK_CHOOSE = 8000, PK_LIVE = 14, PEN_MS = PK_INTRO + PK_LIVE * PK_MS, LIVE_MS = MATCH_MS + PEN_MS, BASE_YEAR = 2026, START_CASH = 40, TICKET = 45;
   const PRIZE = { w: 1.0, d: 0.45, l: 0.15 };
+  // desde la T2 (10 dic 2026, sí de Rifi): victoria 2, derrota 0,4, TV 1,25, entradas ×1,5 (TIX_X 9) y patrocinios ×1,5
+  const PRIZE2 = { w: 2.0, d: 0.45, l: 0.4 }, TV = .75, TV2 = 1.25, TIX_X2 = 9, SPON_X2 = 1.5;
   // el club empieza en un campo municipal y crece con su afición (estilo Top Eleven)
   const STADIUM = [
     { n: 'Campo municipal', d: 'Grada de tubo en un lateral y vallas de obra.', cap: 1500, cost: 0, h: 0, fair: 12 },
@@ -544,22 +546,22 @@
     return Math.max(400, Math.round(f / 10) * 10);
   }
   function sponsorOffers(team, S, fans) {
-    const r = rng('spon' + team.id + S), base = .25 + fans / 110000;
+    const r = rng('spon' + team.id + S), base = (.25 + fans / 110000) * (S >= 2 ? SPON_X2 : 1), v = S >= 2 ? { v: 2 } : {};
     const names = ['Banco Atlas', 'Telecom Nova', 'Aerolíneas Brisa', 'Seguros Faro', 'Energía Sol', 'Cervezas Montaña', 'Apuestas No', 'Motor Vega', 'Café Origen', 'Tecno Cumbre'].filter(n => n !== 'Apuestas No');
     const pick3 = names.slice().sort(() => r() - .5).slice(0, 3);
     return [
-      { id: 'seg', name: pick3[0], tipo: 'Fijo', pm: r1(base * 1.15), pw: 0 },
-      { id: 'equ', name: pick3[1], tipo: 'Equilibrado', pm: r1(base * .8), pw: r1(base * .7) },
-      { id: 'obj', name: pick3[2], tipo: 'Por victorias', pm: r1(base * .4), pw: r1(base * 1.6) }
+      { id: 'seg', name: pick3[0], tipo: 'Fijo', pm: r1(base * 1.15), pw: 0, ...v },
+      { id: 'equ', name: pick3[1], tipo: 'Equilibrado', pm: r1(base * .8), pw: r1(base * .7), ...v },
+      { id: 'obj', name: pick3[2], tipo: 'Por victorias', pm: r1(base * .4), pw: r1(base * 1.6), ...v }
     ];
   }
   function ecoOf(tIdx, team, allDocs, S, players) {
     const now = Date.now(), fans = fansOf(tIdx, team, allDocs);
     const stars = (players || team.squad).filter(id => ovr(id, S, team.xp?.[id] || 0) >= 85).length;
-    const sp = team.spon && team.spon.s === S ? team.spon : null;
+    const sp = team.spon && team.spon.s === S ? team.spon : null, spx = sp && S >= 2 && !sp.v ? SPON_X2 : 1; // contratos de la T2 firmados antes del cambio: también ×1,5
     const levels = ['tie', 'bar', 'park', 'med', 'ent', 'can'].reduce((a, k) => a + facLvl(team, k, now), 0);
     const sl = stLvl(team, now);
-    return { fans, stars, sl, cap: STADIUM[sl].cap, fair: STADIUM[sl].fair, price: clamp(team.price || STADIUM[sl].fair, 5, 150), bar: facLvl(team, 'bar', now), park: facLvl(team, 'park', now), tie: facLvl(team, 'tie', now), med: facLvl(team, 'med', now), pm: sp ? sp.pm : 0, pw: sp ? sp.pw : 0, mant: r2(levels * MANT.fac + sl * MANT.st) };
+    return { fans, stars, sl, cap: STADIUM[sl].cap, fair: STADIUM[sl].fair, price: clamp(team.price || STADIUM[sl].fair, 5, 150), bar: facLvl(team, 'bar', now), park: facLvl(team, 'park', now), tie: facLvl(team, 'tie', now), med: facLvl(team, 'med', now), pm: sp ? r2(sp.pm * spx) : 0, pw: sp ? r2(sp.pw * spx) : 0, ...(S >= 2 ? { e2: 1 } : {}), mant: r2(levels * MANT.fac + sl * MANT.st) };
   }
   function matchIncome(eco, home, fill, won, drew, rr) {
     let att = 0, tix = 0, bar = 0, park = 0;
@@ -567,10 +569,10 @@
       // vienen tus aficionados (más si el equipo va bien) según lo justo que sea el precio para tu estadio
       const fair = eco.fair || 45, want = (eco.fans || 900) * (.75 + .35 * fill + .1 * rr) * clamp(Math.pow(fair / eco.price, 1.1), .2, 1.4);
       att = Math.round(Math.min(eco.cap, want) / 10) * 10;
-      tix = att * eco.price * TIX_X / 1e6; bar = att * 5 / 1e6 + FAC_INC.bar[eco.bar || 0]; park = att * 1.2 / 1e6 + FAC_INC.park[eco.park || 0];
+      tix = att * eco.price * (eco.e2 ? TIX_X2 : TIX_X) / 1e6; bar = att * 5 / 1e6 + FAC_INC.bar[eco.bar || 0]; park = att * 1.2 / 1e6 + FAC_INC.park[eco.park || 0];
     }
     const merch = eco.fans * 6 * (1 + .06 * eco.stars) / 1e6 + FAC_INC.tie[eco.tie || 0];
-    const spon = eco.pm + (won ? eco.pw : 0), tv = .75, prz = won ? PRIZE.w : drew ? PRIZE.d : PRIZE.l;
+    const PZ = eco.e2 ? PRIZE2 : PRIZE, spon = eco.pm + (won ? eco.pw : 0), tv = eco.e2 ? TV2 : TV, prz = won ? PZ.w : drew ? PZ.d : PZ.l;
     const d = { tix: r2(tix), bar: r2(bar), park: r2(park), merch: r2(merch), spon: r2(spon), tv, prz };
     return { att, d, inc: r2(tix + bar + park + merch + spon + tv + prz) };
   }
@@ -654,6 +656,9 @@
   }
 
   /* ---------- finanzas ---------- */
+  // n y jornadas de cada temporada: se sacan de sus propias jornadas (n = 2 × partidos por jornada), no del n actual.
+  // Así, al pasar de 8 a 14 equipos (T2, 10 dic 2026), la T1 sigue contando con 8 y 14 jornadas.
+  const nOfDocs = (ds, n) => { const d = ds.find(x => x.m && x.m.length); return d ? d.m.length * 2 : n; };
   function finances(tIdx, team, docs, n) {
     let inc = 0, wg = 0, prizes = 0;
     const bySeason = {};
@@ -662,19 +667,19 @@
       if (m.h === tIdx) { inc += m.fin[0].inc; wg += m.fin[0].wage + (m.fin[0].mant || 0); }
       if (m.a === tIdx) { inc += m.fin[1].inc; wg += m.fin[1].wage + (m.fin[1].mant || 0); }
     }
-    const total = 2 * (n - 1);
     for (const s in bySeason) {
-      const ds = [...new Map(bySeason[s].map(d => [d.md, d])).values()];
-      if (ds.length >= total) { const rank = table(n, ds).findIndex(x => x.t === tIdx); prizes += prize(rank, n, +s); }
+      const ds = [...new Map(bySeason[s].map(d => [d.md, d])).values()], ns = nOfDocs(ds, n);
+      if (ds.length >= 2 * (ns - 1)) { const rank = table(ns, ds).findIndex(x => x.t === tIdx); if (rank >= 0) prizes += prize(rank, ns, +s); }
     }
     const led = (team.ledger || []).reduce((a, x) => a + (+x.amt || 0), 0);
     return { inc: r1(inc), wage: r1(wg), prizes: r1(prizes), ledger: r1(led), cash: r1(START_CASH + inc - wg + prizes + led) };
   }
-  // tokens: se ganan jugando (victoria 2, empate 1, campeón 20) y con el premio diario; se gastan en ventajas
+  // tokens: se ganan jugando y con el premio diario; se gastan en ventajas.
+  // T1: victoria 2, derbi 4, empate 1, campeón 20. Desde la T2 (sí de Rifi, 10 dic 2026): victoria 3, derbi 6, campeón 30.
   function tokens(tIdx, team, docs, n) {
     let t = 10; const bySeason = {};
-    for (const d of docs) { (bySeason[d.season] = bySeason[d.season] || new Map()).set(d.md, d); for (const m of d.m) { if (m.h !== tIdx && m.a !== tIdx) continue; const me = m.h === tIdx ? m.hg : m.ag, op = m.h === tIdx ? m.ag : m.hg; t += me > op ? (m.derby ? 4 : 2) : me === op ? 1 : 0; } }
-    for (const s in bySeason) { const ds = [...bySeason[s].values()]; if (ds.length >= 2 * (n - 1) && table(n, ds)[0].t === tIdx) t += 20; }
+    for (const d of docs) { const T2 = d.season >= 2; (bySeason[d.season] = bySeason[d.season] || new Map()).set(d.md, d); for (const m of d.m) { if (m.h !== tIdx && m.a !== tIdx) continue; const me = m.h === tIdx ? m.hg : m.ag, op = m.h === tIdx ? m.ag : m.hg; t += me > op ? (m.derby ? (T2 ? 6 : 4) : (T2 ? 3 : 2)) : me === op ? 1 : 0; } }
+    for (const s in bySeason) { const ds = [...bySeason[s].values()], ns = nOfDocs(ds, n); if (ds.length >= 2 * (ns - 1) && table(ns, ds)[0].t === tIdx) t += +s >= 2 ? 30 : 20; }
     return t + (team.tok || []).reduce((a, x) => a + (+x.n || 0), 0);
   }
 
@@ -804,5 +809,5 @@
   const segStartMs = g => { if (SEG_MS[g] != null) return SEG_MS[g]; const m = g * SEG + 1; let lo = 0, hi = MATCH_MS; while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (minAt(mid) >= m) hi = mid; else lo = mid + 1; } return (SEG_MS[g] = lo); };
   const segReady = ms => { let g = 0; while (g < NSEG && segStartMs(g + 1) - SALT_LEAD_MS <= ms) g++; return g; };
   const ordFrom = ms => Math.min(94, (segReady(ms + ORD_SKEW_MS) + 1) * SEG + 1);
-  G.ENG = { SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { nOfDocs, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

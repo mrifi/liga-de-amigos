@@ -270,7 +270,7 @@ async function finalize() {
 async function tick() {
   if (S.busy || !S.db || !S.canWrite || !D) return;
   if (needFin(Date.now())) { S.busy = true; try { await finalize(); } catch (e) { console.warn('fin', e); } finally { S.busy = false; } setTimeout(tick, 300); return; }
-  if (!S.busy) { S.busy = true; let did = false; try { did = (await settleAuctions()) || (await cupTick()) || (await clTick()) || (await seasonRoll()); ensureDailyAuctions().catch(() => {}); ensureSpecialAuctions().catch(() => {}); ensureAiOffers().catch(() => {}); } catch (e) { console.warn('extra', e); } finally { S.busy = false; } if (did) { setTimeout(tick, 300); return; } }
+  if (!S.busy) { S.busy = true; let did = false; try { did = (await settleAuctions()) || (await cupTick()) || (await clTick()) || (await ensureExpand()) || (await seasonRoll()); ensureDailyAuctions().catch(() => {}); ensureSpecialAuctions().catch(() => {}); ensureAiOffers().catch(() => {}); } catch (e) { console.warn('extra', e); } finally { S.busy = false; } if (did) { setTimeout(tick, 300); return; } }
   if (D.done) return;
   const md = D.nextMd; if (md > D.total || kickAt(md) > Date.now()) return;
   S.busy = true;
@@ -340,7 +340,7 @@ function cupView() {
   const cs = cupState(); if (!cs) return '';
   const now = Date.now();
   if (cupHidden()) return drawPanel('copa', CUP_DRAW_AT(), `<div class="rows" style="margin-top:10px">${cs.rounds.map(R => `<div class="prow" style="cursor:default;grid-template-columns:1fr auto"><span>${R.name}</span><small class="mute">${fmtKick(R.at)}</small></div>`).join('')}</div>`);
-  return `<section class="panel"><div class="comph">${compLogo('copa', 56)}<div><h3>Copa</h3><small class="mute">Temporada ${D.Sx}</small></div></div><p class="small mute">Eliminatoria a partido único entre todos los equipos. Si hay empate, penaltis. Campeón: ${money(12)} y finalista: ${money(5)}. No cansa ni lesiona.</p>
+  return `<section class="panel"><div class="comph">${compLogo('copa', 56)}<div><h3>Copa</h3><small class="mute">Temporada ${D.Sx}</small></div></div><p class="small mute">Eliminatoria a partido único entre todos los equipos. Si hay empate, penaltis. Campeón: ${money(CUP_PRIZE(D.Sx).champ)} y finalista: ${money(CUP_PRIZE(D.Sx).final)}. No cansa ni lesiona.</p>
   ${cs.champ != null ? `<div class="champ" style="margin:12px 0">${prizeImg('copa', 110)}<div>${crest(teamByIdx(cs.champ), 48)}<h2>${esc(teamByIdx(cs.champ).name)}, campeón de copa</h2></div></div>` : ''}
   ${cs.rounds.map(R => `<div class="grp">${R.name} · ${fmtKick(R.at)}</div><div class="rows">${R.pairs.map(([h, a]) => {
     if (h === undefined || a === undefined) return `<div class="mrow" style="cursor:default"><span class="h"><span>Por decidir</span></span><span class="sc">–</span><span class="a"><span>Por decidir</span></span></div>`;
@@ -367,13 +367,13 @@ async function ensureDailyAuctions() {
   const pool = E.freeAgents(D.owned).filter(id => !used.has(id)).map(id => ({ id, o: ovrOf(id), a: E.age(E.player(id), D.Sx) }));
   const take = (list, n, kind, f = .7) => { let k = 0; for (const x of shuf(list)) { if (k >= n) break; if (used.has(x.id)) continue; used.add(x.id); out.push({ pid: x.id, seller: null, kind, min: E.r1(E.pval(x.id, D.Sx, 0) * f) }); k++; } };
   const byO = [...pool].sort((a, b) => b.o - a.o);
-  take(byO.slice(0, 40), 2, 'estrella');                                   // 2 cracks
-  take(pool.filter(x => x.o >= 76 && x.o <= 84), 3, 'titular');            // 3 de nivel medio
+  take(byO.slice(0, 40), 3, 'estrella');                                   // 3 cracks (desde el 10 dic 2026; antes 2)
+  take(pool.filter(x => x.o >= 76 && x.o <= 84), 4, 'titular');            // 4 de nivel medio (antes 3)
   take(pool.filter(x => x.a <= 21).sort((a, b) => b.o - a.o).slice(0, 40), 3, 'joven', .6);   // 3 promesas
   take(pool.filter(x => x.a >= 31 && x.o >= 78), 1, 'veterano', .5);       // 1 veterano barato
   take(pool.filter(x => x.o < 76), 1, 'ganga', .5);                        // 1 ganga
-  // 2 jugadores que vende la IA (de su fondo de armario)
-  shuf(D.teams.filter(t => !t.owner && t.squad.length > SQ_MIN && !Object.values(S.auctions).some(x => x.status === 'open' && x.seller === t.id))).slice(0, 2).forEach(t => {
+  // 4 jugadores que vende la IA (de su fondo de armario; antes 2)
+  shuf(D.teams.filter(t => !t.owner && t.squad.length > SQ_MIN && !Object.values(S.auctions).some(x => x.status === 'open' && x.seller === t.id))).slice(0, 4).forEach(t => {
     const sq = [...t.squad].sort((a, b) => ovrOf(b, t) - ovrOf(a, t)).slice(12).filter(id => !used.has(id)); if (!sq.length) return;
     const pid = shuf(sq)[0]; used.add(pid); out.push({ pid, seller: t.id, kind: 'ia', min: E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * .8) });
   });
@@ -401,28 +401,31 @@ async function bid(id) {
   toast('Pujas ' + money(amt2) + ' por ' + E.player(a.pid).name);
 }
 /* ---------- temporada: objetivos de la directiva, vitrina, muro y ofertas de la IA ---------- */
-const OBJ_PRIZE = { cash: 8, tok: 5 };
+const OBJ_PRIZE_S = Sx => Sx >= 2 ? { cash: 20, tok: 10 } : { cash: 8, tok: 5 }; // T2+: 20 M€ y 10 tokens (sí de Rifi, 10 dic 2026)
 const seasonDocs = Sx => D.all.filter(d => d.season === Sx);
+// equipos y jornadas de cada temporada: la actual con cfg.n; las pasadas, con lo que se jugó (T1: 8 equipos, 14 jornadas)
+const nOfS = Sx => Sx === D.Sx ? D.n : E.nOfDocs(seasonDocs(Sx), D.n), totOf = Sx => 2 * (nOfS(Sx) - 1);
 const seasonsPlayed = () => [...new Set(D.all.map(d => d.season))].sort((a, b) => a - b);
 // nivel de cada equipo al empezar la temporada (alineaciones de la primera jornada): fija el objetivo
 function expectedRanks(Sx) {
   const key = 'er' + Sx; if (D[key]) return D[key];
-  const d1 = seasonDocs(Sx).find(d => d.md === 1), str = new Array(D.n).fill(0);
+  const d1 = seasonDocs(Sx).find(d => d.md === 1), str = new Array(nOfS(Sx)).fill(0);
   if (d1 && d1.pre) d1.pre.forEach(p => p.side.forEach((sd, s) => { const ids = sd.xi.filter(Boolean); str[[p.h, p.a][s]] = ids.reduce((a, id) => a + (sd.p[id] ? sd.p[id][0] : 75), 0) / Math.max(1, ids.length); }));
   else D.teams.forEach((t, i) => { str[i] = teamAvg(t); });
   const rank = []; str.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v).forEach((o, k) => { rank[o.i] = k + 1; });
   return (D[key] = rank);
 }
 function objective(i, Sx) {
-  const exp = expectedRanks(Sx)[i], target = Math.min(D.n, exp + (exp <= 2 ? 1 : 2));
-  const docs = seasonDocs(Sx).filter(d => Date.now() >= d.at + LIVE), done = docs.length >= D.total;
-  const pos = docs.length ? E.table(D.n, docs).findIndex(r => r.t === i) + 1 : null;
+  const nS = nOfS(Sx); if (i >= nS) return { exp: null, target: null, txt: '', pos: null, done: true, met: false, onTrack: false }; // equipo que no existía esa temporada
+  const exp = expectedRanks(Sx)[i], target = Math.min(nS, exp + (exp <= 2 ? 1 : 2));
+  const docs = seasonDocs(Sx).filter(d => Date.now() >= d.at + LIVE), done = docs.length >= totOf(Sx);
+  const pos = docs.length ? E.table(nS, docs).findIndex(r => r.t === i) + 1 : null;
   return { exp, target, txt: target === 1 ? 'Ganar la liga' : `Terminar entre los ${target} primeros`, pos, done, met: done && pos <= target, onTrack: pos != null && pos <= target };
 }
 function objPrizes(i) {
   if (!D.teams[i] || !D.teams[i].owner) return { c: 0, t: 0 };
   const key = 'op' + i; if (D[key]) return D[key];
-  let c = 0, t = 0; for (const Sx of seasonsPlayed()) if (objective(i, Sx).met) { c += OBJ_PRIZE.cash; t += OBJ_PRIZE.tok; }
+  let c = 0, t = 0; for (const Sx of seasonsPlayed()) if (objective(i, Sx).met) { c += OBJ_PRIZE_S(Sx).cash; t += OBJ_PRIZE_S(Sx).tok; }
   return (D[key] = { c, t });
 }
 /* vitrina: títulos, premios individuales, medallas de la directiva y derbis ganados */
@@ -431,11 +434,11 @@ function trophies(i) {
   const key = 'tr' + i; if (D[key]) return D[key];
   const out = [], now = Date.now();
   for (const Sx of seasonsPlayed()) {
-    const docs = seasonDocs(Sx).filter(d => now >= d.at + LIVE), full = docs.length >= D.total;
-    if (full && E.table(D.n, docs)[0].t === i) out.push({ k: 'liga', Sx });
-    const R = E.cupBracket(D.n, S.cfg.seed + ':' + Sx).rounds, cf = S.cup['s' + Sx + '-r' + (R - 1)];
+    const docs = seasonDocs(Sx).filter(d => now >= d.at + LIVE), full = docs.length >= totOf(Sx);
+    if (full && E.table(nOfS(Sx), docs)[0].t === i) out.push({ k: 'liga', Sx });
+    const R = E.cupBracket(nOfS(Sx), S.cfg.seed + ':' + Sx).rounds, cf = S.cup['s' + Sx + '-r' + (R - 1)];
     if (cf && now >= cf.at + LIVE && E.cupWinner(cf, 0) === i) out.push({ k: 'copa', Sx });
-    const clf = S.cl['s' + Sx + '-r4']; if (clf && now >= clf.at + LIVE && E.cupWinner(clf, 0) === i) out.push({ k: 'champions', Sx });
+    const clf = S.cl['s' + Sx + '-r4']; if (i < nOfS(Sx) && clf && now >= clf.at + LIVE && E.cupWinner(clf, 0) === i) out.push({ k: 'champions', Sx });
     if (full) {
       const g = {}, apps = {}, rs = {}, teamOf = {};
       for (const d of docs) for (const m of d.m) {
@@ -444,7 +447,7 @@ function trophies(i) {
       }
       const top = Object.entries(g).sort((a, b) => b[1] - a[1])[0];
       if (top && teamOf[top[0]] === i) out.push({ k: 'bota', Sx, p: top[0], n: top[1] });
-      const best = Object.keys(apps).filter(p => apps[p] >= D.total / 2).map(p => [p, rs[p] / apps[p]]).sort((a, b) => b[1] - a[1])[0];
+      const best = Object.keys(apps).filter(p => apps[p] >= totOf(Sx) / 2).map(p => [p, rs[p] / apps[p]]).sort((a, b) => b[1] - a[1])[0];
       if (best && teamOf[best[0]] === i) out.push({ k: 'balon', Sx, p: best[0], n: best[1] });
     }
     if (D.teams[i].owner && objective(i, Sx).met) out.push({ k: 'medalla', Sx });
@@ -461,8 +464,8 @@ function vitrinaHTML(i) {
 function objectiveHTML() {
   if (!D.my) return '';
   const o = objective(D.myIdx, D.Sx);
-  const st = o.done ? (o.met ? `<b class="pos-amt">¡Cumplido!</b> +${money(OBJ_PRIZE.cash)} y +${OBJ_PRIZE.tok} tokens` : '<b class="neg-amt">No cumplido</b>. La directiva espera más la próxima temporada.') : o.pos ? `Vas ${o.pos}º · ${o.onTrack ? '<b class="pos-amt">dentro del objetivo</b>' : '<b class="neg-amt">fuera del objetivo</b>'}` : 'Empieza la temporada.';
-  return `<section class="panel obj">${prizeImg('medalla', 64)}<div><h3>${hI('diana')}Objetivo de la directiva</h3><p class="objt">${o.txt}</p><p class="small mute">${st}${o.done ? '' : ` · Premio: ${money(OBJ_PRIZE.cash)} y ${OBJ_PRIZE.tok} ${IC.gem}`}</p></div></section>`;
+  const st = o.done ? (o.met ? `<b class="pos-amt">¡Cumplido!</b> +${money(OBJ_PRIZE_S(D.Sx).cash)} y +${OBJ_PRIZE_S(D.Sx).tok} tokens` : '<b class="neg-amt">No cumplido</b>. La directiva espera más la próxima temporada.') : o.pos ? `Vas ${o.pos}º · ${o.onTrack ? '<b class="pos-amt">dentro del objetivo</b>' : '<b class="neg-amt">fuera del objetivo</b>'}` : 'Empieza la temporada.';
+  return `<section class="panel obj">${prizeImg('medalla', 64)}<div><h3>${hI('diana')}Objetivo de la directiva</h3><p class="objt">${o.txt}</p><p class="small mute">${st}${o.done ? '' : ` · Premio: ${money(OBJ_PRIZE_S(D.Sx).cash)} y ${OBJ_PRIZE_S(D.Sx).tok} ${IC.gem}`}</p></div></section>`;
 }
 /* prensa de la liga: noticias que publica el bot (imágenes de los medios ficticios y crónicas en texto) */
 const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
@@ -483,22 +486,26 @@ function muroHTML(limit) {
   ${S.canWrite && D.my ? `<div class="muro-f"><input type="text" id="muro-txt" maxlength="180" placeholder="Pica a tus amigos…" aria-label="Mensaje"><button class="btn sm y" data-act="muro">Enviar</button></div>` : ''}
   <ul class="muro">${msgs.map(x => { const t = S.teams[x.team]; return `<li>${t ? crest(t, 30) : ''}<div><b>${esc(t ? t.name : 'Míster')}</b> <small class="mute">${ago(x.t)}</small><p>${esc(x.txt)}</p></div></li>`; }).join('') || '<li class="mute small">Nadie ha escrito todavía. Rompe el hielo.</li>'}</ul></section>`;
 }
-/* ofertas de la IA por tus estrellas: como mucho una al día por equipo, caduca en 24 h */
+/* ofertas de la IA por tus jugadores: hasta 2 al día por equipo (una por tus 8 mejores y otra por el resto), caducan en 24 h.
+   Desde el 10 dic 2026 (sí de Rifi): 80 % cada una y entre 1,0 y 1,4 veces su valor (antes 1 al día, 55 % y 1,15-1,5). */
 async function ensureAiOffers() {
   if (!D || !S.canWrite) return;
   const day = today(); S.aiOffDone = S.aiOffDone || {};
   for (const t of D.teams) {
     if (!t.owner) continue;
-    const id = 'ai-' + day + '-' + t.id; if (S.offers[id] || S.aiOffDone[id]) continue;
-    S.aiOffDone[id] = 1;
-    const r = E.rng(id); if (r() > .55) continue;
-    // un club de la IA con dinero va a por el mejor jugador tuyo que pueda pagar (entre tus 8 mejores)
-    const buyers = D.teams.filter(x => !x.owner && x.squad.length < SQ_MAX).map(x => ({ x, cash: D.fin(x.idx).cash })).sort((a, b) => b.cash - a.cash).slice(0, 3); if (!buyers.length) continue;
-    const { x: buyer, cash } = buyers[Math.floor(r() * buyers.length)], mult = 1.15 + r() * .35;
-    const cand = t.squad.filter(pid => !espOf(pid)).map(pid => ({ pid, o: ovrOf(pid, t), price: E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * mult) })).sort((a, b) => b.o - a.o).slice(0, 8).filter(c => c.price <= cash * .8);
-    if (!cand.length) continue;
-    const { pid, price } = cand[0];
-    await S.db.doc('ofertas/' + id).set({ id, from: buyer.id, to: t.id, pid, price, status: 'pend', t: Date.now(), ai: true, exp: Date.now() + DAY });
+    for (const slot of ['', '-b']) {
+      const id = 'ai-' + day + '-' + t.id + slot; if (S.offers[id] || S.aiOffDone[id]) continue;
+      S.aiOffDone[id] = 1;
+      const r = E.rng(id); if (r() > .8) continue;
+      const buyers = D.teams.filter(x => !x.owner && x.squad.length < SQ_MAX).map(x => ({ x, cash: D.fin(x.idx).cash })).sort((a, b) => b.cash - a.cash).slice(0, 3); if (!buyers.length) continue;
+      const { x: buyer, cash } = buyers[Math.floor(r() * buyers.length)], mult = 1 + r() * .4;
+      const pend = new Set(Object.values(S.offers).filter(o => o.status === 'pend').map(o => o.pid));
+      const all = t.squad.filter(pid => !espOf(pid) && !pend.has(pid)).map(pid => ({ pid, o: ovrOf(pid, t), price: E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * mult) })).sort((a, b) => b.o - a.o);
+      const cand = (slot ? all.slice(8) : all.slice(0, 8)).filter(c => c.price <= cash * .8);
+      if (!cand.length) continue;
+      const { pid, price } = slot ? cand[Math.floor(r() * cand.length)] : cand[0];
+      await S.db.doc('ofertas/' + id).set({ id, from: buyer.id, to: t.id, pid, price, status: 'pend', t: Date.now(), ai: true, exp: Date.now() + DAY });
+    }
   }
 }
 
@@ -523,7 +530,7 @@ function clSetup() {
   if (!qual) {
     // temporada 2+: los primeros de la anterior; temporada 1: equipos de amigos y, si faltan, los más fuertes de la IA
     const prev = D.all.filter(d => d.season === D.Sx - 1);
-    if (D.Sx > 1 && prev.length) qual = E.table(D.n, prev).slice(0, q).map(r => r.t);
+    if (D.Sx > 1 && prev.length) qual = E.table(nOfS(D.Sx - 1), prev).slice(0, q).map(r => r.t);
     else qual = D.teams.map((t, i) => ({ i, h: t.owner ? 1 : 0, a: teamAvg(t) })).sort((x, y) => y.h - x.h || y.a - x.a).slice(0, q).map(x => x.i);
     lvl = Math.round(qual.reduce((a, i) => a + teamAvg(D.teams[i]), 0) / qual.length);
   }
@@ -563,12 +570,13 @@ const finSides = doc => { const champ = E.cupWinner(doc, 0), m = doc.m[0]; retur
 function cupMoney(i) {
   let v = 0;
   for (let Sx = 1; Sx <= D.Sx; Sx++) {
-    const R = E.cupBracket(D.n, S.cfg.seed + ':' + Sx).rounds, f = S.cup['s' + Sx + '-r' + (R - 1)]; if (!finDone(f)) continue;
+    const R = E.cupBracket(nOfS(Sx), S.cfg.seed + ':' + Sx).rounds, f = S.cup['s' + Sx + '-r' + (R - 1)]; if (!finDone(f)) continue;
     const r = finSides(f), P = CUP_PRIZE(Sx); if (r.champ === i) v += P.champ; else if (r.finalist === i) v += P.final;
   }
   return v;
 }
-function clSeasons(i, f) { let v = 0; for (let Sx = 1; Sx <= D.Sx; Sx++) for (let r = 0; r < 5; r++) { const doc = S.cl['s' + Sx + '-r' + r]; if (doc && doc.m && Date.now() >= doc.at + LIVE) v += f(doc, r, Sx); } return v; }
+// ojo: en cada temporada los clubes europeos llevan idx = n + k; con el n de esa temporada (T1: 8) no se confunden con los equipos nuevos t8-t13
+function clSeasons(i, f) { let v = 0; for (let Sx = 1; Sx <= D.Sx; Sx++) { if (i >= nOfS(Sx)) continue; for (let r = 0; r < 5; r++) { const doc = S.cl['s' + Sx + '-r' + r]; if (doc && doc.m && Date.now() >= doc.at + LIVE) v += f(doc, r, Sx); } } return v; }
 function clMoney(i) {
   return clSeasons(i, (doc, r) => {
     let v = 0; doc.m.forEach(m => { if ((m.h === i && m.hg > m.ag) || (m.a === i && m.ag > m.hg)) v += CL_PRIZE.win; });
@@ -655,36 +663,36 @@ function aiBids(a) {
     if (t.owner || a.seller === t.id) return; // con la plantilla llena también puja: si gana, libera a su peor jugador de esa línea (aiMakeRoom)
     const r = E.rng('aib' + a.id + t.id)();
     const same = t.squad.filter(id => E.player(id).pos === p.pos).map(id => ovrOf(id, t)).sort((x, y) => y - x);
-    const need = same.length < 2 || o >= (same[0] || 0) ? .55 : o > (same[1] || 0) ? .3 : .08;
+    const need = same.length < 2 || o >= (same[0] || 0) ? .7 : o > (same[1] || 0) ? .45 : .2; // desde el 10 dic 2026 (antes .55/.3/.08)
     if (r > need) return;
     const amt = E.r1(a.min * (1.05 + (need - r) / need * .5)), cash = D.fin(i).cash;
-    if (amt > cash * .5) return;
+    if (amt > cash * .6) return; // antes .5
     out.push({ team: t.id, amt, ai: true, t: 0 });
   });
-  return out.sort((x, y) => y.amt - x.amt).slice(0, 1);
+  return out.sort((x, y) => y.amt - x.amt).slice(0, 2); // hasta 2 clubes de la IA (antes 1)
 }
 
 
 /* ---------- sobres: premios al azar con tokens o dinero del juego (nunca dinero real) ---------- */
 const PACKS = {
   bronce: { name: 'Sobre Bronce', n: 1, note: '1 gratis al día', cost: null },
-  plata: { name: 'Sobre Plata', n: 2, note: '3 tokens', cost: { tok: 3 } },
-  oro: { name: 'Sobre Oro', n: 3, note: '8 tokens o 15 M€ · máx. 2 por semana', cost: { tok: 8, cash: 15 } },
-  icono: { name: 'Sobre Icono', n: 1, note: '30 tokens · máx. 1 por semana · héroe o leyenda seguro', cost: { tok: 30 } }
+  plata: { name: 'Sobre Plata', n: 2, note: '1 gratis al día · 3 tokens', cost: { tok: 3 } },
+  oro: { name: 'Sobre Oro', n: 3, note: '8 tokens o 15 M€ · máx. 3 por semana', cost: { tok: 8, cash: 15 } },
+  icono: { name: 'Sobre Icono', n: 1, note: '25 tokens · máx. 2 por semana · héroe o leyenda seguro', cost: { tok: 25 } }
 };
-const PACK_K = ['bronce', 'plata', 'oro', 'icono'], ICON_COST = 30, ICON_LEY = .15; // Sobre Icono: 85 % héroe, 15 % leyenda (sí de Rifi, 9 dic 2026)
+const PACK_K = ['bronce', 'plata', 'oro', 'icono'], ICON_COST = 25, ICON_LEY = .15, GOLD_WEEK = 3, ICON_WEEK = 2, LEY_S = 2, CRACK_S = 2; // Sobre Icono 85 % héroe / 15 % leyenda; desde el 10 dic 2026: 25 tokens y 2 por semana, oro 3 por semana, 2 leyendas y 2 cracks de oro por temporada
 const PACK_ODDS = {
   bronce: [['Jugador de 65-74', 40], ['1-3 M€', 35], ['1 token', 25]],
   plata: [['Jugador de 75-82', 35], ['Promesa joven (≤21)', 15], ['3-6 M€', 25], ['2 tokens', 10], ['Bono (forma, cura o entreno)', 15]],
-  oro: [['1º premio: jugador de 80-85', 85.5], ['1º premio: CRACK de 86+ (1 por temporada)', 4.5], ['1º premio: HÉROE (84-89)', 8], ['1º premio: LEYENDA (88-96, 1 por temporada)', 2], ['Otros: jugador de 76-84', 30], ['Otros: 6-12 M€', 30], ['Otros: 3-4 tokens', 15], ['Otros: bono', 25]],
-  icono: [['HÉROE (84-89)', 85], ['LEYENDA (88-96)', 15], ['Si ya tienes el máximo de uno (3 héroes o 2 leyendas), sale el otro', '']]
+  oro: [['1º premio: jugador de 80-85', 76], ['1º premio: CRACK de 86+ (2 por temporada)', 8], ['1º premio: HÉROE (84-89)', 12], ['1º premio: LEYENDA (88-96, 2 por temporada)', 4], ['Otros: jugador de 76-84', 30], ['Otros: 6-12 M€', 30], ['Otros: 3-4 tokens', 15], ['Otros: bono', 25]],
+  icono: [['HÉROE (84-89)', 85], ['LEYENDA (88-96)', 15], ['Si ya tienes el máximo de uno (5 héroes o 3 leyendas), sale el otro', '']]
 };
 const ITEM_N = { forma: 'Bono de forma', cura: 'Bono de curación', entreno: 'Entreno extra' };
 const rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
 const wpick = list => { const tot = list.reduce((a, x) => a + x[1], 0); let r = rnd() * tot; for (const x of list) { r -= x[1]; if (r <= 0) return x[0]; } return list[list.length - 1][0]; };
 const isoWeek = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return d.getFullYear() + '-W' + (1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7)); };
-const packState = t => { const pk = t.packs || {}; return { freeOk: pk.free !== today(), goldLeft: 2 - (pk.week === isoWeek() ? pk.gold || 0 : 0), iconLeft: 1 - (pk.iweek === isoWeek() ? pk.icon || 0 : 0), crackUsed: pk.crack === D.Sx }; };
-// qué puede salir hoy en un Sobre Icono (topes: 3 héroes y 2 leyendas; y que quede alguno libre)
+const packState = t => { const pk = t.packs || {}; return { freeOk: pk.free !== today(), freePOk: pk.freeP !== today(), goldLeft: GOLD_WEEK - (pk.week === isoWeek() ? pk.gold || 0 : 0), iconLeft: ICON_WEEK - (pk.iweek === isoWeek() ? pk.icon || 0 : 0), crackUsed: pk.crack === D.Sx && (pk.crackN || 1) >= CRACK_S, leyUsed: pk.leyS === D.Sx && (pk.leyN || 1) >= LEY_S }; };
+// qué puede salir hoy en un Sobre Icono (topes: ESP_MAX héroes y leyendas; y que quede alguno libre)
 const iconCan = t => ({ her: espCount(t, 'her') < ESP_MAX.her && espFree('her').length > 0, ley: espCount(t, 'ley') < ESP_MAX.ley && espFree('ley').length > 0 });
 function rollPack(kind, used) {
   const t = D.my, st = packState(t), inAuc = new Set(Object.values(S.auctions).filter(a => a.status === 'open').map(a => a.pid)), pool = E.freeAgents(D.owned).filter(id => !used.has(id) && !inAuc.has(id)).map(id => ({ id, o: ovrOf(id), a: E.age(E.player(id), D.Sx) }));
@@ -700,11 +708,11 @@ function rollPack(kind, used) {
     const x = ok[k] ? espPick(k) : null; out.push(x || { k: 'tokens', v: ICON_COST }); // si no queda ninguno, devuelve los tokens
   }
   if (kind === 'oro') {
-    const rr = rnd(), full = t.squad.length >= SQ_MAX, legOk = !full && (t.packs || {}).leyS !== D.Sx && espCount(t, 'ley') < ESP_MAX.ley, herOk = !full && espCount(t, 'her') < ESP_MAX.her;
-    // desde el 9 dic 2026: leyenda 2 % (antes 0,5) y héroe 8 % (antes 3)
-    const sp = rr < .02 ? (legOk ? espPick('ley') : null) : rr < .10 && herOk ? espPick('her') : null;
+    const rr = rnd(), full = t.squad.length >= SQ_MAX, legOk = !full && !st.leyUsed && espCount(t, 'ley') < ESP_MAX.ley, herOk = !full && espCount(t, 'her') < ESP_MAX.her;
+    // desde el 10 dic 2026: leyenda 4 %, héroe 12 % y crack 8 % (antes 2, 8 y 4,5)
+    const sp = rr < .04 ? (legOk ? espPick('ley') : null) : rr < .16 && herOk ? espPick('her') : null;
     const crackOk = !st.crackUsed && pool.some(x => x.o >= 86 && !used.has(x.id)); // si no hay ningún crack libre, sale un 80-85 (no dinero)
-    out.push(sp || (crackOk && rnd() < .05 ? player(x => x.o >= 86, 'crack') : player(x => x.o >= 80 && x.o <= 85)));
+    out.push(sp || (crackOk && rnd() < .08 / .84 ? player(x => x.o >= 86, 'crack') : player(x => x.o >= 80 && x.o <= 85)));
     for (let i = 0; i < 2; i++) out.push(wpick([[() => player(x => x.o >= 76 && x.o <= 84), 30], [() => cash(6, 12), 30], [() => ({ k: 'tokens', v: 3 + Math.floor(rnd() * 2) }), 15], [item, 25]])());
   }
   return out;
@@ -713,26 +721,27 @@ async function openPack(kind, pay) {
   const t = D.my, P = PACKS[kind]; if (!t || !P || S.opening) return;
   const st = packState(t);
   const vale = ((t.packs || {}).vale || {})[kind] || 0;
-  if (pay === 'vale' ? !vale : kind === 'bronce' ? pay !== 'free' : !(P.cost && P.cost[pay])) return; // solo formas de pago válidas para ese sobre
+  if (pay === 'vale' ? !vale : kind === 'bronce' ? pay !== 'free' : kind === 'plata' && pay === 'free' ? false : !(P.cost && P.cost[pay])) return; // solo formas de pago válidas para ese sobre
   if (kind === 'bronce' && !st.freeOk) return toast('Ya has abierto tu sobre gratis de hoy');
-  if (kind === 'oro' && pay !== 'vale' && st.goldLeft <= 0) return toast('Ya has abierto 2 sobres de oro esta semana');
+  if (kind === 'plata' && pay === 'free' && !st.freePOk) return toast('Ya has abierto tu Sobre Plata gratis de hoy');
+  if (kind === 'oro' && pay !== 'vale' && st.goldLeft <= 0) return toast('Ya has abierto ' + GOLD_WEEK + ' sobres de oro esta semana');
   if (kind === 'icono') {
-    if (st.iconLeft <= 0) return toast('Ya has abierto tu Sobre Icono de esta semana');
+    if (st.iconLeft <= 0) return toast('Ya has abierto tus ' + ICON_WEEK + ' Sobres Icono de esta semana');
     if (t.squad.length >= SQ_MAX) return toast(`Tienes la plantilla llena (${SQ_MAX}): haz hueco antes de abrirlo`);
-    const ok = iconCan(t); if (!ok.her && !ok.ley) return toast('Ya tienes el máximo de héroes (3) y leyendas (2)');
+    const ok = iconCan(t); if (!ok.her && !ok.ley) return toast(`Ya tienes el máximo de héroes (${ESP_MAX.her}) y leyendas (${ESP_MAX.ley})`);
   }
   if (pay === 'tok' && D.tok(D.myIdx) < P.cost.tok) return toast('No tienes tokens suficientes');
   if (pay === 'cash' && D.fin(D.myIdx).cash < P.cost.cash) return toast('No tienes dinero suficiente');
   S.opening = true;
   try {
     const prizes = rollPack(kind, new Set()); let squad = [...t.squad], led = t.ledger || [], tok = t.tok || [], items = { ...(t.items || {}) }, baul = [...(t.baul || [])];
-    const pk = { ...(t.packs || {}) }; if (kind === 'bronce') pk.free = today(); if (kind === 'oro' && pay !== 'vale') { pk.gold = (pk.week === isoWeek() ? pk.gold || 0 : 0) + 1; pk.week = isoWeek(); }
+    const pk = { ...(t.packs || {}) }; if (kind === 'bronce') pk.free = today(); if (kind === 'plata' && pay === 'free') pk.freeP = today(); if (kind === 'oro' && pay !== 'vale') { pk.gold = (pk.week === isoWeek() ? pk.gold || 0 : 0) + 1; pk.week = isoWeek(); }
     if (kind === 'icono') { pk.icon = (pk.iweek === isoWeek() ? pk.icon || 0 : 0) + 1; pk.iweek = isoWeek(); }
     if (pay === 'vale') pk.vale = { ...(pk.vale || {}), [kind]: vale - 1 };
     if (pay === 'tok') tok = tokAdd({ tok }, -P.cost.tok, P.name);
     if (pay === 'cash') led = ledgerAdd({ ledger: led }, -P.cost.cash, P.name);
     for (const x of prizes) {
-      if (x.k === 'jugador') { if (x.tag === 'crack') pk.crack = D.Sx; if (x.tag === 'ley') pk.leyS = D.Sx; if (squad.length >= SQ_MAX && baul.length < BAUL_MAX) { baul.push({ pid: x.pid, t: Date.now(), src: P.name }); x.baul = 1; } else if (squad.length >= SQ_MAX) { x.sold = E.r1(E.pval(x.pid, D.Sx, 0) * .8); led = ledgerAdd({ ledger: led }, x.sold, 'Sobre (plantilla y baúl llenos): ' + E.player(x.pid).name); } else { squad.push(x.pid); led = ledgerAdd({ ledger: led }, 0, 'Sobre: ' + E.player(x.pid).name); } }
+      if (x.k === 'jugador') { if (x.tag === 'crack') { pk.crackN = (pk.crack === D.Sx ? pk.crackN || 1 : 0) + 1; pk.crack = D.Sx; } if (x.tag === 'ley') { pk.leyN = (pk.leyS === D.Sx ? pk.leyN || 1 : 0) + 1; pk.leyS = D.Sx; } if (squad.length >= SQ_MAX && baul.length < BAUL_MAX) { baul.push({ pid: x.pid, t: Date.now(), src: P.name }); x.baul = 1; } else if (squad.length >= SQ_MAX) { x.sold = E.r1(E.pval(x.pid, D.Sx, 0) * .8); led = ledgerAdd({ ledger: led }, x.sold, 'Sobre (plantilla y baúl llenos): ' + E.player(x.pid).name); } else { squad.push(x.pid); led = ledgerAdd({ ledger: led }, 0, 'Sobre: ' + E.player(x.pid).name); } }
       if (x.k === 'dinero') led = ledgerAdd({ ledger: led }, x.v, P.name + ': premio');
       if (x.k === 'tokens') tok = tokAdd({ tok }, x.v, P.name);
       if (x.k === 'bono') items[x.it] = (items[x.it] || 0) + 1;
@@ -767,7 +776,7 @@ function packsView() {
   const t = D.my, st = packState(t), it = t.items || {};
   const card = k => { const P = PACKS[k]; let btns = '';
     if (k === 'bronce') btns = `<button class="btn y" data-act="pack" data-arg="bronce:free" ${st.freeOk ? '' : 'disabled'}>${st.freeOk ? 'Abrir gratis' : 'Mañana otro'}</button>`;
-    if (k === 'plata') btns = `<button class="btn y" data-act="pack" data-arg="plata:tok">Abrir · 3 ${IC.gem}</button>`;
+    if (k === 'plata') btns = (st.freePOk ? `<button class="btn y" data-act="pack" data-arg="plata:free">Abrir gratis</button>` : '') + `<button class="btn${st.freePOk ? '' : ' y'}" data-act="pack" data-arg="plata:tok">Abrir · 3 ${IC.gem}</button>`;
     if (k === 'icono') { const ok = iconCan(t), why = st.iconLeft <= 0 ? 'Vuelve la semana que viene' : t.squad.length >= SQ_MAX ? 'Plantilla llena' : !ok.her && !ok.ley ? 'Ya tienes el máximo' : ''; btns = why ? `<button class="btn" disabled>${why}</button>` : `<button class="btn y" data-act="pack" data-arg="icono:tok">Abrir · ${ICON_COST} ${IC.gem}</button>`; }
     if (k === 'oro') btns = st.goldLeft > 0 ? `<button class="btn y" data-act="pack" data-arg="oro:tok">8 ${IC.gem}</button><button class="btn" data-act="pack" data-arg="oro:cash">${money(15)}</button>` : '<button class="btn" disabled>Vuelve la semana que viene</button>';
     const nv = ((t.packs || {}).vale || {})[k] || 0; if (nv > 0) btns = `<button class="btn y" data-act="pack" data-arg="${k}:vale">Abrir con vale (${nv})</button>` + btns;
@@ -824,10 +833,10 @@ function rulWheel(rot, big, fast) {
     <img class="rl-hub" src="${rulImg(2)}" alt=""><img class="rl-ptr"${big ? ' id="rl-ptr"' : ''} src="${rulImg(1)}" alt=""></div>`;
 }
 /* ---------- recompensas de hoy: todo lo gratis del día en un sitio, para que nadie se lo deje ---------- */
-// token diario: 1 al día y 3 el séptimo día seguido (la racha se pierde si un día no entras)
-const dailyTok = streak => streak % 7 === 0 ? 3 : 1;
+// token diario (la racha se pierde si un día no entras)
+const dailyTok = streak => streak % 7 === 0 ? 10 : 2; // desde el 10 dic 2026 (sí de Rifi): 2 al día y el 7.º día 10 + un vale de Sobre Oro (antes 1 y 3)
 const streakNow = t => { const d = t.daily || {}; return d.d === today() ? d.streak || 1 : d.d === yesterday() ? (d.streak || 0) + 1 : 1; };
-const streakTxt = (st, got) => { const k = ((st - 1) % 7) + 1, left = 7 - k; return `Racha: día ${k} de 7${got ? '' : ` (hoy +${dailyTok(st)})`}. ${left ? `Dentro de ${left} día${left > 1 ? 's' : ''} seguido${left > 1 ? 's' : ''}: +3.` : 'Hoy toca el premio gordo: +3.'}`; };
+const streakTxt = (st, got) => { const k = ((st - 1) % 7) + 1, left = 7 - k; return `Racha: día ${k} de 7${got ? '' : ` (hoy +${dailyTok(st)})`}. ${left ? `Dentro de ${left} día${left > 1 ? 's' : ''} seguido${left > 1 ? 's' : ''}: +10 y un Sobre Oro gratis.` : 'Hoy toca el premio gordo: +10 y un Sobre Oro gratis.'}`; };
 // cuánto da cada instalación y en cuántas temporadas se paga (14 jornadas, 7 en casa)
 function facIncHTML(k, l, cost) {
   const inc = E.FAC_INC[k]; if (!inc) return '';
@@ -857,6 +866,7 @@ function dailyList(t) {
     { k: 'tok', ico: '💎', n: 'Token diario' + (tokDone ? '' : ' · +' + dailyTok(st)), d: streakTxt(st, tokDone), done: tokDone, act: 'daily', arg: '', btn: 'Recoger' },
     { k: 'kit', ico: '🎁', n: 'Botiquín', d: `+${KIT_DAY.forma} bonos de forma ⚡ y +${KIT_DAY.cura} curación ✚`, done: t.botiq === today(), act: 'botiq', arg: '', btn: 'Recoger' },
     { k: 'pack', ico: '🃏', n: 'Sobre bronce gratis', d: 'Jugador, dinero o un token', done: !packState(t).freeOk, act: 'pack', arg: 'bronce:free', btn: 'Abrir' },
+    { k: 'packp', ico: '🥈', n: 'Sobre plata gratis', d: '2 premios: jugador de 75-82, promesa, dinero, tokens o bono', done: !packState(t).freePOk, act: 'pack', arg: 'plata:free', btn: 'Abrir' },
     { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
     { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' },
     ...linTodo(t)
@@ -939,7 +949,7 @@ async function rulSpin(how) {
 }
 
 /* ---------- cartas especiales: Leyendas y Héroes ---------- */
-const ESP_N = { ley: 'Leyenda', her: 'Héroe' }, ESP_MAX = { ley: 2, her: 3 }, ESP_MIN = { ley: 60, her: 30 };
+const ESP_N = { ley: 'Leyenda', her: 'Héroe' }, ESP_MAX = { ley: 3, her: 5 }, ESP_MIN = { ley: 60, her: 30 };
 const espOf = id => E.espOf(id);
 const espCount = (t, k) => (t && t.squad || []).filter(id => espOf(id) === k).length;
 const espFull = (t, id) => { const k = espOf(id); return !!k && espCount(t, k) >= ESP_MAX[k]; };
@@ -1012,6 +1022,34 @@ async function espClaim(arg) {
   if (!(await lockPlayer(pid))) return toast('Inténtalo en unos segundos');
   await saveTeam(t.id, { squad: [...t.squad, pid], esp: { ...(t.esp || {}), [key]: pid }, ledger: ledgerAdd(t, 0, 'Premio de campeón: ' + E.player(pid).name) });
   S.modal = { type: 'espwin', pid }; render();
+}
+
+/* ampliación de la liga (sí de Rifi, 10 dic 2026): en la T2 la Liga de los Panas pasa de 8 a 14 equipos, a ida y vuelta.
+   Una sola vez, antes de la primera jornada de la T2: crea t8-t13 para la IA con plantillas de jugadores inventados
+   (once de ~85-86, como la parte baja de los 8 que ya había) y después pone n = 14. Quien coja uno recibe la bienvenida. */
+const EXPAND = { seed: '8qq2bt7z', season: 2, from: 8, n: 14, lvl: [84, 84.5, 85, 85, 85.5, 86] };
+const WELCOME = { cash: 120, tok: 15 };
+const NEW_POS = ['POR', 'POR', 'DFC', 'DFC', 'DFC', 'DFC', 'LD', 'LD', 'LI', 'LI', 'MCD', 'MCD', 'MC', 'MC', 'MC', 'MCO', 'ED', 'EI', 'EI', 'DC', 'DC', 'DC'];
+function newSquad(k, lvl) { // 22 jugadores inventados: el primero de cada puesto, titular (~lvl+1); los demás, ~lvl-4
+  const r = E.rng('nuevo' + EXPAND.seed + k), seen = {};
+  return NEW_POS.map((pos, j) => { const first = !seen[pos]; seen[pos] = 1; return 'e-' + EXPAND.season + '-N' + k + '-' + pos + '-' + j + '-' + Math.round(lvl + (first ? 1 : -4) + (r() * 4 - 2)); });
+}
+async function ensureExpand() {
+  const c = S.cfg;
+  if (!c || !c.started || !S.canWrite || c.seed !== EXPAND.seed || c.season !== EXPAND.season || c.n !== EXPAND.from) return false;
+  if (Object.values(S.jor).some(d => d && d.season === EXPAND.season) || Date.now() >= c.firstKick - 60000) return false;
+  if (ensureExpand.t && Date.now() - ensureExpand.t < 60000) return false; ensureExpand.t = Date.now();
+  const ref = S.db.doc('liga/config'), l = await ref.acquire({ holder: S.me || 'x', ttlMs: 20000 }); if (!l.acquired) return false;
+  const cf = (await ref.get()).data(); if (!cf || cf.n !== EXPAND.from || cf.season !== EXPAND.season) return false;
+  const used = new Set(Object.values(S.teams).map(t => t && t.name));
+  const pool = AI_NAMES.map((x, i) => [x, COLORS[i]]).sort((a, b) => E.hash(c.seed + a[0][0]) - E.hash(c.seed + b[0][0])).slice(EXPAND.from).filter(([[nm]]) => !used.has(nm));
+  for (let i = EXPAND.from; i < EXPAND.n; i++) {
+    const k = i - EXPAND.from + 1, tref = S.db.doc('equipos/t' + i); if ((await tref.get()).data()) continue;
+    const [[nm, sh], col] = pool[k - 1];
+    await write('equipos/t' + i, () => tref.set({ id: 't' + i, idx: i, name: nm, short: sh, colors: col, owner: null, squad: newSquad(k, EXPAND.lvl[k - 1]), lineup: null, tac: { ment: 'equ', press: 'med', est: 'mix' }, xp: {}, stadium: 0, ledger: [], lastTrain: '', lastScout: '', scouts: 0, nuevo: EXPAND.season }));
+  }
+  await write('liga/config', () => ref.update({ n: EXPAND.n, expanded: { from: EXPAND.from, season: EXPAND.season, t: Date.now() } }));
+  return true;
 }
 
 /* fin de temporada: un día de descanso y la siguiente arranca sola */
@@ -1313,7 +1351,7 @@ const HELP = [
   ['⚡', 'Bono de forma', 'Deja a un jugador al 100 % para la próxima jornada de liga. Te dan 2 cada día en el botiquín. Sin bono cuesta 2 tokens.'],
   ['✚', 'Curación', 'Un lesionado vuelve para el próximo partido. Te dan 1 cada día. Sin bono cuesta 4 tokens.'],
   ['🏋', 'Entrenamiento', 'Una sesión gratis al día: da experiencia y los jugadores suben de media. La ciudad deportiva da más.'],
-  ['🃏', 'Sobres', 'Jugadores, dinero, tokens o bonos. Uno de bronce gratis al día. Con la plantilla llena (25), el jugador va al baúl.'],
+  ['🃏', 'Sobres', 'Jugadores, dinero, tokens o bonos. Uno de bronce y uno de plata gratis al día. Con la plantilla llena (25), el jugador va al baúl.'],
   ['🧳', 'Baúl', 'Hasta 3 jugadores de sobres esperando 72 h: fíchalo haciendo hueco o véndelo al 80 %. Si no decides, se vende solo.'],
   ['🔨', 'Subastas', 'Pujan tus amigos y la IA. La puja de último minuto alarga 1 minuto. Si nadie puja, el jugador se queda contigo.'],
   ['🔄', 'Rotación automática', 'Si un titular baja del 80 %, entra el suplente más descansado que rinda más en su puesto. Se puede apagar en Inicio.']
@@ -1356,7 +1394,8 @@ async function claim(id) {
   try {
     const l = await ref.acquire({ holder: S.me, ttlMs: 8000 }); if (!l.acquired) return toast('Otro mánager lo está cogiendo, prueba otro');
     const snap = await ref.get(); if (snap.data()?.owner) return toast('Ese equipo ya tiene dueño');
-    await saveTeam(id, { owner: S.me, lineup: null });
+    const nw = snap.data()?.nuevo && !snap.data()?.welcome, t0 = snap.data() || {};
+    await saveTeam(id, { owner: S.me, lineup: null, ...(nw ? { welcome: Date.now(), ledger: ledgerAdd(t0, WELCOME.cash, 'Bienvenida a la liga'), tok: tokAdd(t0, WELCOME.tok, 'Bienvenida a la liga') } : {}) });
     S.view = 'inicio'; S.tutoSeen = false;
   } catch (e) { console.warn(e); }
 }
@@ -1483,6 +1522,7 @@ function quickActsHTML(id, sm) {
   if ((t.boost || {})[id] === key) out.push('<span class="qa-ok">⚡ Recargado al 100 %</span>');
   else if (!ss && c < 100) out.push(`<button class="btn y${b}" data-act="boost" data-arg="${id}">⚡ Al 100 % · ${it.forma > 0 ? 'bono (' + it.forma + ')' : '2 tokens'}</button>`);
   out.push(onAuc ? '<span class="qa-ok">🔨 Ya está en subasta</span>' : `<button class="btn${b}" data-act="auction" data-arg="${id}" ${can ? '' : 'disabled'}>🔨 Subastar</button>`);
+  if (!espOf(id) && !onAuc) { const q = quickBuyer(id); out.push(`<button class="btn${b}" data-act="quicksell" data-arg="${id}" ${can && q ? '' : 'disabled'} title="${q ? 'Te lo compra ' + esc(q.buyer.name) : 'Ningún club de la IA puede pagarlo ahora'}">💰 Venta rápida · ${money(q ? q.price : E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * QUICK_PCT))}</button>`); }
   if (!espOf(id)) out.push(`<button class="btn ghost${b}" data-act="release" data-arg="${id}" ${can ? '' : 'disabled'}>Liberar · ${money(E.r1(E.pval(id, D.Sx, t.xp?.[id] || 0) * relPct()))}</button>`);
   return out.join('');
 }
@@ -1703,7 +1743,7 @@ function clubView() {
   } else if (sub === 'tok') {
     const d = t.daily || {}, todayK = today(), claimed = d.d === todayK, streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1;
     const shop = [['Forma al 100%', '2 ' + IC.gem, 'En la ficha del jugador'], ['Curar una lesión', '4 ' + IC.gem, 'En la ficha del jugador'], ['Entreno extra', '2 ' + IC.gem, 'En Equipo · Entreno'], ['Ojeador premium', '3 ' + IC.gem, 'En Club · Mi club'], ['Terminar obras', '2 ' + IC.gem + ' / 12 h', 'En Club · Estadio']];
-    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+2 por victoria</li><li>+1 por empate</li><li>+20 por ganar la liga</li><li>Token diario: +1, y +3 el 7.º día seguido</li></ul>
+    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+3 por victoria (+6 en un derbi)</li><li>+30 por ganar la liga</li><li>Token diario: +2, y el 7.º día seguido +10 y un Sobre Oro gratis</li></ul>
     <button class="btn y" data-act="daily" ${claimed ? 'disabled' : ''}>${claimed ? 'Premio de hoy recogido' : `Recoger premio diario · +${dailyTok(streak)}`}</button><p class="small mute">${streakTxt(streak, claimed)}</p></section>
     <div class="stackp">${rulCard()}<section class="panel"><h3>En qué gastarlos</h3><ul class="ledger">${shop.map(([a, b2, c]) => `<li><span><b>${a}</b><br><span class="small mute">${c}</span></span><b class="tk">${b2}</b></li>`).join('')}</ul></section></div></div>`;
   } else {
@@ -1774,7 +1814,8 @@ function maybeTuto() {
   S.tutoSeen = true; S.modal = { type: 'tuto', i: 0 };
 }
 function modal() {
-  const m = S.modal; document.body.dataset.tutonav = m && m.type === 'tuto' ? (tutoSteps()[m.i].nav || '') : ''; if (!m) return '';
+  const m = S.modal && !(S.modal.type === 'tuto' && !(D && D.my)) ? S.modal : null; // el tutorial necesita equipo (al coger uno, puede pintarse antes de que llegue el dueño)
+  document.body.dataset.tutonav = m && m.type === 'tuto' ? (tutoSteps()[m.i].nav || '') : ''; if (!m) return '';
   if (m.type === 'tuto') return tutoHTML(m.i);
   let inner = '';
   if (m.type === 'ruleta') return rulModal(m);
@@ -2181,6 +2222,25 @@ async function buyAI(pid) {
   if (!(await lockPlayer(pid))) return toast('Inténtalo en unos segundos');
   await movePlayer(own, D.my, pid, price); S.modal = null; toast('Fichado ' + E.player(pid).name); render();
 }
+/* venta rápida (sí de Rifi, 10 dic 2026): el club de la IA con más caja que pueda pagarlo te lo compra al momento por el 85 % de su valor.
+   Si tiene la plantilla llena, libera a su peor jugador de esa línea (aiMakeRoom), como cuando gana una subasta. */
+const QUICK_PCT = .85;
+function quickBuyer(pid) {
+  const t = D.my; if (!t || espOf(pid)) return null;
+  const price = E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * QUICK_PCT);
+  const c = D.teams.filter(x => !x.owner && (x.squad.length < SQ_MAX || aiDrop(x, pid))).map(x => ({ x, cash: D.fin(x.idx).cash })).filter(o => o.cash >= price).sort((a, b) => b.cash - a.cash)[0];
+  return c ? { buyer: c.x, price } : null;
+}
+async function quickSell(pid) {
+  const t = D.my; if (!t || espOf(pid) || t.squad.length <= SQ_MIN || !t.squad.includes(pid)) return;
+  if (Object.values(S.auctions || {}).some(a => a.pid === pid && a.status === 'open')) return toast('Está en subasta');
+  const q = quickBuyer(pid); if (!q) return toast('Ahora mismo ningún club de la IA puede pagarlo');
+  if (!(await lockPlayer(pid))) return toast('Inténtalo en unos segundos');
+  const to = await aiMakeRoom(q.buyer, pid);
+  await movePlayer(t, to, pid, q.price);
+  if (S.lin) { S.lin.xi = S.lin.xi.map(x => x === pid ? null : x); S.lin.bench = S.lin.bench.filter(x => x !== pid); }
+  S.modal = null; toast('Vendido a ' + to.name + ' por ' + money(q.price)); render();
+}
 async function release(pid) {
   if (espOf(pid)) return toast('Las leyendas y los héroes no se pueden liberar: súbastalo o véndelo a un amigo');
   const t = D.my, v = E.r1(E.pval(pid, D.Sx, t.xp?.[pid] || 0) * relPct());
@@ -2259,6 +2319,7 @@ const ACT = {
   buyai: id => { const own = ownerOf(id), price = E.r1(E.pval(id, D.Sx, own.xp?.[id] || 0) * 1.35); ask('Comprar a ' + E.player(id).name, `${own.name} lo vende por ${money(price)}. Te quedarán ${money(D.fin(D.myIdx).cash - price)}.`, 'Comprar', () => buyAI(id)); },
   baulin: id => baulIn(id), baulsell: id => ask('Vender del baúl', `Vendes a ${E.player(id).name} por ${money(E.r1(E.pval(id, D.Sx, 0) * .8))} (80 % de su valor).`, 'Vender', () => baulSell(id)), baulswap: a => { const [pid, out] = a.split('|'); baulIn(pid, out); },
   gobaul: () => { S.modal = null; S.view = 'equipo'; S.sub = 'squad'; render(); window.scrollTo(0, 0); },
+  quicksell: id => { const q = quickBuyer(id); if (!q) return toast('Ahora mismo ningún club de la IA puede pagarlo'); ask('Venta rápida: ' + E.player(id).name, `${q.buyer.name} te lo compra ahora por ${money(q.price)} (el 85 % de su valor).`, 'Vender', () => quickSell(id)); },
   release: id => { const v = E.r1(E.pval(id, D.Sx, D.my.xp?.[id] || 0) * relPct()); ask('Liberar a ' + E.player(id).name, `Se va al mercado de agentes libres y cobras ${money(v)}. Cualquiera podrá ficharlo.`, 'Liberar', () => release(id), true); },
   offer: id => { S.modal = { type: 'offer', id, val: E.pval(id, D.Sx, ownerOf(id).xp?.[id] || 0) }; render(); },
   sendoffer: sendOffer, offok: acceptOffer, offno: id => setOffer(id, 'no'), offcancel: id => write('ofertas/' + id, () => S.db.doc('ofertas/' + id).delete()),
@@ -2277,7 +2338,7 @@ const ACT = {
   sponsor: id => { const t = D.my, o = E.sponsorOffers(t, D.Sx, D.fans(D.myIdx)).find(x => x.id === id); ask('Firmar con ' + o.name, `${money(o.pm)} por partido${o.pw ? ' y ' + money(o.pw) + ' extra por cada victoria' : ''}, toda la temporada ${D.Sx}.`, 'Firmar', () => saveTeam(t.id, { spon: { ...o, s: D.Sx } })); },
   build: k => { const t = D.my, l = (t.fac || {})[k] || 0, F = E.FAC[k], cost = F.cost[l]; ask(F.n + ' nivel ' + (l + 1), `Cuesta ${money(cost)} y tarda ${12 * (l + 1)} horas. ${F.d}`, 'Construir', () => saveTeam(t.id, { fac: { ...(t.fac || {}), [k]: l + 1 }, build: { k, lvl: l + 1, done: Date.now() + (l + 1) * 43200000 }, ledger: ledgerAdd(t, -cost, 'Obras: ' + F.n + ' ' + (l + 1)) })); },
   finishbuild: () => { const t = D.my, b = t.build; if (!b) return; const n = Math.ceil((b.done - Date.now()) / 43200000) * 2; spendTok(n, 'Terminar obras', { build: { ...b, done: Date.now() - 1 } }); },
-  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = dailyTok(streak); saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario') }).then(() => toast('+' + n + ' tokens')); },
+  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = dailyTok(streak), big = streak % 7 === 0, pk = t.packs || {}; saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario'), ...(big ? { packs: { ...pk, vale: { ...(pk.vale || {}), oro: ((pk.vale || {}).oro || 0) + 1 } } } : {}) }).then(() => toast('+' + n + ' tokens' + (big ? ' y un Sobre Oro gratis' : ''))); },
   boost: id => (D.my.items?.forma > 0 ? saveTeam(D.my.id, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd }, items: { ...D.my.items, forma: D.my.items.forma - 1 } }) : spendTok(2, 'Forma: ' + E.player(id).name, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd } })).then(x => x !== null && toast(E.player(id).name + ' llegará al 100% al próximo partido')),
   botiq: () => { const t = D.my; if (t.botiq === today()) return; const it = { ...(t.items || {}) }; it.forma = Math.min(KIT_MAX.forma, (it.forma || 0) + KIT_DAY.forma); it.cura = Math.min(KIT_MAX.cura, (it.cura || 0) + KIT_DAY.cura); saveTeam(t.id, { botiq: today(), items: it }).then(() => toast('🎁 +' + KIT_DAY.forma + ' ⚡ y +' + KIT_DAY.cura + ' ✚')); },
   preset: i => { const p = (D.my.presets || [])[+i]; if (!p) return; if (p.form !== S.lin.form) changeForm(p.form); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ...p.tac } }).then(() => { toast('Táctica ' + PRESET_N[+i] + ' puesta'); render(); }); },
