@@ -325,7 +325,26 @@ td .tn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv-r2,.mv-r3{position:absolute;inset:0}
 .mv-cv{display:block;touch-action:none}
 .mv-load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);background:#030805;font-weight:700;z-index:2}
-.mv-tools{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;z-index:3;pointer-events:none}
+.mv-tools{position:absolute;top:42px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;z-index:3;pointer-events:none}
+.mv-mom{position:absolute;left:0;right:0;top:0;height:34px;z-index:2;background:#06130b;border-bottom:1px solid var(--line2)}
+.mv-mom canvas{display:block;position:absolute;inset:0}
+.mv-moml{position:absolute;left:8px;top:1px;font:800 9.5px/1 var(--disp,sans-serif);color:rgba(255,255,255,.55);letter-spacing:.05em;z-index:1;pointer-events:none}
+.mv-moml.b{top:auto;bottom:1px}
+.mv-ords{display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0}
+.mv-och{display:inline-block;background:rgba(3,8,5,.86);border:1px solid var(--line2);border-radius:999px;padding:4px 10px;font-weight:800;font-size:12.5px;color:#f2f5ee;white-space:nowrap;max-width:62vw;overflow:hidden;text-overflow:ellipsis}
+.mv-och.on{border-color:#4bd474;color:#4bd474}
+.mv-och.pend{border-color:var(--amber);color:var(--amber)}
+.mv-och.riv{border-color:#f97316;color:#ffd7b8;white-space:normal;max-width:min(62vw,340px)}
+.mv-shots{margin-top:10px}
+.mv-shots h4{margin:0 0 6px}
+.mv-shots svg{display:block;width:100%;height:auto;border-radius:8px}
+.mv-shl{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:6px 0 0;font-size:12.5px;color:var(--mute)}
+.mv-shl i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px -1px}
+.mv-shl.k{justify-content:flex-start;gap:14px}
+.mv-shl .d{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.mv-shl .d.g{background:#fff;box-shadow:inset 0 0 0 3px #111}
+.mv-shl .d.f{background:var(--mute)}
+.mv-shl .d.o{border:1.5px solid var(--mute)}
 .seg{display:flex;background:rgba(3,8,5,.78);border:1px solid var(--line2);border-radius:9px;overflow:hidden;pointer-events:auto}
 .seg button{background:none;border:0;color:#cddbd1;font-weight:900;padding:6px 12px;min-height:38px;cursor:pointer;font-family:var(--disp);font-size:16px;text-transform:uppercase;letter-spacing:.04em}
 .seg button[aria-pressed=true]{background:var(--amber);color:var(--amber-ink)}
@@ -846,6 +865,9 @@ h3 img.hi{width:26px;height:26px;object-fit:contain;vertical-align:-6px;margin-r
 .pk-box{max-height:calc(100dvh - 24px);overflow:auto}
 .pk-msg{min-height:30px;font-size:15px}.pk-r{font:900 28px/1.1 var(--fd,system-ui)}.pk-r.gol{color:#22c55e}.pk-r.parada,.pk-r.fuera,.pk-r.palo{color:#ef4444}
 .mv-endpk{margin:10px 0}
+/* visor 2D (10 dic 2026): en el móvil en vertical el campo es más alto; botones de cámara pequeños */
+@media (max-width:700px) and (orientation:portrait){.mv-stage{height:min(64vh,600px)}}
+.seg.mv-cam2 button{font-size:11.5px;padding:3px 8px;min-height:28px;letter-spacing:.02em}
 </style>
 </head>
 <body>

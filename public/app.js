@@ -38,6 +38,8 @@ const mgrName = id => S.names[id] || 'Mánager';
 
 // escudos generados con IA (img/escudos/*.webp): si el equipo tiene uno elegido (crestImg), se usa en lugar del escudo de colores
 const CRESTS = 'ancla,ambar,toro,aguila,volcan,mareas,triton,montes,cobalto,tormenta,norte,olivo,halcon,acero,faro,lince,leon,lobo,fenix,dragon,tiburon,oso,pantera,rino,corona,torre,cohete,abeja,buho,escorpion,ciervo,cobra'.split(',').map(x => 'img/escudos/' + x + '.webp'); // 32 escudos modernos (Higgsfield, 10 dic 2026)
+// amistosos: quitados para los jugadores (10 dic 2026, decisión de Rifi). Solo para pruebas: localStorage 'liga-pruebas' = '1'
+const frOk = () => { try { return localStorage.getItem('liga-pruebas') === '1'; } catch (e) { return false; } };
 function crest(t, sz = 40) {
   if (!t) return '';
   if (t.crestImg && /^img\/escudos\/[\w-]+\.webp$/.test(t.crestImg)) return `<img class="crest crest-img" src="${t.crestImg}" width="${sz}" height="${Math.round(sz * 1.12)}" alt="" loading="lazy" decoding="async">`;
@@ -1441,7 +1443,7 @@ function homeView() {
   }
   if (nx && nx.live) main += liveBoard(nx.doc, nx.m);
   else if (nx) main += nextBoard(nx);
-  else main += `<section class="hero"><div class="meta"><span>Temporada ${D.Sx}</span></div><h2 style="margin-top:40px">Temporada terminada</h2><div class="acts"><button class="btn y" data-act="friendly">Jugar amistoso</button></div></section>`;
+  else main += `<section class="hero"><div class="meta"><span>Temporada ${D.Sx}</span></div><h2 style="margin-top:40px">Temporada terminada</h2>${frOk() ? '<div class="acts"><button class="btn y" data-act="friendly">Jugar amistoso</button></div>' : ''}</section>`;
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
   return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${dailyHTML()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
@@ -1581,7 +1583,7 @@ function nextBoard(nx) {
   const derby = H.owner && A.owner;
   return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
-  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button><button class="btn ghost" data-act="friendly">Amistoso</button></div></section>`;
+  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button><button class="btn" data-act="tacopt">🎯 Mejorar táctica</button>${frOk() ? '<button class="btn ghost" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
 }
 function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);
@@ -1589,7 +1591,7 @@ function liveBoard(doc, m) {
   return `<section class="hero"><div class="meta"><span class="live"><i></i> EN DIRECTO</span><span>Jornada ${doc.md}</span></div>
   <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b>${H.owner && H.owner !== S.me ? `<small>${rivChip(m.h)}</small>` : ''}</div><div class="score">${hg}-${ag}<small>${Math.min(mn, 90)}${mn > 90 ? '+' + (mn - 90) : ''}'</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b>${A.owner && A.owner !== S.me ? `<small>${rivChip(m.a)}</small>` : ''}</div></div>
   <ul class="evs">${evs.map(e => evLi(e, m)).join('')}</ul>
-  <div class="acts"><button class="btn y" data-act="match" data-arg="${doc.season}-${doc.md}-${k}">${IC.play}Ver en directo y dirigir</button><button class="btn" data-act="friendly">Amistoso</button></div></section>`;
+  <div class="acts"><button class="btn y" data-act="match" data-arg="${doc.season}-${doc.md}-${k}">${IC.play}Ver en directo y dirigir</button>${frOk() ? '<button class="btn" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
 }
 function evLi(e, m) {
   const t = teamByIdx(e.s ? m.a : m.h), p = E.player(e.p);
@@ -2053,10 +2055,9 @@ function modal() {
   if (m.type === 'team') { const t = S.teams[m.id]; inner = `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">${t.owner ? esc(mgrName(t.owner)) : 'Equipo de la IA'} · ${esc(E.STADIUM[E.stLvl(t)].n).toLowerCase()} de ${E.STADIUM[E.stLvl(t)].cap.toLocaleString('es-ES')} asientos</p>${squadList(t)}`; }
   if (m.type === 'offer') { const p = E.player(m.id); inner = `<h2>Oferta por ${esc(p.name)}</h2><p class="mute">Valor de mercado ${money(m.val)}. Tienes ${money(D.fin(D.myIdx).cash)}.</p><label class="f">Tu oferta (M€)<input type="number" id="o-price" min="0.1" step="0.1" value="${m.val}"></label><div style="display:flex;gap:8px;margin-top:12px"><button class="btn y" data-act="sendoffer" data-arg="${m.id}">Enviar oferta</button><button class="btn ghost" data-act="close">Cancelar</button></div>`; }
   if (m.type === 'friendly') {
-    let v = '3d'; try { v = localStorage.getItem('mv-view') || '3d'; } catch (e) {}
     inner = `<h2>Partido amistoso</h2><p class="mute">Se simula al momento con tu alineación y tu táctica guardadas. No cuenta para la liga, no cansa ni lesiona a nadie, y no lo ve nadie más.</p>
     <label class="f">Rival<select id="f-rival">${D.teams.filter(t => t.id !== D.my.id).map(t => `<option value="${t.idx}">${esc(t.name)}${t.owner ? '' : ' (IA)'}</option>`).join('')}</select></label>
-    <div class="fields" style="margin:12px 0"><label class="f">Vista<select id="f-view"><option value="3d" ${v === '3d' ? 'selected' : ''}>3D (palco)</option><option value="2d" ${v === '2d' ? 'selected' : ''}>2D campo</option></select></label>
+    <div class="fields" style="margin:12px 0">
     <label class="f">Ritmo<select id="f-speed"><option value="1">Ritmo de directo (${Math.round(LIVE / 60000)} min)</option><option value="4">Rápido x4 (${Math.round(LIVE / 240000)} min)</option><option value="h">Solo las jugadas</option></select></label></div>
     <button class="btn y" data-act="playfriendly">${IC.play}Jugar amistoso</button>`;
   }
@@ -2124,7 +2125,9 @@ function liveOpts(col, id, doc, k) {
     const bonus = nb ? `+${Math.round(E.PRES_R * 100)}% rendimiento y +${Math.round(E.PRES_P2 * 100)}% posesión` : `+${Math.round(E.PRES_P * 100)}% posesión`;
     return `<b>${bonus}</b> mientras lo veas${nb ? ` · cada cambio real: +${Math.round(E.ORD_R * 100)}% durante ${E.ORD_MIN} min` : ''}${chips ? '<br>' + chips : (opp != null && !(S.teams['t' + opp] || {}).owner ? ' · rival de la IA' : '')}`;
   };
-  return { live, liveNote: note, after: v => { v.key = { col, id, k }; v.sig = null; v.liveMine = !!(live && mine); if (live && mine) presT = 0; } };
+  // para el visor: mi lado y mis órdenes (el chip «+6 % · 15'» y el aviso cuando el rival cambia algo)
+  const mySide = mine ? (m.h === D.myIdx ? 0 : 1) : null, myOrders = mine ? () => ((S.orders[ordKey(col, doc, D.myIdx)] || {}).list || []) : null;
+  return { live, liveNote: note, mySide, myOrders, after: v => { v.key = { col, id, k }; v.sig = null; v.liveMine = !!(live && mine); if (live && mine) presT = 0; } };
 }
 /* Palco VIP 3D: va en un iframe aparte (palco/). Si no carga o falla, se cierra solo y sigue la vista normal. */
 let PALCO = null;
@@ -2414,8 +2417,8 @@ function openViewer(opts) {
   document.body.appendChild(ov); document.body.style.overflow = 'hidden';
   ov.querySelector('.mvx').addEventListener('click', closeViewer);
   const stad = opts.H ? E.stLvl(opts.H) : 3, f0 = opts.match && opts.match.fin && opts.match.fin[0], fill = f0 && f0.att ? f0.att / E.STADIUM[stad].cap : .6;
-  const onPalco = !(S.flags && S.flags.palco === false) && opts.match && window.postMessage ? r => openPalco(opts, r) : null;
-  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, crest, esc, league: S.cfg.name, onPalco, old3d: !!(S.flags && S.flags.old3d) }); VW.el = ov; if (opts.after) opts.after(VW);
+  // el partido se ve en 2D (el 3D del visor y el Palco VIP se quitaron el 10 dic 2026; la tanda de penaltis sigue en 3D)
+  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, view: '2d', crest, esc, league: S.cfg.name }); VW.el = ov; if (opts.after) opts.after(VW);
   ov.addEventListener('keydown', e => trapTab(e, ov)); ov.querySelector('.mvx').focus();
 }
 function closeViewer(silent) { closePalco(); if (!VW) return; VW.destroy(); VW.el.remove(); VW = null; document.body.style.overflow = ''; if (silent === true) return; render(); const back = opener && opener.id ? document.getElementById(opener.id) : null; (back || document.querySelector('nav.tabs [aria-current=true]'))?.focus(); }
@@ -2515,14 +2518,14 @@ const ACT = {
     const manage = live ? manageFor('jor', doc, k) : null;
     openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...lo, speed: 4, manage, summary: endSummary('league', doc, { get pens() { const d = (D.all || []).find(x => x.season === doc.season && x.md === doc.md) || doc, mm = d.m[k]; return mm && mm.hg === mm.ag ? E.pensOf(d, k) : null; } }) });
   },
-  friendly: () => { S.modal = { type: 'friendly' }; render(); },
+  friendly: () => { if (!frOk()) return toast('Los amistosos no están disponibles'); S.modal = { type: 'friendly' }; render(); },
   pack: a => { const [k, pay] = a.split(':'); openPack(k, pay); },
   espclaim: a => espClaim(a),
   rulopen: () => { S.modal = { type: 'ruleta', phase: 'idle' }; render(); },
   rulspin: (a, el) => { if (el.getAttribute('aria-disabled') === 'true') { const st = rulState(D.my); return toast(a === 'free' ? 'La tirada gratis vuelve mañana' : st.paid >= RUL_MAXPAID ? 'Ya no quedan tiradas extra hoy' : S.modal?.phase === 'spin' ? 'Espera a que pare' : 'No tienes tokens suficientes'); } rulSpin(a); },
   rulok: () => { S.modal = { type: 'ruleta', phase: 'idle' }; render(); },
   noticia: id => { S.modal = { type: 'noticia', id }; render(); },
-  playfriendly: () => { const rival = +$('#f-rival').value, view = $('#f-view').value, sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; try { localStorage.setItem('mv-view', view); } catch (e) {} S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada') + ' · entra en el min ' + o.m); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
+  playfriendly: () => { if (!frOk()) return; const rival = +$('#f-rival').value, view = '2d', sp = $('#f-speed').value; const fr = E.simulateFriendly(S.cfg, D.teams, D.myIdx, rival, D.Sx, D.cur, Date.now() + ':' + Math.random()), ords = []; const m = fr.m; S.fr = { pre: fr.pre, m }; S.modal = null; render(); const manage = { side: 0, bench: fr.pre.side[0].bench, onOrder: o => { ords.push({ ...o, s: 0, t: Date.now() }); VW && VW.update(E.resultFromPre(fr.pre, ords)); toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada') + ' · entra en el min ' + o.m); } }; const fkey = 'fr' + Date.now(); manage.openPanel = info => openTacPanel(info, manage, fkey); openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), live: null, view, mySide: 0, myOrders: () => ords, speed: sp === 'h' ? 4 : +sp, highlights: sp === 'h', summary: endSummary('friendly'), manage }); },
   close: () => { const m = S.modal; if (m && m.type === 'ruleta' && m.phase === 'spin') { S.rulRot = m.to % 360; toast('Te ha tocado: ' + RUL[m.win].n); } S.modal = null; S.rp = null; render(); },
   tuto: i => { S.modal = { type: 'tuto', i: +i }; render(); document.querySelector('.tuto-card .btn.y')?.focus(); },
   tutoend: to => { S.modal = null; if (D.my && !D.my.tuto) saveTeam(D.my.id, { tuto: 1 }); if (to === 'club') { S.view = 'club'; S.csub = 'club'; } render(); window.scrollTo(0, 0); },
