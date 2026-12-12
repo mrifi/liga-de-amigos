@@ -1959,21 +1959,22 @@ function marketView() {
 }
 
 /* ---------- ciudad del club en Club → Construir: el estadio y las 6 instalaciones crecen con cada obra ----------
-   MAQUETA: dibujo provisional en SVG. El definitivo serán ilustraciones de Higgsfield (estadio por nivel + cada instalación). */
-const CPX_SPOT = { can: [62, 70], ent: [298, 70], tie: [40, 150], bar: [320, 150], park: [92, 205], med: [268, 205] };
-const CPX_COL = { tie: '#e0533d', bar: '#f0a52b', park: '#6c7a89', med: '#e8f0f4', ent: '#3fae5a', can: '#4f8de0' };
-const CPX_ICO = { tie: '👕', bar: '🍻', park: '🅿️', med: '✚', ent: '🏋', can: '🌱' };
+   Ilustraciones de Higgsfield (12 dic 2026): img/club/est0-5 (estadio por nivel), <inst>1 (niveles 1-2) y <inst>2 (niveles 3-4). */
+const CPX_SPOT = { can: [18, 25], ent: [82, 25], tie: [12, 60], bar: [88, 60], park: [26, 88], med: [74, 88] };
+const CPX_N = { can: 'Cantera', ent: 'Ciudad dep.', tie: 'Tienda', bar: 'Bares', park: 'Parking', med: 'Médico' };
 function complexHTML(t) {
-  const now = Date.now(), b = t.build && t.build.done > now ? t.build : null, lvl = E.stLvl(t), iso = (x, y, w, h, z, c) => { const top = `${x},${y - z} ${x + w},${y - z - h / 2} ${x + 2 * w},${y - z} ${x + w},${y - z + h / 2}`; return `<polygon points="${top}" fill="${c}"/><polygon points="${x},${y - z} ${x + w},${y - z + h / 2} ${x + w},${y + h / 2} ${x},${y}" fill="${c}" style="filter:brightness(.72)"/><polygon points="${x + w},${y - z + h / 2} ${x + 2 * w},${y - z} ${x + 2 * w},${y} ${x + w},${y + h / 2}" fill="${c}" style="filter:brightness(.55)"/>`; };
-  const rings = [[0, 70, 36], [1, 84, 44], [2, 98, 52], [3, 110, 58], [4, 122, 64], [5, 134, 70]].filter(r => r[0] <= lvl).reverse();
-  const stad = rings.map(([i, rx, ry]) => `<ellipse cx="180" cy="${140 - i * 2.5}" rx="${rx}" ry="${ry}" fill="${i === 5 ? '#cfd6dd' : i >= 3 ? '#9aa6b2' : '#7d8894'}" stroke="#2b333b" stroke-width="1.2"/>`).join('')
-    + `<ellipse cx="180" cy="140" rx="56" ry="29" fill="#2f8f45" stroke="#e8f5ea" stroke-width="1.2"/><line x1="180" y1="111" x2="180" y2="169" stroke="#e8f5ea" stroke-width="1"/><ellipse cx="180" cy="140" rx="9" ry="5" fill="none" stroke="#e8f5ea" stroke-width="1"/>`
-    + (lvl >= 2 ? [[110, 112], [250, 112], [110, 168], [250, 168]].map(([x, y]) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - 34 - lvl * 3}" stroke="#2b333b" stroke-width="2"/><rect x="${x - 6}" y="${y - 40 - lvl * 3}" width="12" height="6" rx="1" fill="#fff6c8"/>`).join('') : '')
-    + (b && b.k === 'stadium' ? `<text x="180" y="88" font-size="22" text-anchor="middle">🏗️</text>` : '');
-  const plots = Object.keys(CPX_SPOT).map(k => { const [x, y] = CPX_SPOT[k], l = E.facLvl(t, k), wip = b && b.k === k, w = 16 + l * 2.5, h = 18, z = 8 + l * 6;
-    return l ? `<g>${iso(x - w, y, w, h, z, CPX_COL[k])}<text x="${x}" y="${y - z - 2}" font-size="13" text-anchor="middle">${CPX_ICO[k]}</text>${wip ? `<text x="${x + w}" y="${y - z - 10}" font-size="15">🏗️</text>` : ''}<text x="${x}" y="${y + 20}" class="cpx-l">${'●'.repeat(l)}${'○'.repeat(4 - l)}</text></g>`
-      : `<g opacity=".8"><polygon points="${x - 22},${y} ${x},${y - 11} ${x + 22},${y} ${x},${y + 11}" fill="rgba(0,0,0,.25)" stroke="#d6e2da" stroke-dasharray="3 3"/>${wip ? `<text x="${x}" y="${y + 5}" font-size="16" text-anchor="middle">🏗️</text>` : `<text x="${x}" y="${y + 4}" class="cpx-p">+</text>`}<text x="${x}" y="${y + 24}" class="cpx-n">${esc(E.FAC[k].n.split(' ')[0])}</text></g>`; }).join('');
-  return `<div class="cpx"><svg viewBox="0 0 360 240" role="img" aria-label="Tu club: ${esc(E.STADIUM[lvl].n)} y ${Object.keys(CPX_SPOT).filter(k => E.facLvl(t, k)).length} instalaciones"><defs><linearGradient id="cpxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a6a3a"/><stop offset="1" stop-color="#173f22"/></linearGradient></defs><polygon points="180,8 356,120 180,232 4,120" fill="url(#cpxg)" stroke="#0e2a17"/><path d="M180 200 L180 232 M92 205 L150 168 M268 205 L210 168" stroke="#c9b48a" stroke-width="5" opacity=".45"/>${stad}${plots}</svg><span class="cpx-tag">Maqueta · el dibujo final, con Higgsfield</span></div>`;
+  const now = Date.now(), b = t.build && t.build.done > now ? t.build : null, lvl = E.stLvl(t);
+  const spr = (src, x, y, w, cls = '') => `<img class="cpx-s ${cls}" src="${src}" alt="" draggable="false" style="left:${x}%;top:${y}%;width:${w}%;z-index:${Math.round(y)}" loading="lazy" decoding="async">`;
+  const stB = b && b.k === 'stadium';
+  let html = spr(`img/club/est${lvl}.webp`, 50, 57, 50) + (stB ? `<span class="cpx-crane" style="left:50%;top:30%">🏗️ ${cdText(b.done)}</span>` : '');
+  for (const k of Object.keys(CPX_SPOT)) {
+    const [x, y] = CPX_SPOT[k], l = E.facLvl(t, k), wip = b && b.k === k;
+    if (l) html += spr(`img/club/${k}${l >= 3 ? 2 : 1}.webp`, x, y, l >= 3 ? 25 : 21) + `<span class="cpx-pip" style="left:${x}%;top:${y + 11}%">${'●'.repeat(l)}${'○'.repeat(4 - l)}</span>`;
+    else html += `<span class="cpx-lot" style="left:${x}%;top:${y}%"><i>${wip ? '🏗️' : '+'}</i><small>${CPX_N[k]}</small></span>`;
+    if (wip && l) html += `<span class="cpx-crane" style="left:${x}%;top:${y - 9}%">🏗️</span>`;
+  }
+  const lots = Object.values(CPX_SPOT).map(([x, y]) => `M180 ${152} L${(x * 3.6).toFixed(0)} ${(y * 2.7).toFixed(0)}`).join(' ');
+  return `<div class="cpx" role="img" aria-label="Tu club: ${esc(E.STADIUM[lvl].n)} y ${Object.keys(CPX_SPOT).filter(k => E.facLvl(t, k)).length} instalaciones"><svg class="cpx-g" viewBox="0 0 360 270" preserveAspectRatio="none" aria-hidden="true"><defs><radialGradient id="cpxg" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#3f8a4a"/><stop offset="1" stop-color="#1d4a27"/></radialGradient></defs><polygon points="180,6 356,138 180,266 4,138" fill="url(#cpxg)" stroke="#0e2a17" stroke-width="2"/><path d="${lots}" stroke="#d8c79b" stroke-width="7" stroke-linecap="round" opacity=".35" fill="none"/></svg>${html}</div>`;
 }
 /* ---------- club ---------- */
 function clubView() {
@@ -2126,7 +2127,7 @@ function playerModal(id) {
   else if (D.my && own && !mine) acts = own.owner ? `<button class="btn y" data-act="offer" data-arg="${id}">Hacer oferta</button>` : `<button class="btn y" data-act="buyai" data-arg="${id}" ${canAfford(E.r1(v * 1.35)) && D.my.squad.length < SQ_MAX && own.squad.length > 17 ? '' : 'disabled'}>Comprar por ${money(E.r1(v * 1.35))}</button>${own.squad.length <= 17 ? '<p class="small mute">La IA no vende: se quedaría corta de plantilla.</p>' : ''}`;
   else if (mine) acts = `<div class="qa">${quickActsHTML(id)}</div>`;
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'];
-  return `<div class="pcard2">${pcard(id, own, 'lg', o)}<div class="pcard2-i"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${flag(p.nat)} ${p.nat} · ${a} años</div><div class="mute">${own ? `<span class="pcard2-cr">${crest(own, 18)}</span><span>${esc(own.name)} · dorsal ${dorsalOf(id, own)}</span>` : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div>${p.esp ? `<p class="small mute" style="margin:6px 0 0">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p>` : ''}</div></div>
+  return `<div class="pcard2">${pcard(id, own, 'lg', o)}<div class="pcard2-i"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${flag(p.nat)} ${p.nat} · ${a} años</div><div class="mute pc-club">${own ? `${crest(own, 18)} ${esc(own.name)} · dorsal ${dorsalOf(id, own)}` : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div>${p.esp ? `<p class="small mute" style="margin:6px 0 0">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p>` : ''}</div></div>
   ${ss ? `<p class="note bad">${ss.why}: ${ss.n} jornada${ss.n > 1 ? 's' : ''} más.</p>` : ''}
   <div class="attrs">${(() => { const at = E.attrs(id, o), ks = p.pos === 'POR' ? ['por', 'fis', 'pas', 'vel'] : E.ATR; return ks.map(k => `<div><span>${E.ATR_N[k]}</span><span class="ab"><i style="width:${at[k]}%;background:${at[k] >= 85 ? 'var(--good)' : at[k] >= 70 ? 'var(--gold)' : 'var(--warn)'}"></i></span><b>${at[k]}</b></div>`).join(''); })()}</div>
   <div class="kv" style="margin:14px 0"><div><b>${money(v)}</b><span>Valor</span></div><div><b>${moneyK(E.wage(v))}</b><span>Salario por jornada</span></div><div><b>~${Math.round(Math.min(95, Math.max(p.base, E.pot(p))))}</b><span>Techo estimado</span></div><div><b>${own ? cond(id) + '%' : '100%'}</b><span>Forma</span></div><div><b>${st.apps || 0}</b><span>Partidos</span></div><div><b>${st.g || 0} / ${st.a || 0}</b><span>Goles / asist.</span></div><div><b>${st.apps ? (st.rs / st.apps).toFixed(1) : '–'}</b><span>Nota media</span></div></div>
