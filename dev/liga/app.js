@@ -25,6 +25,8 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const kickAt = md => S.cfg.forcedAt?.[md] ?? (S.cfg.firstKick + (md - 1) * DAY);
 const fmtKick = t => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function cdText(t) { const d = t - Date.now(); if (d <= 0) return 'ya'; const tm = Math.ceil(d / 60000), h = Math.floor(tm / 60), m = tm % 60; return h >= 24 ? 'en ' + Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? 'en ' + h + ' h' + (m ? ' ' + m + ' min' : '') : 'en ' + m + ' min'; }
+// apellido corto para el campo: la última palabra (con partículas: «De Jong», «Ter Stegen»); «Junior» -> nombre
+const shortSur = n => { const p = n.split(' '); if (p.length < 2) return n; const l = p[p.length - 1]; if (/^J[úu]nior$/.test(l)) return p[0]; const pre = p[p.length - 2]; const PART = /^(de|van|von|ter|da|di|del|dos|du|le|el|al|ben|mac|mc)$/i, cap = w => w[0].toUpperCase() + w.slice(1); if (!(PART.test(pre) && p.length > 2)) return l; const pre2 = p.length > 3 && PART.test(p[p.length - 3]) ? cap(p[p.length - 3]) + ' ' : ''; return pre2 + (pre2 ? pre : cap(pre)) + ' ' + l; };
 const surname = n => { const p = n.split(' '); if (p.length < 2) return n; return /^J[úu]nior$/.test(p[p.length - 1]) ? p[0] : p.slice(1).join(' '); };
 const lineOf = pos => E.LINE[pos];
 const posTag = p => p.alt && p.alt.length ? `<span class="posw"><span class="pos ${lineOf(p.pos)}">${p.pos}</span><span class="pos2" title="También juega de ${p.alt.join(', ')}">${p.alt.join('·')}</span></span>` : `<span class="pos ${lineOf(p.pos)}">${p.pos}</span>`;
@@ -934,8 +936,7 @@ function packArt(kind, big) {
 }
 const rarity = o => o >= 86 ? 'crack' : o >= 80 ? 'oro' : o >= 75 ? 'plata' : 'bronce';
 function prizeCard(x) {
-  if (x.k === 'jugador' && espOf(x.pid)) return `<div class="pz pz-esp">${espCard(x.pid, 'pzc')}</div>`;
-  if (x.k === 'jugador') { const p = E.player(x.pid); return `<div class="pz pz-${rarity(x.o)}"><span class="pz-o">${x.o}</span><span class="pz-pos">${esc(p.pos)}</span>${shirt('#1b2a4a', '#fff', '', 54)}<b>${esc(p.name)}</b><small>${E.age(p, D.Sx)} años${x.tag === 'crack' ? ' · ¡CRACK!' : x.tag === 'promesa' ? ' · promesa' : ''}</small>${x.sold ? `<small class="pz-sold">Plantilla y baúl llenos: vendido por ${money(x.sold)}</small>` : x.baul ? `<small class="pz-sold">Plantilla llena: guardado en tu baúl (72 h)</small>` : ''}</div>`; }
+  if (x.k === 'jugador') return `<div class="pz pz-card">${pcard(x.pid, x.sold || x.baul ? null : D.my, 'md', x.o)}${x.tag === 'promesa' ? '<small class="pz-note">Promesa</small>' : ''}${x.sold ? `<small class="pz-sold">Plantilla y baúl llenos: vendido por ${money(x.sold)}</small>` : x.baul ? `<small class="pz-sold">Plantilla llena: guardado en tu baúl (72 h)</small>` : ''}</div>`;
   if (x.k === 'dinero') return `<div class="pz pz-cash"><span class="pz-big">${money(x.v)}</span><b>Dinero</b><small>Para fichajes y obras</small></div>`;
   if (x.k === 'tokens') return `<div class="pz pz-tok"><span class="pz-big">+${x.v}</span><b>${x.v > 1 ? 'Tokens' : 'Token'}</b><small>Para pujar, curar o entrenar</small></div>`;
   return `<div class="pz pz-item"><span class="pz-big">🎟️</span><b>${esc(ITEM_N[x.it])}</b><small>Se usa gratis en lugar de tokens</small></div>`;
@@ -1046,12 +1047,15 @@ function dailyList(t) {
     ...linTodo(t)
   ];
 }
+const DL_SHORT = { tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
+// «Tu día»: una tira de iconos; los pendientes brillan y se recogen con un toque, los hechos quedan marcados
 function dailyHTML() {
-  const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList();
-  const alHTML = al.length ? `<div class="grp">Avisos</div><ul class="small dl-al">${al.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
-  if (!left) return `<section class="panel daily done"><p class="small" style="margin:0">✅ Hoy lo tienes todo hecho. Mañana hay más recompensas. <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
-  return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag">${left} pendiente${left > 1 ? 's' : ''}</span></div>
-    ${L.map(x => `<div class="dl-r ${x.done ? 'ok' : ''}"><span class="dl-i">${x.ico}</span><span class="dl-t"><b>${x.n}</b><small>${x.d}</small></span>${x.done ? '<span class="dl-ok">✓</span>' : `<button class="btn y sm" data-act="${x.act}" data-arg="${x.arg}">${x.btn}</button>`}</div>`).join('')}${alHTML}<p class="small" style="margin:8px 0 0"><button class="linkb" data-act="help">¿Qué es cada cosa? (tokens, bonos, sobres…)</button></p></section>`;
+  const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList(), st = streakNow(D.my), tokDone = (D.my.daily || {}).d === today();
+  const alHTML = al.length ? `<ul class="small dl-al">${al.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+  const badge = x => x.k === 'tok' && !x.done ? `<em>+${dailyTok(st)}</em>` : x.k === 'auc' && !x.done ? `<em>${newAuctions()}</em>` : '';
+  const tile = x => `<button class="dl-t2 ${x.done ? 'ok' : 'on'}" ${x.done ? 'data-act="toastmsg"' : `data-act="${x.act}"`} data-arg="${x.done ? esc(x.n + ' · ' + x.d) : x.arg}" title="${esc(x.n + ' · ' + x.d)}" aria-label="${esc(x.n)}${x.done ? ', hecho' : ', pendiente'}"><span class="dl-ic">${x.ico}${badge(x)}${x.done ? '<i>✓</i>' : ''}</span><span class="dl-lb">${DL_SHORT[x.k] || x.n}</span></button>`;
+  return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag ${left ? '' : 'sus'}">${left ? left + ' pendiente' + (left > 1 ? 's' : '') : 'Todo hecho'}</span></div>
+    <div class="dl-strip">${L.map(tile).join('')}</div><p class="small mute dl-hint">${left ? 'Toca los iconos que brillan para recogerlos.' : 'Mañana hay más recompensas.'} ${tokDone ? streakTxt(st, true) : ''} <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
 }
 function rulCard() {
   const st = rulState(D.my);
@@ -1130,10 +1134,41 @@ const espFull = (t, id) => { const k = espOf(id); return !!k && espCount(t, k) >
 const FLAG = window.FLAGS || {};
 const flag = c => FLAG[c] ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-label="${c}">${FLAG[c]}</svg>` : '';
 const POS_N = { DC: 'Delantero', MCO: 'Mediapunta', EI: 'Extremo izq.', ED: 'Extremo der.', DFC: 'Central', POR: 'Portero', MC: 'Medio', MCD: 'Pivote', LI: 'Lateral izq.', LD: 'Lateral der.' };
+/* ---------- cartas de jugador (diseño propio, sin caras): espalda de la camiseta con apellido y dorsal, marco según la rareza ---------- */
+// rarezas: base (normal), crack (media 86+), her (héroe), ley (leyenda)
+const TIER_N = { base: '', crack: 'Crack', her: 'Héroe', ley: 'Leyenda' };
+const cardTier = (id, o) => { const k = espOf(id); return k === 'ley' ? 'ley' : k === 'her' ? 'her' : o >= 86 ? 'crack' : 'base'; };
+// dorsales: los clásicos por puesto para los mejores de cada plantilla (1 portero, 4-5 centrales, 9 delantero, 10 mediapunta…) y el resto libres por orden
+const DOR_PREF = { POR: [1, 13, 25, 31], LD: [2, 12, 22], LI: [3, 15, 26], DFC: [4, 5, 15, 24, 6, 32], MCD: [6, 16, 18], MC: [8, 14, 16, 18, 20], MCO: [10, 20, 21], ED: [7, 17, 19], EI: [11, 17, 19], DC: [9, 19, 21, 23] };
+const dorCache = {};
+function dorsals(t) {
+  const key = t.id + ':' + t.squad.join(','); if (dorCache[t.id] && dorCache[t.id].key === key) return dorCache[t.id].map;
+  const map = {}, used = new Set(), ids = [...t.squad].sort((a, b) => E.player(b).base - E.player(a).base || (a < b ? -1 : 1));
+  for (const id of ids) { const pr = DOR_PREF[E.player(id).pos] || []; let n = pr.find(x => !used.has(x)); if (n == null) { n = 2; while (used.has(n)) n++; } used.add(n); map[id] = n; }
+  dorCache[t.id] = { key, map }; return map;
+}
+const dorsalOf = (id, t) => t && t.squad && t.squad.includes(id) ? dorsals(t)[id] : (DOR_PREF[E.player(id).pos] || [99])[0];
+// espalda de la camiseta: apellido arriba y dorsal grande (sin cara ni parecido con nadie)
+function jerseyBack(c1, c2, num, name) {
+  const lite = /^#(f|e|d)/i.test(c1), ink = c2.toLowerCase() === c1.toLowerCase() ? (lite ? '#111' : '#fff') : c2, edge = lite ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.35)';
+  const nfs = name ? Math.min(13, 118 / Math.max(4, name.length)) : 0;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M30 8 9 19l7 20 8-4v57h52V35l8 4 7-20-21-11c-3 5-11 8-20 8s-17-3-20-8z" fill="${c1}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/><path d="M30 8c3 5 11 8 20 8s17-3 20-8" fill="none" stroke="${ink}" stroke-width="2.4" opacity=".8"/><path d="M24 35V92M76 35V92" stroke="${ink}" stroke-width="1.4" opacity=".25"/>${name ? `<text x="50" y="36" text-anchor="middle" font-family="Big Shoulders Display,Barlow Condensed,Arial Narrow,sans-serif" font-weight="900" font-size="${nfs.toFixed(1)}" letter-spacing=".6" fill="${ink}" stroke="${c1}" stroke-width="1.2" paint-order="stroke">${esc(name.toUpperCase())}</text>` : ''}<text x="50" y="${name ? 80 : 76}" text-anchor="middle" font-family="Big Shoulders Display,Barlow Condensed,Arial Narrow,sans-serif" font-weight="900" font-size="${name ? 40 : 50}" fill="${ink}" stroke="${c1}" stroke-width="2.4" paint-order="stroke">${num}</text></svg>`;
+}
+// tamaños: xs (filas: subastas, plantilla, libres), md (sobres), lg (ficha)
+function pcard(id, t, size = 'xs', o) {
+  const p = E.player(id); if (o == null) o = ovrOf(id, t); const tier = cardTier(id, o), gk = p.pos === 'POR';
+  const [c1, c2] = t ? (gk ? ['#facc15', '#111111'] : t.colors) : tier === 'ley' ? ['#e0ac2b', '#241703'] : tier === 'her' ? ['#2f7bf0', '#ffffff'] : tier === 'crack' ? ['#13a26c', '#ffffff'] : ['#5b6b94', '#ffffff'];
+  const sn = surname(p.name), big = size !== 'xs', nfs = sn.length <= 9 ? 11 : sn.length <= 12 ? 9.4 : sn.length <= 15 ? 8 : 6.8;
+  const cr = t ? `<span class="pc-cr">${crest(t, 40)}</span>` : big ? `<span class="pc-cr pc-free">${flag(p.nat)}</span>` : '';
+  return `<div class="pc pc-${tier} pc-${size}" role="img" aria-label="${esc(p.name)}, ${o}, ${p.pos}${TIER_N[tier] ? ', ' + TIER_N[tier] : ''}"><i class="pc-b"></i><div class="pc-in"><i class="pc-fx"></i>
+    <span class="pc-o"><b>${o}</b><small>${p.pos}</small></span>${cr}<span class="pc-sh">${jerseyBack(c1, c2, dorsalOf(id, t), big ? sn : '')}</span>
+    ${big ? `<span class="pc-ft">${flag(p.nat)}${p.nat}<i>·</i>${E.age(p, D.Sx)} años</span>` : ''}${TIER_N[tier] && big ? `<span class="pc-tag">${TIER_N[tier]}</span>` : ''}</div></div>`;
+}
+// las tarjetas viejas de héroe/leyenda pasan a la carta nueva (mismo sitio, mismo tamaño aproximado)
 function espCard(id, cls = '', o) {
-  const p = E.player(id), k = p.esp; if (!k) return '';
-  const nl = p.name.length, fs = nl <= 11 ? 10.5 : nl <= 14 ? 8.6 : nl <= 17 ? 7.4 : 6.6;
-  return `<div class="lc lc-${k} ${cls}"><img class="lc-fr" src="img/esp/${k === 'her' ? 'marco-heroe' : 'marco'}.webp" alt="" draggable="false"><img class="lc-fig" src="img/esp/fig-${p.fig}.webp" alt="" draggable="false"><div class="lc-ovr"><b>${o || p.base}</b><span>${p.pos}</span>${flag(p.nat)}</div><div class="lc-bot"><span class="lc-tag">${ESP_N[k].toUpperCase()}</span><b class="lc-name" style="font-size:${fs}cqw">${esc(p.name)}</b><span class="lc-meta">${flag(p.nat)}${p.nat}<i>·</i>${POS_N[p.pos] || p.pos}</span></div><div class="lc-holo"></div></div>`;
+  if (!espOf(id)) return '';
+  const own = D && D.teams ? ownerOf(id) : null, size = cls === 'xs' ? 'xs' : cls === 'mid' ? 'lg' : 'md';
+  return pcard(id, own, size, o);
 }
 const LAUREL = '<svg class="lau" viewBox="0 0 60 26" aria-hidden="true"><g fill="#ffcf4a" stroke="#8a5a06" stroke-width=".6"><path d="M30 24C20 23 10 17 6 6c6 4 13 9 24 12z"/><path d="M30 24c10-1 20-7 24-18-6 4-13 9-24 12z"/><ellipse cx="11" cy="8" rx="2.4" ry="5" transform="rotate(-35 11 8)"/><ellipse cx="17" cy="13" rx="2.4" ry="5" transform="rotate(-50 17 13)"/><ellipse cx="49" cy="8" rx="2.4" ry="5" transform="rotate(35 49 8)"/><ellipse cx="43" cy="13" rx="2.4" ry="5" transform="rotate(50 43 13)"/></g></svg>';
 const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l3 7 7.5.6-5.7 4.9 1.8 7.3L12 17.4 5.4 21.3l1.8-7.3L1.5 9.1 9 8.5z" fill="#dbeeff" stroke="#4d8fe6" stroke-width="1"/></svg>';
@@ -1321,9 +1356,9 @@ function auctionsView() {
   const list = Object.values(S.auctions), open = list.filter(a => a.status === 'open' && fit(a)).sort((a, b) => (espOf(b.pid) === 'ley') - (espOf(a.pid) === 'ley') || !!espOf(b.pid) - !!espOf(a.pid) || a.ends - b.ends), done = list.filter(a => a.status !== 'open').sort((a, b) => b.ends - a.ends).slice(0, 6);
   const row = a => { const p = E.player(a.pid), tb = topBid(a), lead = tb ? S.teams[tb.team] : null, mine = tb && D.my && tb.team === D.my.id, nb = nextBid(a), seller = a.seller ? S.teams[a.seller] : null;
     const k = p.esp, cost = bidCost(a), disc = k === 'ley' && !a.seller && D.my && lastHuman() && lastHuman().id === D.my.id;
-    return `<div class="auc${k ? ' auc-' + k : ''}"><button class="prow" data-act="player" data-arg="${a.pid}"><span class="av">${k ? espCard(a.pid, 'xs') : `${shirt('#5b6b94', '#ffffff', '', 38)}${posTag(p)}`}</span><span class="pname">${esc(p.name)} ${k ? flag(p.nat) : ''}<small>${k ? `${ESP_N[k]} · ${p.pos} · ${p.nat}` : `${stars(ovrOf(a.pid, seller))} · ${E.age(p, D.Sx)} años`} · ${seller ? 'Vende ' + esc(seller.name) : k ? 'Subasta especial' : 'Agente libre'}</small></span><span class="val">${tb ? money(tb.amt) : 'Salida ' + money(a.min)}</span><span class="ovr">${ovrOf(a.pid, seller)}</span></button>
+    return `<div class="auc${k ? ' auc-' + k : ''}"><button class="prow" data-act="player" data-arg="${a.pid}"><span class="av">${pcard(a.pid, seller, 'xs', ovrOf(a.pid, seller))}</span><span class="pname">${esc(p.name)} ${k ? flag(p.nat) : ''}<small>${k ? `${ESP_N[k]} · ${p.pos} · ${p.nat}` : `${stars(ovrOf(a.pid, seller))} · ${E.age(p, D.Sx)} años`} · ${seller ? 'Vende ' + esc(seller.name) : k ? 'Subasta especial' : 'Agente libre'}</small></span><span class="val">${tb ? money(tb.amt) : 'Salida ' + money(a.min)}</span><span class="ovr">${ovrOf(a.pid, seller)}</span></button>
     <div class="auc-b"><span class="small ${mine ? 'pos-amt' : 'mute'}">${aucTag(a, seller)}${nl.n[lineOf(p.pos)] && (!seller || seller.id !== D.my?.id) ? '<span class="auc-tag need">Te hace falta</span>' : ''} ${tb ? (mine ? 'Vas ganando' : 'Gana ' + esc(lead ? lead.name : '?')) : 'Sin pujas'}${aiBids(a).length ? ' · <b class="ai-int">la IA está interesada</b>' : ''} · termina <b data-cd="${a.ends}">${cdText(a.ends)}</b></span>${D.my && (!seller || seller.id !== D.my.id) ? `<button class="btn sm y" data-act="bid" data-arg="${a.id}" ${mine ? 'disabled' : ''}>Pujar ${money(nb)} · ${cost} ${IC.gem}</button>` : ''}${disc ? '<span class="small pos-amt" style="flex-basis:100%">Vas último entre los amigos: si ganas, pagas un 10% menos.</span>' : ''}</div></div>`; };
-  return `<div class="grid"><section class="panel"><h3>Subastas abiertas</h3><ul class="facts"><li>Cada día: cracks, titulares, promesas, gangas y jugadores que vende la IA</li><li>Héroe cada 3 días · Leyenda los domingos a las 20:00</li><li>1 ${IC.gem} por puja (2 en leyendas)</li><li>Puja de último minuto: +1 min</li><li>Precios del mercado: ×${PIDX().toFixed(2).replace('.', ',')} (se ajustan cada día según el dinero que haya en la liga)</li></ul><div class="chips">${AFIL.map(([k, l]) => `<button data-act="afil" data-arg="${k}" aria-pressed="${af === k}">${l}${k && k !== 'need' ? ' · ' + nl.c[k] : ''}</button>`).join('')}</div><div class="rows">${open.map(row).join('') || '<p class="mute">No hay subastas abiertas ahora.</p>'}</div></section>
+  return `<div class="grid"><section class="panel"><div class="ph"><h3>Subastas abiertas</h3><button class="infob" data-act="aucinfo" aria-expanded="${!!S.aucInfo}" aria-label="Cómo funcionan las subastas">ℹ️</button></div>${S.aucInfo ? `<ul class="facts aucinfo"><li>Cada día: cracks, titulares, promesas, gangas y jugadores que vende la IA</li><li>Héroe cada 3 días · Leyenda los domingos a las 20:00</li><li>1 ${IC.gem} por puja (2 en leyendas)</li><li>Puja de último minuto: +1 min</li><li>Precios del mercado: ×${PIDX().toFixed(2).replace('.', ',')} (se ajustan cada día según el dinero que haya en la liga)</li></ul>` : ''}<div class="chips">${AFIL.map(([k, l]) => `<button data-act="afil" data-arg="${k}" aria-pressed="${af === k}">${l}${k && k !== 'need' ? ' · ' + nl.c[k] : ''}</button>`).join('')}</div><div class="rows">${open.map(row).join('') || '<p class="mute">No hay subastas abiertas ahora.</p>'}</div></section>
   <section class="panel"><h3>Últimas cerradas</h3><ul class="ledger">${done.map(a => `<li><span>${esc(E.player(a.pid).name)}</span><b>${a.winner ? esc(S.teams[a.winner]?.name || '?') + ' · ' + money(a.price) : 'Sin comprador'}</b></li>`).join('') || '<li><span class="mute">Todavía ninguna.</span></li>'}</ul></section></div>`;
 }
 async function auctionMine(pid, mins = 30) {
@@ -1641,8 +1676,9 @@ function tokHTML(id, pos, k, i, style) {
   const sid = S.sel && selId(S.sel), hint = sid && !sel && pos ? Math.round(E.fitP(E.player(sid), pos) * 100) : null;
   const hintB = hint != null ? `<span class="fitb ${hint >= 99 ? 'ok' : hint >= 84 ? 'mid' : 'bad'}">${hint}%</span>` : '';
   if (!id) return `<button class="tok empty ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="Puesto ${pos || 'suplente'} vacío"><span class="jw">${shirt('#ffffff22', '#ffffff', '+', 44)}${hintB}</span><span class="n">${pos || 'Vacío'}</span></button>`;
-  const p = E.player(id), st = status(id), c = cond(id), isGk = p.pos === 'POR', ek = p.esp;
-  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}"><span class="jw">${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 44) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 44)}<span class="tp">${pos || p.pos}</span>${hintB}</span><span class="n">${esc(surname(p.name))}</span>${(() => { const pl = E.posList(p); return pl.length > 1 || (pos && pos !== p.pos) ? `<span class="pal" title="Sus posiciones">${pl.map(x => x === pos ? `<b>${x}</b>` : x).join('·')}</span>` : ''; })()}<span class="ce ${condCls(c)}" title="Forma física">⚡${c}</span></button>`;
+  const p = E.player(id), st = status(id), c = cond(id), isGk = p.pos === 'POR', ek = p.esp, sn = shortSur(p.name);
+  const ring = `<svg class="ring ${condCls(c)}" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" pathLength="100" class="rb"/><circle cx="26" cy="26" r="23" pathLength="100" class="rf" stroke-dasharray="${Math.max(2, Math.min(100, c))} 100"/></svg>`;
+  return `<button class="tok ${ek ? 'tok-' + ek + ' ' : ''}${pos ? fitClass(id, pos) : ''} ${st ? 'out' : ''} ${sel ? 'sel' : ''}" style="${style}" data-act="slot" data-arg="${k}:${i}" aria-label="${esc(p.name)}, ${pos || p.pos}, forma ${c} %"><span class="jw">${ring}${ek ? `<span class="aura"></span>${ek === 'ley' ? LAUREL : STAR}` : ''}${ek ? shirt(`url(#espg-${ek})`, ek === 'ley' ? '#5a3a00' : '#06204a', ovrOf(id, t), 40) : shirt(isGk ? '#facc15' : c1, isGk ? '#111111' : c2, ovrOf(id, t), 40)}<span class="tp">${pos || p.pos}</span>${hintB}</span><span class="n ${sn.length > 10 ? 'n3' : sn.length > 8 ? 'n2' : ''}">${esc(sn)}</span></button>`;
 }
 /* perfil de la formación: qué gana y qué pierde en ataque, medio y defensa */
 function formProfHTML(f) {
@@ -1675,7 +1711,7 @@ function lineupView() {
   ${presetsHTML(L.form, tac)}
   <label class="chk"><input type="checkbox" id="t-auto" data-chg="tauto" ${tac.auto !== false ? 'checked' : ''}> Cambios automáticos por cansancio si no haces ninguno</label></details>
   ${outXI ? `<p class="note bad">Tienes ${outXI} jugador${outXI > 1 ? 'es' : ''} no disponible${outXI > 1 ? 's' : ''} en el once. Si no los cambias, entrará el mejor suplente.</p>` : ''}
-  <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. ⚡ es la forma física (verde 80 % o más, ámbar 60-79 %, rojo menos de 60 %). Los cambios se guardan solos.</p></section>
+  <p class="small mute">Junto a cada camiseta, la posición en la que juega. Nombre en verde: en su puesto; amarillo: puesto parecido; rojo: fuera de sitio. El aro es la forma física: cuanto más lleno, más fresco (verde 80 % o más, ámbar 60-79 %, rojo menos de 60 %). Toca un jugador para ver el número exacto. Los cambios se guardan solos.</p></section>
   <section class="panel">${pickerHTML(L)}</section></div>`;
 }
 /* ---------- tácticas guardadas: hasta 3 (formación + mentalidad, presión y estilo), se ponen con un toque ---------- */
@@ -1766,7 +1802,7 @@ function squadList(t, actPrefix) {
 function playerRow(id, t, extra, role) {
   const p = E.player(id), own = t || (D.owned.has(id) ? ownerOf(id) : null), st = D.owned.has(id) ? status(id) : null, o = ovrOf(id, own), v = E.value(o, E.age(p, D.Sx)), c = cond(id);
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'], gk = p.pos === 'POR', k = p.esp;
-  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${k ? shirt(`url(#espg-${k})`, k === 'ley' ? '#fff3c4' : '#e8f4ff', '', 38) : shirt(gk && own ? '#facc15' : cols[0], gk && own ? '#111111' : cols[1], '', 38)}${posTag(p)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t || role ? `<span class="prow-chips">${t ? condChip(c) : ''}${role || ''}</span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
+  return `<button class="prow${k ? ' esp-' + k : ''}" data-act="player" data-arg="${id}"><span class="av">${pcard(id, own, 'xs', o)}</span><span class="pname">${esc(p.name)}${espBadge(id)}${st ? `<span class="tag ${st.why === 'Lesión' ? 'inj' : 'sus'}">${st.why} ${st.n}j</span>` : ''}<small>${stars(o)} · ${k ? flag(p.nat) : ''}${p.nat} · ${k ? ESP_N[k] : E.age(p, D.Sx) + ' años'}${extra ? ' · ' + extra : ''}</small>${t || role ? `<span class="prow-chips">${t ? condChip(c) : ''}${role || ''}</span>` : ''}</span><span class="val">${money(v)}</span><span class="ovr">${o}</span></button>`;
 }
 /* ---------- baúl: jugadores de sobres con la plantilla llena (máx. 3, 72 h; luego se venden al 80 %) ---------- */
 const BAUL_MAX = 3, BAUL_MS = 72 * 3600000;
@@ -1922,6 +1958,23 @@ function marketView() {
   return html;
 }
 
+/* ---------- ciudad del club en Club → Construir: el estadio y las 6 instalaciones crecen con cada obra ----------
+   MAQUETA: dibujo provisional en SVG. El definitivo serán ilustraciones de Higgsfield (estadio por nivel + cada instalación). */
+const CPX_SPOT = { can: [62, 70], ent: [298, 70], tie: [40, 150], bar: [320, 150], park: [92, 205], med: [268, 205] };
+const CPX_COL = { tie: '#e0533d', bar: '#f0a52b', park: '#6c7a89', med: '#e8f0f4', ent: '#3fae5a', can: '#4f8de0' };
+const CPX_ICO = { tie: '👕', bar: '🍻', park: '🅿️', med: '✚', ent: '🏋', can: '🌱' };
+function complexHTML(t) {
+  const now = Date.now(), b = t.build && t.build.done > now ? t.build : null, lvl = E.stLvl(t), iso = (x, y, w, h, z, c) => { const top = `${x},${y - z} ${x + w},${y - z - h / 2} ${x + 2 * w},${y - z} ${x + w},${y - z + h / 2}`; return `<polygon points="${top}" fill="${c}"/><polygon points="${x},${y - z} ${x + w},${y - z + h / 2} ${x + w},${y + h / 2} ${x},${y}" fill="${c}" style="filter:brightness(.72)"/><polygon points="${x + w},${y - z + h / 2} ${x + 2 * w},${y - z} ${x + 2 * w},${y} ${x + w},${y + h / 2}" fill="${c}" style="filter:brightness(.55)"/>`; };
+  const rings = [[0, 70, 36], [1, 84, 44], [2, 98, 52], [3, 110, 58], [4, 122, 64], [5, 134, 70]].filter(r => r[0] <= lvl).reverse();
+  const stad = rings.map(([i, rx, ry]) => `<ellipse cx="180" cy="${140 - i * 2.5}" rx="${rx}" ry="${ry}" fill="${i === 5 ? '#cfd6dd' : i >= 3 ? '#9aa6b2' : '#7d8894'}" stroke="#2b333b" stroke-width="1.2"/>`).join('')
+    + `<ellipse cx="180" cy="140" rx="56" ry="29" fill="#2f8f45" stroke="#e8f5ea" stroke-width="1.2"/><line x1="180" y1="111" x2="180" y2="169" stroke="#e8f5ea" stroke-width="1"/><ellipse cx="180" cy="140" rx="9" ry="5" fill="none" stroke="#e8f5ea" stroke-width="1"/>`
+    + (lvl >= 2 ? [[110, 112], [250, 112], [110, 168], [250, 168]].map(([x, y]) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - 34 - lvl * 3}" stroke="#2b333b" stroke-width="2"/><rect x="${x - 6}" y="${y - 40 - lvl * 3}" width="12" height="6" rx="1" fill="#fff6c8"/>`).join('') : '')
+    + (b && b.k === 'stadium' ? `<text x="180" y="88" font-size="22" text-anchor="middle">🏗️</text>` : '');
+  const plots = Object.keys(CPX_SPOT).map(k => { const [x, y] = CPX_SPOT[k], l = E.facLvl(t, k), wip = b && b.k === k, w = 16 + l * 2.5, h = 18, z = 8 + l * 6;
+    return l ? `<g>${iso(x - w, y, w, h, z, CPX_COL[k])}<text x="${x}" y="${y - z - 2}" font-size="13" text-anchor="middle">${CPX_ICO[k]}</text>${wip ? `<text x="${x + w}" y="${y - z - 10}" font-size="15">🏗️</text>` : ''}<text x="${x}" y="${y + 20}" class="cpx-l">${'●'.repeat(l)}${'○'.repeat(4 - l)}</text></g>`
+      : `<g opacity=".8"><polygon points="${x - 22},${y} ${x},${y - 11} ${x + 22},${y} ${x},${y + 11}" fill="rgba(0,0,0,.25)" stroke="#d6e2da" stroke-dasharray="3 3"/>${wip ? `<text x="${x}" y="${y + 5}" font-size="16" text-anchor="middle">🏗️</text>` : `<text x="${x}" y="${y + 4}" class="cpx-p">+</text>`}<text x="${x}" y="${y + 24}" class="cpx-n">${esc(E.FAC[k].n.split(' ')[0])}</text></g>`; }).join('');
+  return `<div class="cpx"><svg viewBox="0 0 360 240" role="img" aria-label="Tu club: ${esc(E.STADIUM[lvl].n)} y ${Object.keys(CPX_SPOT).filter(k => E.facLvl(t, k)).length} instalaciones"><defs><linearGradient id="cpxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a6a3a"/><stop offset="1" stop-color="#173f22"/></linearGradient></defs><polygon points="180,8 356,120 180,232 4,120" fill="url(#cpxg)" stroke="#0e2a17"/><path d="M180 200 L180 232 M92 205 L150 168 M268 205 L210 168" stroke="#c9b48a" stroke-width="5" opacity=".45"/>${stad}${plots}</svg><span class="cpx-tag">Maqueta · el dibujo final, con Higgsfield</span></div>`;
+}
 /* ---------- club ---------- */
 function clubView() {
   if (!D.my) return pickTeamView() + adminPanel();
@@ -1948,7 +2001,7 @@ function clubView() {
     const SL = E.STADIUM[lvl], stB = b && b.k === 'stadium', full = fans * .85 > SL.cap;
     const bName = b ? (b.k === 'stadium' ? E.STADIUM[b.lvl].n : E.FAC[b.k].n + ' · nivel ' + b.lvl) : '';
     html += `<div class="grid"><div class="stackp"><section class="panel">
-    <div class="stad ${stB ? 'build' : ''}" style="background-image:url(img/estadio/l${lvl}.webp)">${stB ? `<span class="crane">En obras · ${cdText(b.done)}</span>` : ''}<div class="cap"><b>${esc(SL.n)}</b><span>${SL.cap.toLocaleString('es-ES')} asientos</span></div></div>
+    ${complexHTML(t)}<div class="cpx-cap"><b>${esc(SL.n)}</b><span>${SL.cap.toLocaleString('es-ES')} asientos${stB ? ' · en obras ' + cdText(b.done) : ''}</span></div>
     <div class="ladder" aria-label="Nivel ${lvl + 1} de ${E.STADIUM.length}">${E.STADIUM.map((x, i) => `<i class="${i <= lvl ? 'on' : stB && i === b.lvl ? 'wip' : ''}"></i>`).join('')}</div>
     <div class="fanbar"><b>${fans.toLocaleString('es-ES')}</b><span class="mute">aficionados${full ? ' · se te queda gente fuera: toca ampliar' : ''}</span></div>
     ${b ? `<p class="note" style="margin-top:12px">En obras: <b>${esc(bName)}</b>. Termina ${cdText(b.done)}. <button class="btn sm y" data-act="finishbuild">Terminar ya · ${Math.ceil((b.done - now) / 43200000) * 2} ${IC.gem}</button></p>` : ''}
@@ -2073,7 +2126,7 @@ function playerModal(id) {
   else if (D.my && own && !mine) acts = own.owner ? `<button class="btn y" data-act="offer" data-arg="${id}">Hacer oferta</button>` : `<button class="btn y" data-act="buyai" data-arg="${id}" ${canAfford(E.r1(v * 1.35)) && D.my.squad.length < SQ_MAX && own.squad.length > 17 ? '' : 'disabled'}>Comprar por ${money(E.r1(v * 1.35))}</button>${own.squad.length <= 17 ? '<p class="small mute">La IA no vende: se quedaría corta de plantilla.</p>' : ''}`;
   else if (mine) acts = `<div class="qa">${quickActsHTML(id)}</div>`;
   const cols = own ? own.colors : ['#5b6b94', '#ffffff'];
-  return `${p.esp ? `<div class="esp-modal">${espCard(id, 'mid', o)}<p class="small mute">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p></div>` : ''}<div class="pcard">${shirt(p.pos === 'POR' && own ? '#facc15' : cols[0], p.pos === 'POR' && own ? '#111111' : cols[1], '', 70)}<div style="flex:1"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${p.nat} · ${a} años · ${own ? esc(own.name) : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div></div><span class="ovr">${o}</span></div>
+  return `<div class="pcard2">${pcard(id, own, 'lg', o)}<div class="pcard2-i"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${flag(p.nat)} ${p.nat} · ${a} años</div><div class="mute">${own ? `<span class="pcard2-cr">${crest(own, 18)}</span><span>${esc(own.name)} · dorsal ${dorsalOf(id, own)}</span>` : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div>${p.esp ? `<p class="small mute" style="margin:6px 0 0">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p>` : ''}</div></div>
   ${ss ? `<p class="note bad">${ss.why}: ${ss.n} jornada${ss.n > 1 ? 's' : ''} más.</p>` : ''}
   <div class="attrs">${(() => { const at = E.attrs(id, o), ks = p.pos === 'POR' ? ['por', 'fis', 'pas', 'vel'] : E.ATR; return ks.map(k => `<div><span>${E.ATR_N[k]}</span><span class="ab"><i style="width:${at[k]}%;background:${at[k] >= 85 ? 'var(--good)' : at[k] >= 70 ? 'var(--gold)' : 'var(--warn)'}"></i></span><b>${at[k]}</b></div>`).join(''); })()}</div>
   <div class="kv" style="margin:14px 0"><div><b>${money(v)}</b><span>Valor</span></div><div><b>${moneyK(E.wage(v))}</b><span>Salario por jornada</span></div><div><b>~${Math.round(Math.min(95, Math.max(p.base, E.pot(p))))}</b><span>Techo estimado</span></div><div><b>${own ? cond(id) + '%' : '100%'}</b><span>Forma</span></div><div><b>${st.apps || 0}</b><span>Partidos</span></div><div><b>${st.g || 0} / ${st.a || 0}</b><span>Goles / asist.</span></div><div><b>${st.apps ? (st.rs / st.apps).toFixed(1) : '–'}</b><span>Nota media</span></div></div>
@@ -2504,6 +2557,8 @@ const setOffer = (oid, status) => write('ofertas/' + oid, () => S.db.doc('oferta
 /* ---------- acciones ---------- */
 function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, text, ok, fn, danger }; render(); }
 const ACT = {
+  toastmsg: t => toast(t),
+  aucinfo: () => { S.aucInfo = !S.aucInfo; render(); },
   view: v => { S.view = v; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
   ciudad: () => openCity(),
   pkopen: a => { const [cc, id, k] = a.split('|'); pkOpenLive(cc, id, +k); },
