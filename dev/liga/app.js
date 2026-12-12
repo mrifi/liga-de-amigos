@@ -1135,9 +1135,9 @@ const FLAG = window.FLAGS || {};
 const flag = c => FLAG[c] ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-label="${c}">${FLAG[c]}</svg>` : '';
 const POS_N = { DC: 'Delantero', MCO: 'Mediapunta', EI: 'Extremo izq.', ED: 'Extremo der.', DFC: 'Central', POR: 'Portero', MC: 'Medio', MCD: 'Pivote', LI: 'Lateral izq.', LD: 'Lateral der.' };
 /* ---------- cartas de jugador (diseño propio, sin caras): espalda de la camiseta con apellido y dorsal, marco según la rareza ---------- */
-// rarezas: base (normal), crack (media 86+), her (héroe), ley (leyenda)
+// rarezas: base (normal), crack (media de base 86+, como el crack de los sobres; el entreno no cambia la rareza), her (héroe), ley (leyenda)
 const TIER_N = { base: '', crack: 'Crack', her: 'Héroe', ley: 'Leyenda' };
-const cardTier = (id, o) => { const k = espOf(id); return k === 'ley' ? 'ley' : k === 'her' ? 'her' : o >= 86 ? 'crack' : 'base'; };
+const cardTier = id => { const k = espOf(id); return k === 'ley' ? 'ley' : k === 'her' ? 'her' : E.player(id).base >= 86 ? 'crack' : 'base'; };
 // dorsales: los clásicos por puesto para los mejores de cada plantilla (1 portero, 4-5 centrales, 9 delantero, 10 mediapunta…) y el resto libres por orden
 const DOR_PREF = { POR: [1, 13, 25, 31], LD: [2, 12, 22], LI: [3, 15, 26], DFC: [4, 5, 15, 24, 6, 32], MCD: [6, 16, 18], MC: [8, 14, 16, 18, 20], MCO: [10, 20, 21], ED: [7, 17, 19], EI: [11, 17, 19], DC: [9, 19, 21, 23] };
 const dorCache = {};
@@ -1156,7 +1156,7 @@ function jerseyBack(c1, c2, num, name) {
 }
 // tamaños: xs (filas: subastas, plantilla, libres), md (sobres), lg (ficha)
 function pcard(id, t, size = 'xs', o) {
-  const p = E.player(id); if (o == null) o = ovrOf(id, t); const tier = cardTier(id, o), gk = p.pos === 'POR';
+  const p = E.player(id); if (o == null) o = ovrOf(id, t); const tier = cardTier(id), gk = p.pos === 'POR';
   const [c1, c2] = t ? (gk ? ['#facc15', '#111111'] : t.colors) : tier === 'ley' ? ['#e0ac2b', '#241703'] : tier === 'her' ? ['#2f7bf0', '#ffffff'] : tier === 'crack' ? ['#13a26c', '#ffffff'] : ['#5b6b94', '#ffffff'];
   const sn = surname(p.name), big = size !== 'xs', nfs = sn.length <= 9 ? 11 : sn.length <= 12 ? 9.4 : sn.length <= 15 ? 8 : 6.8;
   const cr = t ? `<span class="pc-cr">${crest(t, 40)}</span>` : big ? `<span class="pc-cr pc-free">${flag(p.nat)}</span>` : '';
@@ -1923,7 +1923,7 @@ function leagueView() {
 // subastas nuevas desde la última vez que miraste el mercado
 const aucSeen = () => { try { return +localStorage.getItem('aucSeen') || 0; } catch (e) { return 0; } };
 const newAuctions = () => !D || !D.my ? 0 : Object.values(S.auctions).filter(a => a.status === 'open' && a.ends > Date.now() && a.seller !== D.my.id && (a.t || 0) > aucSeen()).length;
-const AUC_TAG = { leyenda: '🏆 Subasta de leyenda', heroe: '⭐ Subasta de héroe', estrella: '⭐ Crack', titular: 'Titular', joven: 'Promesa', veterano: 'Veterano', ganga: 'Ganga', ia: 'Vende la IA' };
+const AUC_TAG = { leyenda: '🏆 Subasta de leyenda', heroe: '⭐ Subasta de héroe', estrella: '⭐ Destacado', titular: 'Titular', joven: 'Promesa', veterano: 'Veterano', ganga: 'Ganga', ia: 'Vende la IA' };
 const aucTag = (a, seller) => { const l = seller && seller.owner ? 'Vende ' + seller.name : AUC_TAG[a.kind] || (seller ? 'Vende la IA' : ''); return l ? `<span class="auc-tag${seller && seller.owner ? ' friend' : ''}">${esc(l)}</span>` : ''; };
 const AUC_DUR = [[30, '30 minutos'], [120, '2 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '24 horas']];
 const durTxt = m => (AUC_DUR.find(x => x[0] === m) || [0, m + ' min'])[1];
@@ -2471,7 +2471,8 @@ function openViewer(opts) {
   ov.querySelector('.mvx').addEventListener('click', closeViewer);
   const stad = opts.H ? E.stLvl(opts.H) : 3, f0 = opts.match && opts.match.fin && opts.match.fin[0], fill = f0 && f0.att ? f0.att / E.STADIUM[stad].cap : .6;
   // el partido se ve en 2D (el 3D del visor y el Palco VIP se quitaron el 10 dic 2026; la tanda de penaltis sigue en 3D)
-  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, view: '2d', crest, esc, league: S.cfg.name }); VW.el = ov; if (opts.after) opts.after(VW);
+  const dors = Object.assign({}, ...[opts.H, opts.A].filter(t => t && t.squad).map(t => dorsals(t)));
+  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, dors, view: '2d', crest, esc, league: S.cfg.name }); VW.el = ov; if (opts.after) opts.after(VW);
   ov.addEventListener('keydown', e => trapTab(e, ov)); ov.querySelector('.mvx').focus();
 }
 function closeViewer(silent) { closePalco(); if (!VW) return; VW.destroy(); VW.el.remove(); VW = null; document.body.style.overflow = ''; if (silent === true) return; render(); const back = opener && opener.id ? document.getElementById(opener.id) : null; (back || document.querySelector('nav.tabs [aria-current=true]'))?.focus(); }

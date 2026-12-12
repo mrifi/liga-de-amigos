@@ -930,7 +930,7 @@
           ctx.restore(); continue;
         }
         const R = p.down ? rad * .8 : rad;
-        shirt(x, y, R, gk ? k.gk : k.shirt, gk ? k.gkTrim : k.trim, gk ? (colorDist(k.gk, '#ffffff') > 230 ? '#ffffff' : '#111111') : k.num, p.num);
+        shirt(x, y, R, gk ? k.gk : k.shirt, gk ? k.gkTrim : k.trim, gk ? (colorDist(k.gk, '#ffffff') > 230 ? '#ffffff' : '#111111') : k.num, (meta.dors && meta.dors[p.id]) || p.num);
       }
       const [bx, by] = mp(smp.x, smp.y), lift = smp.z * sc * .9, br = Math.max(3.4 / z, sc * .55) * (1 + smp.z * .08);
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bx + .8, by + 1.2, br, br * .7, 0, 0, 6.283); ctx.fill();
@@ -1354,7 +1354,7 @@
     function camBtns() { if (!r2) return; if (menuOpen) rc(); }
     function setView() {
       view = '2d';
-      if (!r2) r2 = R2D(el.r2, tl, kit, { top: MOM_H + HUD_H, bot: 1, H: o.H, A: o.A, onLayout: () => setTimeout(camBtns) });
+      if (!r2) r2 = R2D(el.r2, tl, kit, { top: MOM_H + HUD_H, bot: 1, H: o.H, A: o.A, dors: o.dors, onLayout: () => setTimeout(camBtns) });
       if (!momR) momR = Momentum(el.mom, kit);
       try { localStorage.setItem('mv-view', '2d'); } catch (e) {}
       camBtns(); snap = true; if (el.ctrl.innerHTML) rc();
