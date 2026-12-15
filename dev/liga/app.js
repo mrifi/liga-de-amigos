@@ -213,24 +213,39 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function baulExpire() { if (!D || !D.my || S.baulBusy) return; const old = (D.my.baul || []).filter(x => Date.now() > x.t + BAUL_MS); if (!old.length) return; S.baulBusy = true; try { const t = D.my; let led = t.ledger || []; old.forEach(x => { led = ledgerAdd({ ledger: led }, E.r1(E.pval(x.pid, D.Sx, 0) * .8), 'Baúl caducado: ' + E.player(x.pid).name); }); await saveTeam(t.id, { baul: (t.baul || []).filter(x => !old.includes(x)), ledger: led }); render(); toast('🧳 Se vendieron ' + old.length + ' jugador(es) del baúl que caducaron'); } finally { S.baulBusy = false; } }
 setInterval(baulExpire, 60000); setTimeout(baulExpire, 8000);
 document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.tog) return; try { localStorage.setItem(d.dataset.tog, d.open ? '1' : '0'); } catch (x) {} const c = d.querySelector('.tacd-c'); if (c) c.textContent = d.open ? 'Ocultar' : 'Cambiar'; }, true);
-let verT = 0;
-// versión nueva: al volver a la app se recarga sola; si la estás usando, sale un aviso con el botón «Actualizar»
+let verT = 0, lastAct = Date.now();
+['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+// ¿se puede recargar sin molestar? (sin partido abierto, sin panel ni ventana, sin escribir, y sin tocar la pantalla en 15 s)
+const updBusy = () => !!(VW || PK || S.modal || document.querySelector('.tacov,.pk-ov,.palco-ov,.mvov') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
+// ¿empieza pronto o se está jugando un partido mío? (desde 3 min antes): entonces hay que jugar con el código nuevo sí o sí
+const myMatchSoon = () => { try { const now = Date.now(); if (!D || D.myIdx < 0) return false; if (myLiveMatch(now + 60000)) return true; return upcoming().some(u => u.at - now < 3 * 60000 && u.at + LIVE > now); } catch (e) { return false; } };
+/* versión nueva (15 dic 2026: más insistente, para que nadie juegue con código viejo):
+   - se mira cada 45 s, al volver a la app y al cambiar de pestaña;
+   - si la app está tranquila (sin partido abierto ni ventanas, 15 s sin tocar) o queda poco para un partido tuyo, se recarga sola;
+   - si no, sale arriba en todas las pantallas el aviso con el botón «Actualizar». Nunca se recarga en bucle (1 intento por versión cada 2 min). */
 async function checkVersion(back) {
-  if (!back && Date.now() - verT < 60000) return; verT = Date.now();
+  if (!back && Date.now() - verT < 40000) return; verT = Date.now();
   try {
     const cur = (document.querySelector('script[src*="app.js"]') || {}).src || '', mv = cur.match(/v=(\d+)/); if (!mv) return;
     const html = await (await fetch('/index.html?x=' + Date.now(), { cache: 'no-store' })).text(), nv = html.match(/app\.js\?v=(\d+)/);
-    if (!nv || nv[1] === mv[1]) return;
-    const busy = VW || document.querySelector('.tacov,.pk-ov,.palco-ov');
-    if (back && !busy) return appUpdate(nv[1]);
+    if (!nv || nv[1] === mv[1]) { if (S.newVer) { S.newVer = null; render(); } return; }
     if (S.newVer !== nv[1]) { S.newVer = nv[1]; render(); }
+    updMaybe(back);
   } catch (e) {}
 }
+function updMaybe(back) {
+  const v = S.newVer; if (!v || updBusy()) return;
+  let tried = null; try { tried = JSON.parse(sessionStorage.getItem('upd-try') || 'null'); } catch (e) {}
+  if (tried && tried.v === v && Date.now() - tried.t < 120000) return; // ya lo intentamos hace nada: que lo pulse a mano
+  if (back || myMatchSoon() || Date.now() - lastAct > 15000) appUpdate(v);
+}
 // recarga pidiendo la página nueva al servidor (la dirección cambia, así que no puede salir la vieja de la caché)
-function appUpdate(v) { try { sessionStorage.setItem('upd', '1'); } catch (e) {} location.replace(location.pathname + '?u=' + (v || Date.now())); }
+function appUpdate(v) { try { sessionStorage.setItem('upd', '1'); sessionStorage.setItem('upd-try', JSON.stringify({ v, t: Date.now() })); } catch (e) {} location.replace(location.pathname + '?u=' + (v || Date.now())); }
 if (/[?&]u=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(true); });
-setInterval(checkVersion, 2 * 60000);
+addEventListener('focus', () => checkVersion(true));
+setInterval(checkVersion, 45000);
+setInterval(() => updMaybe(false), 5000);
 function derive() {
   const c = S.cfg;
   if (!c || !c.started) { D = null; return; }
@@ -2254,7 +2269,9 @@ function pkRender() {
   const st = PK.mode === 'local' ? { res: E.shootout(PK.pre, PK.m, PK.seed, PK.local, PK.here) } : pkLiveState(PK); if (!st) return;
   const K = st.res.kicks, ph = pkPhase(now), H = PK.H, A = PK.A, nm = id => esc(E.player(id).name.split(' ').slice(-1)[0]);
   const shown = ph.intro ? 0 : ph.cur >= E.PK_LIVE ? K.length : Math.min(K.length, ph.cur + (ph.choosing ? 0 : 1));
-  const sc = shown ? K[shown - 1].sc : [0, 0], done = shown >= K.length;
+  // la tanda se da por acabada cuando ya se ha visto el último lanzamiento entero (antes saltaba al resultado justo cuando
+  // empezaba a verse el último tiro y no se veía: arreglado el 15 dic 2026)
+  const sc = shown ? K[shown - 1].sc : [0, 0], done = !ph.intro && ph.cur >= Math.min(K.length, E.PK_LIVE);
   el.querySelector('.pk-sc').textContent = `${sc[0]} - ${sc[1]}`;
   [0, 1].forEach(s => { const mine = K.slice(0, shown).filter(k => k.s === s); const n = Math.max(5, mine.length + (done ? 0 : 1)); el.querySelector('.pk-d' + s).innerHTML = [...Array(n)].map((_, j) => { const k = mine[j]; return `<i class="${k ? (k.res === 'gol' ? 'ok' : 'ko') : ''}"></i>`; }).join(''); });
   const gk = el.querySelector('.pk-gk'), ball = el.querySelector('.pk-ball'), who = el.querySelector('.pk-who'), ctl = el.querySelector('.pk-ctl'), msg = el.querySelector('.pk-msg'), role = el.querySelector('.pk-role'), zs = el.querySelectorAll('.pk-z');
@@ -2320,6 +2337,12 @@ function openTacPanel(info, mg, okey) {
   S.tacPend = S.tacPend || {}; const pend = S.tacPend[okey] = (S.tacPend[okey] || []).filter(x => x.m > info.mnow);
   const t = D.my, c1 = t.colors[0], c2 = t.colors[1];
   S.swapPend = S.swapPend || {}; const sw = S.swapPend[okey] = (S.swapPend[okey] || []).filter(x => x.m > info.mnow);
+  // formación que hay de verdad en el campo ahora mismo (la del visor) y la pedida que aún no ha entrado (15 dic 2026: tras «Aplicar
+  // táctica» el dibujo volvía a la formación vieja hasta que entraba la orden; ahora se dibuja ya la nueva con su minuto)
+  const onForm = info.form; S.formPend = S.formPend || {}; S.tacPendT = S.tacPendT || {};
+  const fp = S.formPend[okey], tp0 = S.tacPendT[okey];
+  if (fp && fp.m > info.mnow && E.FORMS[fp.form]) info.form = fp.form; else delete S.formPend[okey];
+  if (tp0 && tp0.m > info.mnow) info.tac = { ...info.tac, ...tp0.tac }; else delete S.tacPendT[okey];
   const st = { sel: null, bsel: null, swp: null, tac: { ...info.tac }, form: info.form };
   const fitLbl = (pl, pos) => { const f = E.fitP(pl, pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; };
   const ov = document.createElement('div'); ov.className = 'tacov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Tácticas y cambios');
@@ -2339,8 +2362,8 @@ function openTacPanel(info, mg, okey) {
     // cambios de puesto pedidos que aún no han entrado: se dibujan ya en su nuevo sitio
     sw.forEach(x => { const a = field.find(p => p.id === x.a), b = field.find(p => p.id === x.b); if (a && b) { [a.pos, b.pos] = [b.pos, a.pos]; [a.x, b.x] = [b.x, a.x]; [a.y, b.y] = [b.y, a.y]; a.badge = b.badge = { c: 'pend', t: 'min ' + x.m }; } });
     // formación elegida pero aún sin aplicar: se dibuja ya cómo quedaría cada uno en la nueva pizarra
-    if (st.form !== info.form && E.FORMS[st.form]) { const sl = E.FORMS[st.form], co = E.COORD[st.form], done = new Set();
-      sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0)).forEach(({ pos, i }) => { let b = null, bv = -1; for (const p of field) { if (done.has(p)) continue; const pl = E.player(p.id), v = (pl.base || 75) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } } if (b) { done.add(b); b.pos = pos; b.x = co[i][0]; b.y = co[i][1]; } }); }
+    if (st.form !== onForm && E.FORMS[st.form]) { const sl = E.FORMS[st.form], co = E.COORD[st.form], done = new Set();
+      sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0)).forEach(({ pos, i }) => { let b = null, bv = -1; for (const p of field) { if (done.has(p)) continue; const pl = E.player(p.id), v = ovrOf(p.id, t) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } } if (b) { done.add(b); b.pos = pos; b.x = co[i][0]; b.y = co[i][1]; } }); }
     const selP = field.find(p => p.id === st.sel), swpP = field.find(p => p.id === st.swp), bench = info.bench.filter(id => !ins.has(id));
     const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', `left:${(7 + p.x * .86).toFixed(1)}%;top:${(5 + p.y * .88).toFixed(1)}%`, p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
     const btoks = bench.map(id => { const pl = E.player(id); return tokB({ id, pos: '', min0: info.mnow }, selP ? fitClass(id, selP.pos) : '', '', 'bn'); }).join('') || '<p class="small mute" style="margin:8px">No te quedan suplentes.</p>';
@@ -2357,7 +2380,7 @@ function openTacPanel(info, mg, okey) {
     const tacDirty = ['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k]) || st.form !== info.form;
     ov.innerHTML = `<div class="tacbox">
       <div class="tach"><div><b>Tácticas y cambios</b><small>Minuto ${info.mnow}' · Cambios ${used}/5 · lo que hagas entra en el minuto ${Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0)}</small></div><button class="mvx" data-ta="close" aria-label="Cerrar">${IC.x}</button></div>
-      ${st.form !== info.form ? `<p class="small" style="margin:0 0 6px;color:var(--amber)">Vista previa con ${st.form}: pulsa «Aplicar táctica» para que entre en el partido.</p>` : ''}<div class="pitch tpitch">${pitchLines()}${toks}</div>
+      ${st.form !== info.form ? `<p class="small" style="margin:0 0 6px;color:var(--amber)">Vista previa con ${st.form}: pulsa «Aplicar táctica» para que entre en el partido.</p>` : st.form !== onForm && S.formPend[okey] ? `<p class="small" style="margin:0 0 6px;color:var(--amber)">${st.form} pedida: entra en el minuto ${S.formPend[okey].m}. Así quedará tu equipo.</p>` : ''}<div class="pitch tpitch">${pitchLines()}${toks}</div>
       <div class="grp">Banquillo · ${left} cambio${left === 1 ? '' : 's'} disponible${left === 1 ? '' : 's'}</div><div class="tbench">${btoks}</div>
       ${bar}
       <div class="grp">Táctica</div>
@@ -2385,8 +2408,8 @@ function openTacPanel(info, mg, okey) {
     if (b.dataset.tpre != null) {
       const p = (D.my.presets || [])[+b.dataset.tpre]; if (!p) return;
       const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
-      if (['ment', 'press', 'est'].some(k => p.tac[k] !== info.tac[k])) mg.onOrder({ k: 'tac', tac: { ...p.tac }, m: m0 });
-      if (p.form !== info.form) mg.onOrder({ k: 'form', form: p.form, m: m0 });
+      if (['ment', 'press', 'est'].some(k => p.tac[k] !== info.tac[k])) { mg.onOrder({ k: 'tac', tac: { ...p.tac }, m: m0 }); S.tacPendT[okey] = { tac: { ...p.tac }, m: m0 }; }
+      if (p.form !== info.form) { mg.onOrder({ k: 'form', form: p.form, m: m0 }); S.formPend[okey] = { form: p.form, m: m0 }; }
       st.tac = { ...p.tac }; st.form = p.form; info.tac = { ...p.tac }; info.form = p.form; toast('Táctica ' + PRESET_N[+b.dataset.tpre] + ': entra en el minuto ' + m0); return render();
     }
     const a = b.dataset.ta;
@@ -2403,8 +2426,8 @@ function openTacPanel(info, mg, okey) {
     }
     if (a === 'tac') {
       const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
-      if (['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k])) mg.onOrder({ k: 'tac', tac: { ...st.tac }, m: m0 });
-      if (st.form !== info.form) mg.onOrder({ k: 'form', form: st.form, m: m0 });
+      if (['ment', 'press', 'est'].some(k => st.tac[k] !== info.tac[k])) { mg.onOrder({ k: 'tac', tac: { ...st.tac }, m: m0 }); S.tacPendT[okey] = { tac: { ...st.tac }, m: m0 }; }
+      if (st.form !== info.form) { mg.onOrder({ k: 'form', form: st.form, m: m0 }); S.formPend[okey] = { form: st.form, m: m0 }; }
       info.tac = { ...st.tac }; info.form = st.form; return render();
     }
   });
@@ -2504,7 +2527,7 @@ const setOffer = (oid, status) => write('ofertas/' + oid, () => S.db.doc('oferta
 /* ---------- acciones ---------- */
 function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, text, ok, fn, danger }; render(); }
 const ACT = {
-  view: v => { S.view = v; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
+  view: v => { S.view = v; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); checkVersion(); },
   ciudad: () => openCity(),
   pkopen: a => { const [cc, id, k] = a.split('|'); pkOpenLive(cc, id, +k); },
   pkfriendly: () => { const f = S.fr; if (!f || !f.m) return; pkOpen({ mode: 'local', pre: f.pre, m: f.m, seed: 'am' + Date.now(), local: {}, here: [true, false], at0: Date.now() - E.PK_INTRO + 2500, H: teamByIdx(f.m.h), A: teamByIdx(f.m.a), mySide: 0 }); },
