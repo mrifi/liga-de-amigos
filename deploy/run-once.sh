@@ -1,8 +1,9 @@
 #!/bin/bash
-# Consulta de solo lectura (15 dic): partidos de la T2 de t0, t3 y t7 con fuerza, forma, táctica, conexión, órdenes y probabilidad previa. No escribe nada en Firestore.
+# Consulta de solo lectura (15 dic, 2): conexión, órdenes y tácticas alternativas en los partidos de la T2 de t0, t3 y t7 con fuerza, forma, táctica, conexión, órdenes y probabilidad previa. No escribe nada en Firestore.
 # El JSON se borra en el siguiente cambio.
 P=/var/www/liga/public
-timeout 400 docker exec -i liga-bot node - > $P/partidos-6c1e2a97.json 2>&1 <<'JS'
+rm -f $P/partidos-6c1e2a97.json
+timeout 400 docker exec -i liga-bot node - > $P/partidos2-6c1e2a97.json 2>&1 <<'JS'
 const fs = require('fs'), vm = require('vm'), s = JSON.parse(fs.readFileSync('/data/state.json', 'utf8'));
 const key = fs.readFileSync('./game/firebase-config.js', 'utf8').match(/apiKey:\s*['"]([^'"]+)/)[1];
 const ctx = { console, Math, Date, JSON }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -16,7 +17,9 @@ const E = ctx.ENG;
   const eq = await list('equipos'), teams = []; eq.forEach(d => { teams[+d.id.slice(1)] = d; });
   const docs = [];
   for (const col of ['jornadas', 'copa', 'champions']) (await list(col)).filter(d => /^s2-/.test(d.id) && d.fin && d.m && d.pre).forEach(d => docs.push({ col, ...d }));
-  const ords = (await list('ordenes')).filter(o => +o.season === 2);
+  const ordDocs = await list('ordenes'); const ordById = Object.fromEntries(ordDocs.map(o => [o.id, o]));
+  const vivos = Object.fromEntries((await list('vivo')).map(v => [v.id, v]));
+  const KEY = { jornadas: 'jor', copa: 'cup', champions: 'cl' };
   const WATCH = [0, 3, 7], r1 = x => Math.round(x * 10) / 10, SEGS = Math.floor(92 / E.SEG);
   const tn = i => (teams[i] || {}).name || ('club ' + i);
   const xiStat = sd => { const ids = sd.xi.filter(Boolean); const o = ids.map(id => (sd.p[id] || [0, 0])[0]), c = ids.map(id => (sd.p[id] || [0, 0])[1]); return { media: r1(o.reduce((a, b) => a + b, 0) / ids.length), forma: Math.round(c.reduce((a, b) => a + b, 0) / ids.length), bajos80: c.filter(x => x < 80).length, efectiva: r1(ids.reduce((a, id) => a + sd.p[id][0] * (.7 + .3 * sd.p[id][1] / 100), 0) / ids.length) }; };
@@ -26,10 +29,19 @@ const E = ctx.ENG;
       if (!WATCH.includes(m.h) && !WATCH.includes(m.a)) return;
       const pre = d.pre.find(p => p.h === m.h && p.a === m.a); if (!pre) return;
       // probabilidad previa: 300 simulaciones del mismo partido sin conexión ni órdenes
-      let w = 0, e = 0, l = 0; const N = 300;
+      let w = 0, e = 0, l = 0; const N = 1;
       for (let i = 0; i < N; i++) { const r = E.resultFromPre({ ...pre, seed: pre.seed + ':mc' + i }, []); if (r.hg > r.ag) w++; else if (r.hg === r.ag) e++; else l++; }
-      const pres = [m.h, m.a].map(i => Object.keys(d.pr || {}).filter(g => +g < SEGS && (d.pr[g] || []).includes(i)).length);
-      const nOrd = [m.h, m.a].map(i => { const o = ords.find(o => +o.team === i && o.col === d.col && (o.md == d.md || o.round == d.round) && (o.md != null || o.round != null)); return o ? (o.list || []).length : 0; });
+      const v = vivos[d.col + '_' + d.id] || {}, pr = { ...(d.pr || {}), ...(v.pr || {}) };
+      const pres = [m.h, m.a].map(i => Object.keys(pr).filter(g => +g < SEGS && (pr[g] || []).includes(i)).length);
+      const nOrd = [m.h, m.a].map(i => { const kk = KEY[d.col] === 'jor' ? 's2-m' + d.md + '-t' + i : KEY[d.col] + '-s2-r' + d.round + '-t' + i; const o = ordById[kk]; return o ? (o.list || []).map(x => x.m + "'" + x.k + (x.tac ? ':' + x.tac.ment + '/' + x.tac.press + '/' + x.tac.est : '') + (x.form ? ':' + x.form : '')).join(' ') : ''; });
+      const pkn = [0, 1].map(sd => Object.keys(v).filter(f => f.startsWith('pk_')).length);
+      // otras tácticas para el equipo vigilado (mismo once): ¿cuánto habría ganado?
+      const alt = {};
+      for (const sd of [0, 1]) { const ti = sd === 0 ? m.h : m.a; if (![3, 7, 0].includes(ti)) continue;
+        for (const [nmT, tac] of [['real', null], ['def/med/dir', { ment: 'def', press: 'med', est: 'dir' }], ['equ/med/dir', { ment: 'equ', press: 'med', est: 'dir' }], ['ofe/baj/pos', { ment: 'ofe', press: 'baj', est: 'pos' }], ['equ/alt/con', { ment: 'equ', press: 'alt', est: 'con' }]]) {
+          let ww = 0, ee = 0; const NN = 200;
+          for (let i = 0; i < NN; i++) { const p2 = JSON.parse(JSON.stringify(pre)); p2.seed = pre.seed + ':alt' + i; if (tac) p2.side[sd].tac = { ...p2.side[sd].tac, ...tac }; const r = E.resultFromPre(p2, []); const gf = sd === 0 ? r.hg : r.ag, gc = sd === 0 ? r.ag : r.hg; if (gf > gc) ww++; else if (gf === gc) ee++; }
+          alt[tn(ti) + ' ' + nmT] = Math.round(ww / NN * 100) + '/' + Math.round(ee / NN * 100); } }
       const ev = (m.ev || []);
       const goles = ev.filter(x => x.t === 'gol').map(x => x.m + "'" + (x.s === 0 ? 'L' : 'V') + (x.k === 'pen' ? '(p)' : ''));
       const rojas = ev.filter(x => x.t === 'roja').map(x => x.m + "'" + (x.s === 0 ? 'L' : 'V'));
@@ -37,9 +49,8 @@ const E = ctx.ENG;
       const tacs = ev.filter(x => x.t === 'tac' || x.t === 'cam' || x.t === 'swap').map(x => x.m + "'" + (x.s === 0 ? 'L' : 'V') + x.t);
       const pens = d.pens && d.pens[k] ? d.pens[k] : null;
       out.push({ comp: d.col + ' ' + d.id, fecha: new Date(+d.at).toISOString().slice(5, 16), local: tn(m.h) + (teams[m.h] && teams[m.h].owner ? '*' : ''), visit: tn(m.a) + (teams[m.a] && teams[m.a].owner ? '*' : ''), res: m.hg + '-' + m.ag + (pens ? ' pen ' + pens.join('-') : ''),
-        probLocal: [Math.round(w / N * 100), Math.round(e / N * 100), Math.round(l / N * 100)],
-        onceL: xiStat(pre.side[0]), onceV: xiStat(pre.side[1]), tacL: pre.side[0].tac, tacV: pre.side[1].tac, formL: pre.side[0].form, formV: pre.side[1].form,
-        conectado: pres.map(x => Math.round(x / SEGS * 100) + '%'), ordenes: nOrd, st: m.st, goles, rojas, les, cambios: tacs.slice(0, 12) });
+        
+        conectado: pres.map(x => Math.round(x / SEGS * 100) + '%'), ordenes: nOrd, pkPicks: pkn[0], alt });
     });
   }
   console.log(JSON.stringify(out));
