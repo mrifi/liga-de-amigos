@@ -1063,11 +1063,12 @@ function dailyList(t) {
     { k: 'packp', ico: '🥈', n: 'Sobre plata gratis', d: '2 premios: jugador de 75-82, promesa, dinero, tokens o bono', done: !packState(t).freePOk, act: 'pack', arg: 'plata:free', btn: 'Abrir' },
     { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
     { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' },
+    ...(rojaIsDay() ? [{ k: 'roja', ico: '🟥', n: 'Tarjeta Roja', d: 'Solo los viernes: 1 partida gratis', done: rojaToday(t).n > 0, act: 'mini', arg: 'roja', btn: 'Jugar' }] : []),
     { k: 'pen', ico: '🥅', n: 'Reto de penaltis', d: '5 tiros: +1 token al 4.º gol y +1 al 5.º', done: !!(t.reto && t.reto.d === today() && t.reto.k.length >= 5), act: 'retoopen', arg: '', btn: 'Tirar' },
     ...linTodo(t)
   ];
 }
-const DL_SHORT = { pen: 'Penaltis', tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
+const DL_SHORT = { roja: 'Roja', pen: 'Penaltis', tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
 // «Tu día»: una tira de iconos; los pendientes brillan y se recogen con un toque, los hechos quedan marcados
 function dailyHTML() {
   const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList(), st = streakNow(D.my), tokDone = (D.my.daily || {}).d === today();
@@ -2814,8 +2815,132 @@ async function miniAuto() {
       const r = albPrizes(t, alb, patch); alb = r.alb; msgs.push(...r.msgs);
       if (JSON.stringify(alb) !== JSON.stringify(t.alb)) patch.alb = alb;
     }
+    // 4) Tarjeta Roja: partida del viernes que quedó a medias
+    rojaAuto(t, patch, msgs);
     if (Object.keys(patch).length) { await saveTeam(t.id, patch); if (msgs.length) toast(msgs.join(' · ')); }
   } catch (e) { console.warn(e); } finally { S.miniBusy = false; }
+}
+
+/* ---- Tarjeta Roja (sí de Rifi el 16 dic 2026): los viernes, todo el día. 12 niveles, 4 cartas, una roja (salvo 5, 10 y 12).
+   1 partida gratis; extra 5 tokens (máx. 3). Tras una roja: pagar para seguir (5 / 10 / 15 tokens según el nivel, x2 por cada roja ya pagada) o perderlo todo.
+   Simulado (300.000 partidas, 1 M€ = 0,5 tokens): gratis sin pagar 1,7-2,7; pagando hasta el final ~5 netos → la entrada de 5 queda en tablas. */
+const ROJA = {
+  DAY: 5, EXTRA: 5, EXTRA_MAX: 3, N: 12, LUCKY: [5, 10, 12],
+  COST: L => (L <= 4 ? 5 : L <= 9 ? 10 : 15),
+  POOL: {
+    a: [{ k: 'tok', n: 1 }, { k: 'cash', n: 2 }, { k: 'cash', n: 3 }, { k: 'bono', it: 'forma', n: 1 }, { k: 'bono', it: 'entreno', n: 1 }, { k: 'crom', n: 2 }],
+    l5: [{ k: 'vale', it: 'plata', n: 1 }, { k: 'tok', n: 3 }, { k: 'cash', n: 8 }, { k: 'bono', it: 'cura', n: 1 }],
+    b: [{ k: 'tok', n: 2 }, { k: 'tok', n: 3 }, { k: 'cash', n: 4 }, { k: 'cash', n: 5 }, { k: 'bono', it: 'cura', n: 1 }, { k: 'vale', it: 'plata', n: 1 }],
+    l10: [{ k: 'tok', n: 6 }, { k: 'cash', n: 12 }, { k: 'vale', it: 'oro', n: 1 }, { k: 'bono', it: 'cura', n: 2 }],
+    c: [{ k: 'tok', n: 4 }, { k: 'tok', n: 6 }, { k: 'cash', n: 8 }, { k: 'cash', n: 10 }, { k: 'vale', it: 'oro', n: 1 }, { k: 'bono', it: 'forma', n: 3 }],
+    l12: [{ k: 'vale', it: 'oro', n: 1 }, { k: 'tok', n: 10 }, { k: 'cash', n: 20 }, { k: 'vale', it: 'plata', n: 2 }]
+  }
+};
+const rojaPool = L => ROJA.POOL[L === 5 ? 'l5' : L === 10 ? 'l10' : L === 12 ? 'l12' : L <= 4 ? 'a' : L <= 9 ? 'b' : 'c'];
+const rojaLucky = L => ROJA.LUCKY.includes(L);
+const rojaIsDay = (ts = Date.now()) => new Date(ts).getDay() === ROJA.DAY;
+const rojaNext = () => { const d = new Date(); d.setHours(0, 0, 0, 0); do d.setDate(d.getDate() + 1); while (d.getDay() !== ROJA.DAY); return d; };
+const rojaToday = t => (t.roja && t.roja.d === today()) ? t.roja : { d: today(), n: 0, run: null };
+const rojaCost = run => ROJA.COST(run.lv) * 2 ** (run.reds || 0);
+const rojaPrize = L => { const p = rojaPool(L)[rndInt(rojaPool(L).length)]; return p.k === 'crom' && !albDoc() ? { k: 'tok', n: 1 } : { ...p }; };
+const RJ_IT = { forma: ['⚡', 'Bono de forma', 'Bonos de forma'], cura: ['✚', 'Curación', 'Curaciones'], entreno: ['🏋️', 'Entreno extra', 'Entrenos extra'] };
+const rjIco = p => p.k === 'tok' ? '💎' : p.k === 'cash' ? '💶' : p.k === 'crom' ? '📒' : p.k === 'vale' ? (p.it === 'oro' ? '🥇' : '🥈') : (RJ_IT[p.it] || ['🎁'])[0];
+const rjTxt = p => p.k === 'tok' ? p.n + ' token' + (p.n > 1 ? 's' : '') : p.k === 'cash' ? p.n + ' M€' : p.k === 'crom' ? p.n + ' cromos' : p.k === 'vale' ? (p.n > 1 ? p.n + ' vales ' : 'Vale ') + 'Sobre ' + (p.it === 'oro' ? 'Oro' : 'Plata') : (p.n > 1 ? p.n + ' ' + RJ_IT[p.it][2].toLowerCase() : RJ_IT[p.it][1]);
+// mete el bote en el equipo (patch) y devuelve el texto
+function rojaApply(t, pot, patch) {
+  let tok = patch.tok || t.tok || [], led = patch.ledger || t.ledger || []; const items = { ...(patch.items || t.items || {}) }, packs = { ...(patch.packs || t.packs || {}) };
+  const nTok = pot.filter(p => p.k === 'tok').reduce((a, p) => a + p.n, 0), nCash = pot.filter(p => p.k === 'cash').reduce((a, p) => a + p.n, 0), nCrom = pot.filter(p => p.k === 'crom').reduce((a, p) => a + p.n, 0);
+  if (nTok) tok = tokAdd({ tok }, nTok, 'Minijuegos: Tarjeta Roja');
+  if (nCash) led = ledgerAdd({ ledger: led }, nCash, 'Minijuegos: Tarjeta Roja');
+  pot.filter(p => p.k === 'bono').forEach(p => items[p.it] = (items[p.it] || 0) + p.n);
+  pot.filter(p => p.k === 'vale').forEach(p => packs.vale = { ...(packs.vale || {}), [p.it]: ((packs.vale || {})[p.it] || 0) + p.n });
+  Object.assign(patch, { tok, ledger: led, items, packs });
+  const A = albDoc(); if (nCrom && A) { let alb = albMine(patch.alb ? { alb: patch.alb } : t); const got = albDraw(A, nCrom); alb = albAdd(alb, got); const r = albPrizes({ ...t, ...patch }, alb, patch); patch.alb = r.alb; }
+  return rojaSum(pot);
+}
+function rojaSum(pot) { // agrupa el bote para enseñarlo
+  const g = {}; pot.forEach(p => { const key = p.k + ':' + (p.it || ''); g[key] = g[key] ? { ...g[key], n: g[key].n + p.n } : { ...p }; });
+  return Object.values(g).map(p => rjIco(p) + ' ' + rjTxt(p)).join(' · ');
+}
+async function rojaSave(r, extra) { const t = D.my; S.rojaBusy = true; try { await saveTeam(t.id, { roja: r, ...(extra || {}) }); return true; } catch (e) { console.warn(e); toast('No se ha podido guardar'); return false; } finally { S.rojaBusy = false; } }
+async function rojaStart() {
+  const t = D.my; if (!t || S.rojaBusy) return; if (!rojaIsDay()) return toast('La Tarjeta Roja se juega los viernes');
+  const r = rojaToday(t); if (r.run && (r.run.st === 'play' || r.run.st === 'red')) return;
+  const paid = r.n >= 1; if (paid && r.n > ROJA.EXTRA_MAX) return toast('Ya has jugado todas las partidas de hoy');
+  if (paid && D.tok(D.myIdx) < ROJA.EXTRA) return toast('Hacen falta ' + ROJA.EXTRA + ' tokens');
+  const nr = { d: today(), n: r.n + 1, run: { lv: 1, pot: [], reds: 0, st: 'play', t: Date.now() } };
+  if (await rojaSave(nr, paid ? { tok: tokAdd(t, -ROJA.EXTRA, 'Minijuegos: Tarjeta Roja (entrada)') } : null)) { S.rojaShow = null; render(); }
+}
+async function rojaPick(i) {
+  const t = D.my, r = rojaToday(t), run = r.run; if (!run || run.st !== 'play' || S.rojaBusy || !(i >= 0 && i < 4)) return;
+  const L = run.lv, after = !!run.after; if (after && i === run.redAt) return;
+  // la carta se decide al tocarla y se guarda ANTES de enseñarse: cerrar la app no deja repetir
+  const redAt = after || rojaLucky(L) ? -1 : rndInt(4), cards = [0, 1, 2, 3].map(k => k === redAt ? { k: 'roja' } : rojaPrize(L));
+  if (after) cards[run.redAt] = { k: 'roja' };
+  const nrun = { ...run, last: { lv: L, cards, pick: i }, after: false, redAt: null };
+  let msg = '', extra = null;
+  if (i === redAt) { nrun.st = 'red'; nrun.redAt = i; nrun.last.cards = cards.map((c, k) => k === i ? c : null); }
+  else { nrun.pot = [...run.pot, cards[i]]; nrun.lv = L + 1;
+    if (L >= ROJA.N) { nrun.st = 'done'; extra = {}; msg = rojaApply(t, nrun.pot, extra); } }
+  if (await rojaSave({ ...r, run: nrun }, extra)) { S.rojaShow = { lv: L, t: Date.now() }; render(); if (msg) toast('🏆 ¡Bote final! ' + msg); }
+}
+async function rojaCash() {
+  const t = D.my, r = rojaToday(t), run = r.run; if (!run || run.st !== 'play' || !run.pot.length || run.after || S.rojaBusy) return;
+  const extra = {}, msg = rojaApply(t, run.pot, extra);
+  if (await rojaSave({ ...r, run: { ...run, st: 'done' } }, extra)) { S.rojaShow = null; render(); toast('Cobrado: ' + msg); }
+}
+async function rojaPay() {
+  const t = D.my, r = rojaToday(t), run = r.run; if (!run || run.st !== 'red' || S.rojaBusy) return;
+  const c = rojaCost(run); if (D.tok(D.myIdx) < c) return toast('Hacen falta ' + c + ' tokens');
+  if (await rojaSave({ ...r, run: { ...run, st: 'play', reds: (run.reds || 0) + 1, after: true } }, { tok: tokAdd(t, -c, 'Minijuegos: Tarjeta Roja (seguir en el nivel ' + run.lv + ')') })) { S.rojaShow = null; render(); }
+}
+async function rojaQuit() {
+  const t = D.my, r = rojaToday(t), run = r.run; if (!run || run.st !== 'red' || S.rojaBusy) return;
+  if (await rojaSave({ ...r, run: { ...run, st: 'out' } })) { S.rojaShow = null; render(); }
+}
+// al día siguiente: lo que quedó a medias sin roja se cobra solo; con la roja delante se pierde
+function rojaAuto(t, patch, msgs) {
+  const r = t.roja; if (!r || r.d === today() || !r.run || !(r.run.st === 'play' || r.run.st === 'red')) return;
+  if (r.run.st === 'play' && r.run.pot.length && !r.run.after) { const s = rojaApply(t, r.run.pot, patch); msgs.push('Tarjeta Roja del viernes cobrada: ' + s); }
+  patch.roja = { ...r, run: { ...r.run, st: r.run.st === 'play' && !r.run.after ? 'done' : 'out' } };
+}
+function rojaCard(c, k, o) {
+  const back = o.lucky ? `<span class="rj-back lucky"><img src="img/roja/suerte.webp" alt=""></span>` : `<img class="rj-back" src="img/roja/dorso.webp" alt="">`;
+  const face = !c ? '' : c.k === 'roja' ? `<img class="rj-face red" src="img/roja/roja.webp" alt="Tarjeta roja">` : `<span class="rj-face prize ${c.k}"><i>${rjIco(c)}</i><b>${esc(rjTxt(c))}</b></span>`;
+  return `<button class="rj-c ${c ? 'up' : ''} ${o.pick ? 'pick' : ''} ${o.anim && c ? 'anim' : ''}" ${o.act ? `data-act="rojapick" data-arg="${k}"` : 'disabled'} aria-label="${c ? (c.k === 'roja' ? 'Tarjeta roja' : esc(rjTxt(c))) : 'Carta ' + (k + 1)}"><span class="rj-in">${back}${face}</span></button>`;
+}
+function miniRoja() {
+  const t = D.my, r = rojaToday(t), run = r.run, day = rojaIsDay(), tok = D.tok(D.myIdx);
+  const playing = run && (run.st === 'play' || run.st === 'red');
+  const head = `<section class="panel rj-head ${playing ? 'mini' : ''}"><img src="img/roja/cab.webp" alt=""><div><h3>Tarjeta Roja</h3><p class="small">Los <b>viernes</b>, todo el día. 12 niveles: elige 1 carta de 4 y suma premios. Una es <b>roja</b> y te lo quita todo (los niveles <b>5, 10 y 12</b> no tienen roja). Te puedes plantar cuando quieras.</p></div>
+    <button class="btn sm ghost rj-i" data-act="rojainfo" aria-expanded="${!!S.rojaInfo}">ℹ️</button>${S.rojaInfo ? `<div class="infob small">
+    <p><b>Partidas:</b> la primera del viernes es gratis; luego ${ROJA.EXTRA} tokens cada una (máx. ${ROJA.EXTRA_MAX} más).</p>
+    <p><b>Si sale roja:</b> pierdes todo lo acumulado, o pagas para seguir en el mismo nivel eligiendo entre las 3 cartas que quedan: ${ROJA.COST(1)} tokens (niveles 1-4), ${ROJA.COST(6)} (6-9) o ${ROJA.COST(11)} (11), y el doble por cada roja que ya hayas pagado en esa partida.</p>
+    <p><b>Premios:</b> tokens, dinero, bonos de forma, curación y entreno, cromos del álbum y vales de Sobre Plata y Oro. Cuanto más alto, mejores. Bote del nivel 12: Sobre Oro, 10 tokens, 20 M€ o 2 Sobres Plata.</p>
+    <p><b>Si cierras la app:</b> la partida te espera. Si acaba el viernes a medias, lo que llevabas se cobra solo (salvo que tengas la roja delante: entonces se pierde).</p></div>` : ''}</section>`;
+  if (!day && !(run && run.st === 'play')) { const nx = rojaNext(); return head + `<section class="panel"><p><b>Vuelve el viernes ${nx.getDate()}.</b> Ese día tienes una partida gratis.</p>${run && run.st === 'done' && run.pot.length ? `<p class="small mute">Tu última partida: ${esc(rojaSum(run.pot))}</p>` : ''}</section>`; }
+  const ladder = `<div class="rj-lad">${Array.from({ length: ROJA.N }, (_, k) => k + 1).map(L => `<span class="${rojaLucky(L) ? 'lk' : ''} ${run && run.st !== 'done' && run.st !== 'out' ? (L < run.lv ? 'ok' : L === run.lv ? 'on' : '') : ''}">${L === 12 ? '🏆' : rojaLucky(L) ? '🍀' : L}</span>`).join('')}</div>`;
+  const potH = run && run.pot.length ? `<div class="rj-pot"><small class="mute">${run.st === 'red' ? 'En juego' : 'Llevas'}</small><b>${esc(rojaSum(run.pot))}</b></div>` : '';
+  const show = S.rojaShow && run && run.last && run.last.lv === S.rojaShow.lv ? run.last : null, anim = show && Date.now() - S.rojaShow.t < 1500;
+  if (!run || run.st === 'done' || run.st === 'out') {
+    const used = r.n, left = used === 0 ? 1 : Math.max(0, ROJA.EXTRA_MAX + 1 - used), paid = used > 0;
+    const res = run ? (run.st === 'done' ? `<p>✅ Cobrado: <b>${esc(rojaSum(run.pot))}</b></p>` : `<p>🟥 Tarjeta roja en el nivel ${run.lv}. Has perdido ${run.pot.length ? esc(rojaSum(run.pot)) : 'nada (aún no llevabas premios)'}.</p>`) : '';
+    const lastRow = show ? `<div class="rj-row">${show.cards.map((c, k) => rojaCard(c, k, { pick: k === show.pick, anim: anim && k === show.pick, lucky: rojaLucky(show.lv) })).join('')}</div>` : '';
+    return head + `<section class="panel">${ladder}${lastRow}${res}<div class="acts">${left ? `<button class="btn y" data-act="rojastart" ${paid && tok < ROJA.EXTRA ? 'disabled' : ''}>${paid ? 'Jugar otra · ' + ROJA.EXTRA + ' tokens' : 'Empezar · gratis'}</button>` : ''}</div>
+      <p class="small mute">${paid ? (left ? `Te quedan ${left} partida${left > 1 ? 's' : ''} de pago hoy.` : 'Ya no quedan partidas hoy. Hasta el próximo viernes.') : 'Hoy tienes 1 partida gratis.'}</p></section>`;
+  }
+  if (run.st === 'red') {
+    const c = rojaCost(run), cards = run.last.cards;
+    return head + `<section class="panel rj-redp">${ladder}<div class="rj-row">${cards.map((x, k) => rojaCard(x, k, { pick: k === run.last.pick, anim: anim && k === run.last.pick, lucky: false })).join('')}</div>
+      <h3 class="rj-big">🟥 ¡Tarjeta roja!</h3>${potH}<p class="small">Pagas y sigues en el nivel ${run.lv}: la roja se retira y eliges entre las otras 3, todas con premio. Si te rindes, pierdes lo que llevas.</p>
+      <div class="acts"><button class="btn y" data-act="rojapay" ${tok < c ? 'disabled' : ''}>Seguir · ${c} 💎</button><button class="btn ghost" data-act="rojaquit">Rendirme</button></div>${tok < c ? `<p class="small mute">Tienes ${tok} tokens.</p>` : ''}</section>`;
+  }
+  const L = run.lv, lucky = rojaLucky(L), cards = [0, 1, 2, 3].map(k => run.after && k === run.redAt ? { k: 'roja' } : null);
+  const lastRow = show ? `<p class="small mute rj-lastt">Nivel ${show.lv}: ${show.cards[show.pick] ? rjIco(show.cards[show.pick]) + ' ' + esc(rjTxt(show.cards[show.pick])) : ''}</p><div class="rj-row sm">${show.cards.map((c, k) => rojaCard(c, k, { pick: k === show.pick, anim: anim && k === show.pick, lucky: rojaLucky(show.lv) })).join('')}</div>` : '';
+  return head + `<section class="panel">${ladder}${lastRow}<h3 class="rj-big ${lucky ? 'lk' : ''}">${L === 12 ? '🏆 Bote final' : lucky ? '🍀 Nivel ' + L + ' · sin roja' : run.after ? 'Nivel ' + L + ' · sin la roja' : 'Nivel ' + L}</h3>
+    <div class="rj-row">${cards.map((c, k) => rojaCard(c, k, { act: !c, lucky })).join('')}</div>${potH}
+    <p class="small mute">Premios de este nivel: ${esc([...new Set(rojaPool(L).map(rjTxt))].join(', '))}.</p>
+    <div class="acts">${run.pot.length && !run.after ? `<button class="btn" data-act="rojacash">Plantarme y cobrar</button>` : ''}</div></section>`;
 }
 
 /* ---- pantalla de minijuegos ---- */
@@ -2829,13 +2954,18 @@ function miniCard() {
     ${tile('pen', '🥅', 'Penaltis', r ? (r.k.length >= 5 ? 'Hoy: ' + r.g + ' de 5' : 'Te quedan ' + (5 - r.k.length) + ' tiros') : '5 tiros hoy', !r || r.k.length < 5)}
     ${tile('porra', '🎯', 'Porra', po ? 'J' + po.md + ': ' + nP + ' de ' + po.pairs.length : 'Cerrada', po && nP < po.pairs.length)}
     ${tile('album', '📒', 'Álbum', A ? have + ' de ' + tot + ' cromos' : 'Preparando…', Object.values(S.trades || {}).some(c => c.st === 'pend' && c.to === D.myIdx))}
-    ${tile('evento', '🏁', 'Evento', evOk + ' de 3 objetivos', evPend > 0)}</div></section>`;
+    ${tile('evento', '🏁', 'Evento', evOk + ' de 3 objetivos', evPend > 0)}</div>${rojaBan()}</section>`;
+}
+function rojaBan() {
+  const r = rojaToday(D.my), run = r.run, day = rojaIsDay(), live = run && (run.st === 'play' || run.st === 'red');
+  const d = live ? (run.st === 'red' ? '🟥 Roja en el nivel ' + run.lv + ': ¿sigues?' : 'Vas por el nivel ' + run.lv) : day ? (r.n ? 'Hoy: ' + r.n + ' partida' + (r.n > 1 ? 's' : '') : 'Hoy es viernes: partida gratis') : 'El viernes ' + rojaNext().getDate();
+  return `<button class="rj-ban ${day || live ? 'on' : ''}" data-act="mini" data-arg="roja"><img src="img/roja/cab.webp" alt=""><span><b>Tarjeta Roja</b><small>${d}</small></span></button>`;
 }
 function miniView() {
-  const sub = S.mini || 'pen', tabs = [['pen', '🥅 Penaltis'], ['porra', '🎯 Porra'], ['album', '📒 Álbum'], ['evento', '🏁 Evento']];
+  const sub = S.mini || 'pen', tabs = [['pen', '🥅 Penaltis'], ['porra', '🎯 Porra'], ['album', '📒 Álbum'], ['evento', '🏁 Evento'], ['roja', '🟥 Roja']];
   const nav = `<div class="sub" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-act="mini" data-arg="${k}">${l}</button>`).join('')}</div>`;
   const back = `<button class="btn sm ghost" data-act="view" data-arg="inicio">← Inicio</button>`;
-  return `<div class="stackp"><div class="ph"><h2 style="margin:0">Minijuegos</h2>${back}</div>${nav}${({ pen: miniPen, porra: miniPorra, album: miniAlbum, evento: miniEvento }[sub] || miniPen)()}</div>`;
+  return `<div class="stackp"><div class="ph"><h2 style="margin:0">Minijuegos</h2>${back}</div>${nav}${({ pen: miniPen, porra: miniPorra, album: miniAlbum, evento: miniEvento, roja: miniRoja }[sub] || miniPen)()}</div>`;
 }
 function miniPen() {
   const r = retoToday(D.my), wk = wkOf(Date.now()), rows = retoWeek(wk).sort((a, b) => b.v - a.v), pr = rankShare(retoWeek(wk), MINI.RETO_WEEK);
@@ -2887,6 +3017,8 @@ function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, 
 const ACT = {
   mini: k => { S.view = 'mini'; S.mini = k || 'pen'; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
   retoopen: () => retoOpen(),
+  rojastart: () => rojaStart(), rojapick: k => rojaPick(+k), rojacash: () => rojaCash(), rojapay: () => rojaPay(), rojaquit: () => rojaQuit(),
+  rojainfo: () => { S.rojaInfo = !S.rojaInfo; render(); },
   evclaim: k => evClaim(k).catch(e => { console.warn(e); toast('No se ha podido cobrar'); }),
   albtrade: a => { const [op, id] = a.split('|'); albTrade(op, id).catch(e => { console.warn(e); toast('No se ha podido hacer el cambio'); }); },
   albprop: i => { const g = document.getElementById('tg-' + i), q = document.getElementById('tq-' + i); if (g && q) albPropose(i, g.value, q.value).catch(e => { console.warn(e); toast('No se ha podido proponer'); }); },
