@@ -15,7 +15,7 @@ const relPct = () => D && D.Sx >= 2 ? .65 : .5;
 const PIDX = () => { const x = S.cfg && S.cfg.pidx; return x && x.v ? x.v : 1; };
 const mval = (id, S0, xp) => E.pval(id, S0, xp) * PIDX(); // al liberar: 65 % del valor desde la T2 (antes 50 %; sí de Rifi, 9 dic 2026)
 
-const S = { db: null, user: null, me: null, canWrite: true, owner: false, cfg: null, cfgOk: false, teams: {}, jor: {}, offers: {}, orders: {}, auctions: {}, cup: {}, cl: {}, cupRaw: {}, clRaw: {}, pres: {}, vivo: {}, muro: {}, names: {}, view: 'inicio', sub: 'xi', lsub: 'tabla', msub: 'subastas', mdSel: null, sel: null, lin: null, linDirty: false, modal: null, q: '', fpos: '', sort: 'ovr', otherTeam: null, busy: false, loadErr: '', toast: null, rp: null, sig: '' };
+const S = { porraT: {}, album: {}, trades: {}, albumLoaded: false, db: null, user: null, me: null, canWrite: true, owner: false, cfg: null, cfgOk: false, teams: {}, jor: {}, offers: {}, orders: {}, auctions: {}, cup: {}, cl: {}, cupRaw: {}, clRaw: {}, pres: {}, vivo: {}, muro: {}, names: {}, view: 'inicio', sub: 'xi', lsub: 'tabla', msub: 'subastas', mdSel: null, sel: null, lin: null, linDirty: false, modal: null, q: '', fpos: '', sort: 'ovr', otherTeam: null, busy: false, loadErr: '', toast: null, rp: null, sig: '' };
 let D = null;
 
 /* ---------- utilidades ---------- */
@@ -104,8 +104,11 @@ function manageFor(col, doc, k) {
   const manage = { side, bench: doc.pre[k].side[side].bench, onOrder: o => {
     if (Date.now() > doc.at + LIVE) return toast('El partido ya ha terminado');
     const cur = S.orders[okey]?.list || [], nowMin = E.minAt(Date.now() - doc.at), ord = { ...o, m: Math.max(o.m, nowMin), t: Date.now() };
-    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : 'Táctica cambiada') + ' · entra en el min ' + o.m));
+    write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : o.k === 'cant' ? '📣 Cántico lanzado: +6 % 10 minutos' : 'Táctica cambiada') + ' · entra en el min ' + o.m));
   }, openPanel: info => openTacPanel(info, manage, okey) };
+  // cántico de la afición (fase 2, 16 dic 2026): solo liga, solo el de casa, una vez por partido
+  manage.cantOk = () => col === 'jor' && side === 0 && !!doc.pre[k].ct && Date.now() < doc.at + LIVE && !(S.orders[okey]?.list || []).some(x => x.k === 'cant');
+  manage.cant = () => { if (manage.cantOk()) manage.onOrder({ k: 'cant', m: E.minAt(Date.now() - doc.at) }); };
   return manage;
 }
 /* ---------- partido en directo: el resultado se sortea por tramos de 3 minutos justo antes de jugarse ---------- */
@@ -214,6 +217,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // el baúl caduca a las 72 h: se vende solo al 80 % (lo hace el dueño al entrar)
 async function baulExpire() { if (!D || !D.my || S.baulBusy) return; const old = (D.my.baul || []).filter(x => Date.now() > x.t + BAUL_MS); if (!old.length) return; S.baulBusy = true; try { const t = D.my; let led = t.ledger || []; old.forEach(x => { led = ledgerAdd({ ledger: led }, E.r1(E.pval(x.pid, D.Sx, 0) * .8), 'Baúl caducado: ' + E.player(x.pid).name); }); await saveTeam(t.id, { baul: (t.baul || []).filter(x => !old.includes(x)), ledger: led }); render(); toast('🧳 Se vendieron ' + old.length + ' jugador(es) del baúl que caducaron'); } finally { S.baulBusy = false; } }
 setInterval(baulExpire, 60000); setTimeout(baulExpire, 8000);
+setInterval(() => miniAuto(), 20000); setTimeout(() => miniAuto(), 9000);
 document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.tog) return; try { localStorage.setItem(d.dataset.tog, d.open ? '1' : '0'); } catch (x) {} const c = d.querySelector('.tacd-c'); if (c) c.textContent = d.open ? 'Ocultar' : 'Cambiar'; }, true);
 let verT = 0, lastAct = Date.now();
 ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
@@ -1059,10 +1063,11 @@ function dailyList(t) {
     { k: 'packp', ico: '🥈', n: 'Sobre plata gratis', d: '2 premios: jugador de 75-82, promesa, dinero, tokens o bono', done: !packState(t).freePOk, act: 'pack', arg: 'plata:free', btn: 'Abrir' },
     { k: 'rul', ico: '🎡', n: 'Tirada gratis de la ruleta', d: 'Dinero, tokens, bonos o un sobre de oro', done: !rulState(t).freeOk, act: 'rulopen', arg: '', btn: 'Girar' },
     { k: 'train', ico: '🏋', n: 'Entrenamiento', d: 'Experiencia para tus jugadores', done: t.lastTrain === today(), act: 'go', arg: 'equipo:train', btn: 'Entrenar' },
+    { k: 'pen', ico: '🥅', n: 'Reto de penaltis', d: '5 tiros: +1 token al 4.º gol y +1 al 5.º', done: !!(t.reto && t.reto.d === today() && t.reto.k.length >= 5), act: 'retoopen', arg: '', btn: 'Tirar' },
     ...linTodo(t)
   ];
 }
-const DL_SHORT = { tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
+const DL_SHORT = { pen: 'Penaltis', tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
 // «Tu día»: una tira de iconos; los pendientes brillan y se recogen con un toque, los hechos quedan marcados
 function dailyHTML() {
   const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList(), st = streakNow(D.my), tokDone = (D.my.daily || {}).d === today();
@@ -1070,7 +1075,7 @@ function dailyHTML() {
   const badge = x => x.k === 'tok' && !x.done ? `<em>+${dailyTok(st)}</em>` : x.k === 'auc' && !x.done ? `<em>${newAuctions()}</em>` : '';
   const tile = x => `<button class="dl-t2 ${x.done ? 'ok' : 'on'}" ${x.done ? 'data-act="toastmsg"' : `data-act="${x.act}"`} data-arg="${x.done ? esc(x.n + ' · ' + x.d) : x.arg}" title="${esc(x.n + ' · ' + x.d)}" aria-label="${esc(x.n)}${x.done ? ', hecho' : ', pendiente'}"><span class="dl-ic">${x.ico}${badge(x)}${x.done ? '<i>✓</i>' : ''}</span><span class="dl-lb">${DL_SHORT[x.k] || x.n}</span></button>`;
   return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag ${left ? '' : 'sus'}">${left ? left + ' pendiente' + (left > 1 ? 's' : '') : 'Todo hecho'}</span></div>
-    <div class="dl-strip">${L.map(tile).join('')}</div><p class="small mute dl-hint">${left ? 'Toca los iconos que brillan para recogerlos.' : 'Mañana hay más recompensas.'} ${tokDone ? streakTxt(st, true) : ''} <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
+    <div class="dl-strip" style="grid-template-columns:repeat(${L.length},minmax(0,1fr))">${L.map(tile).join('')}</div><p class="small mute dl-hint">${left ? 'Toca los iconos que brillan para recogerlos.' : 'Mañana hay más recompensas.'} ${tokDone ? streakTxt(st, true) : ''} <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
 }
 function rulCard() {
   const st = rulState(D.my);
@@ -1407,7 +1412,7 @@ function body() {
   if (!S.cfgOk) return `<div class="boot">Cargando la liga…</div>`;
   if (!S.cfg || !S.cfg.started) return setupView();
   if (!D) return `<div class="boot">Cargando equipos…</div>`;
-  return ({ inicio: homeView, equipo: teamView, liga: leagueView, mercado: marketView, club: clubView }[S.view] || homeView)();
+  return ({ inicio: homeView, equipo: teamView, liga: leagueView, mercado: marketView, club: clubView, mini: () => D.my ? miniView() : homeView() }[S.view] || homeView)();
 }
 
 /* ---------- crear liga ---------- */
@@ -1496,7 +1501,7 @@ function homeView() {
   else main += `<section class="hero"><div class="meta"><span>Temporada ${D.Sx}</span></div><h2 style="margin-top:40px">Temporada terminada</h2>${frOk() ? '<div class="acts"><button class="btn y" data-act="friendly">Jugar amistoso</button></div>' : ''}</section>`;
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${dailyHTML()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${dailyHTML()}${miniCard()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
   <div class="stackp"><section class="panel"><div class="ph"><h3>Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section></div></div>`;
 }
 // avisos que piden hacer algo (antes en «Avisos del míster»): van dentro de «Tu día»
@@ -2579,9 +2584,317 @@ async function acceptOffer(oid) {
 }
 const setOffer = (oid, status) => write('ofertas/' + oid, () => S.db.doc('ofertas/' + oid).update({ status }));
 
+/* ---------- minijuegos (fase 2, sí de Rifi el 16 dic 2026: versión completa y «gana 1 derbi") ----------
+   Penaltis diario, porra de la jornada, álbum de cromos de la temporada, cántico de la afición (motor) y evento semanal.
+   Todo lo que da tokens o dinero se apunta en team.tok (tokAdd) y en el ledger (ledgerAdd), con «Minijuegos: …» en el motivo. */
+const MINI = {
+  RETO_POR: 82,                // portero de la IA del reto (se estira 1/3 a cada lado → ~75 % de gol en cualquier zona)
+  RETO_TOK: { 4: 1, 5: 1 },    // +1 token al marcar el 4.º gol y +1 al 5.º
+  RETO_WEEK: [6, 3, 1],        // tabla semanal de goles entre amigos (empates: mismo puesto, mismo premio)
+  PORRA_MIN: 5, PORRA_TOK: 1,  // +1 token en la jornada si haces 5 puntos o más (signo 1, exacto +2)
+  PORRA_SEASON: [{ t: 12, c: 10 }, { t: 6, c: 0 }, { t: 3, c: 0 }],
+  EV_TOK: 3, EV_CASH: 3,       // por cada objetivo del evento semanal; los 3 → vale de Sobre Plata
+  ALB_DAILY: 3, ALB_WIN: 1, ALB_W: { club: 1, her: .8, ley: .6 }, ALB_CLUB: 2, ALB_PER: 5, ALB_HER: 8, ALB_LEY: 6
+};
+const wkOf = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return d.getFullYear() + '-W' + (1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7)); };
+const wkStart = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
+const humansIdx = () => D.teams.map((t, i) => t.owner ? i : -1).filter(i => i >= 0);
+const rankShare = (rows, prizes) => { // rows [{i, v}] con v > 0; empates comparten puesto
+  const s = rows.filter(r => r.v > 0).sort((a, b) => b.v - a.v), out = {};
+  s.forEach((r, k) => { const pos = s.findIndex(x => x.v === r.v); if (pos < prizes.length) out[r.i] = { pos, p: prizes[pos] }; });
+  return out;
+};
+const rndInt = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+// ganador de un partido (con la tanda de penaltis si hubo empate; en copas, con la ida)
+function winOf(doc, k, cup) { if (cup && E.matchWinner) return E.matchWinner(doc, k); const m = doc.m[k]; if (m.hg !== m.ag) return m.hg > m.ag ? m.h : m.a; const p = E.pensOf(doc, k); return p ? (p[0] > p[1] ? m.h : m.a) : null; }
+// todos los partidos ya jugados de la temporada (liga y copas) con el que juega i
+function myPlayed(i, from = 0, to = Infinity) {
+  const now = Date.now(), out = [];
+  for (const d of D.cur) if (now >= d.at + LIVE && d.at >= from && d.at < to) d.m.forEach((m, k) => { if (m.h === i || m.a === i) out.push({ d, k, m, cup: false, lg: true }); });
+  for (const store of [S.cup, S.cl]) for (const id in store) { const d = store[id]; if (!d || !d.m || d.season !== D.Sx || now < d.at + LIVE || d.at < from || d.at >= to) continue; d.m.forEach((m, k) => { if (m.h === i || m.a === i) out.push({ d, k, m, cup: true, lg: false }); }); }
+  return out;
+}
+
+/* ---- penaltis diario ---- */
+const retoToday = t => t.reto && t.reto.d === today() ? t.reto : null;
+function retoTakers(t) { const st = D.state || {}; return t.squad.filter(id => E.player(id).pos !== 'POR').map(id => ({ id, tir: E.attrs(id, ovrOf(id, t)).tir })).sort((a, b) => b.tir - a.tir).slice(0, 5); }
+function retoWeek(wk) { return humansIdx().map(i => ({ i, v: ((D.teams[i].retoH || {})[wk]) || 0 })); }
+let RETO = null;
+function retoOpen() {
+  const t = D.my; if (!t) return; const r0 = retoToday(t);
+  if (r0 && r0.k.length >= 5) return toast('Ya has tirado hoy: ' + r0.g + ' de 5. Mañana más.');
+  if (RETO) retoClose();
+  const takers = retoTakers(t), use3d = pk3dOk(), AI = { name: 'Portero IA', short: 'IA', colors: ['#1f2937', '#facc15'] };
+  const el = document.createElement('div'); el.className = 'pk-ov reto'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Reto de penaltis');
+  el.innerHTML = `<div class="pk-box"><button class="pk-x" aria-label="Cerrar">${IC.x}</button>
+  <div class="pk-head"><div class="pk-t">${crest(t, 34)}<b>${esc(t.short || t.name)}</b></div><div class="pk-sc">0 / 5</div><div class="pk-t r"><b>Portero IA</b><span class="reto-gk">🧤</span></div></div>
+  <div class="pk-dots"><div class="pk-d0"></div></div>
+  <div class="pk-role" aria-live="assertive"></div>
+  <div class="pk-stage"><div class="pk-goal">${[0, 1, 2, 3, 4, 5].map(z => `<button class="pk-z" data-z="${z}" aria-label="Chutar ${z < 3 ? 'arriba' : 'abajo'} ${['a la izquierda', 'al centro', 'a la derecha'][z % 3]}"></button>`).join('')}<div class="pk-gk"><i class="pk-arm l"></i><i class="pk-arm r"></i></div><div class="pk-ball"></div></div>
+    ${use3d ? '<iframe class="pk-3d" src="palco/index.html?embed=1&pk=1" title="Reto de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load">Cargando el 3D…</div>' : ''}</div>
+  <div class="pk-who"></div><div class="pk-msg" aria-live="polite"></div>
+  <div class="pk-foot small mute">5 tiros contra el portero de la IA. +1 token al marcar el 4.º gol y +1 al 5.º. Los goles cuentan para la tabla de la semana.</div></div>`;
+  document.body.appendChild(el);
+  RETO = { el, t, takers, r: r0 ? JSON.parse(JSON.stringify(r0)) : { d: today(), k: [], g: 0 }, busy: false, fr: el.querySelector('.pk-3d'), sent: '' };
+  el.querySelector('.pk-x').addEventListener('click', retoClose);
+  el.querySelectorAll('.pk-z').forEach(b => b.addEventListener('click', () => retoShoot(+b.dataset.z)));
+  if (RETO.fr) {
+    const fr = RETO.fr;
+    RETO.onMsg = e => {
+      if (!RETO || e.source !== fr.contentWindow || e.origin !== location.origin || !e.data) return; const ty = e.data.type;
+      if (ty === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: { name: t.name, colors: t.colors }, A: { name: AI.name, colors: AI.colors } }, location.origin);
+      else if (ty === 'pk-ok') { clearTimeout(RETO.to3d); RETO.sent = ''; el.classList.add('is3d'); retoDraw(); }
+      else if (ty === 'pk-pick') retoShoot(+e.data.v);
+      else if (ty === 'palco-error') retoDrop3d();
+    };
+    addEventListener('message', RETO.onMsg);
+    RETO.to3d = setTimeout(() => { if (RETO && !RETO.el.classList.contains('is3d')) retoDrop3d(); }, 30000);
+  }
+  retoDraw();
+}
+function retoDrop3d() { if (!RETO || !RETO.fr) return; clearTimeout(RETO.to3d); RETO.el.classList.remove('is3d'); RETO.fr.remove(); RETO.el.querySelector('.pk-load')?.remove(); RETO.fr = null; if (RETO.onMsg) removeEventListener('message', RETO.onMsg); }
+function retoClose() { if (!RETO) return; clearTimeout(RETO.to3d); clearTimeout(RETO.nx); if (RETO.onMsg) removeEventListener('message', RETO.onMsg); RETO.el.remove(); RETO = null; render(); }
+function retoSend(msg) { if (!RETO || !RETO.fr || !RETO.fr.contentWindow) return; const j = JSON.stringify(msg); if (j === RETO.sent) return; RETO.sent = j; try { RETO.fr.contentWindow.postMessage(msg, location.origin); } catch (e) { } }
+function retoDraw(show) {
+  if (!RETO) return; const { el, r, takers } = RETO, i = r.k.length, done = i >= 5, tk = takers[Math.min(i, 4)] || takers[0];
+  el.querySelector('.pk-sc').textContent = r.g + ' / 5';
+  el.querySelector('.pk-d0').innerHTML = [0, 1, 2, 3, 4].map(j => { const k = r.k[j]; return `<i class="${k ? (k.res === 'gol' ? 'ok' : 'ko') : ''}"></i>`; }).join('');
+  el.querySelectorAll('.pk-z').forEach(b => { b.disabled = done || RETO.busy; });
+  const role = el.querySelector('.pk-role'), who = el.querySelector('.pk-who'), msg = el.querySelector('.pk-msg');
+  if (show) { const k = r.k[r.k.length - 1]; role.className = 'pk-role ' + (k.res === 'gol' ? 'win' : 'lose'); role.innerHTML = `<b>${PK_RES[k.res] || k.res}</b><span>${r.g} de ${r.k.length}</span>`; }
+  else if (done) { role.className = 'pk-role ' + (r.g >= 4 ? 'win' : 'watch'); role.innerHTML = `<b>${r.g} de 5</b><span>${r.g === 5 ? '¡Pleno!' : r.g >= 4 ? '¡Muy bien!' : 'Mañana más'}</span>`; }
+  else { role.className = 'pk-role shoot'; role.innerHTML = `<b>⚽ TE TOCA CHUTAR</b><span>Tiro ${i + 1} de 5</span>`; }
+  who.textContent = done ? '' : tk ? 'Chuta ' + E.player(tk.id).name + ' · para el portero de la IA' : '';
+  if (done) { const wk = wkOf(Date.now()), rows = retoWeek(wk), mine = rows.find(x => x.i === D.myIdx); msg.innerHTML = `Esta semana llevas <b>${mine ? mine.v : r.g}</b> goles. ${RETO.tokMsg || ''}<br><button class="btn sm" data-reto="x">Cerrar</button>`; const b = msg.querySelector('[data-reto]'); b && b.addEventListener('click', retoClose); }
+  else msg.textContent = RETO.busy ? '' : 'Toca la portería (o la zona en 3D) para chutar.';
+  if (RETO.fr && tk) { const k = r.k[r.k.length - 1]; retoSend(show && k ? { type: 'pk-state', i: r.k.length - 1, phase: 'show', role: 'watch', picked: true, p: (takers[r.k.length - 1] || tk).id, g: 'ia-gk', s: 0, kick: { z: k.z, d: k.d, res: k.res } } : { type: 'pk-state', i, phase: done ? 'show' : 'choose', role: done ? 'watch' : 'shoot', picked: false, p: tk.id, g: 'ia-gk', s: 0, kick: null }); }
+}
+async function retoShoot(z) {
+  if (!RETO || RETO.busy) return; const { r, takers, t } = RETO, i = r.k.length; if (i >= 5) return;
+  RETO.busy = true; const tk = takers[i] || takers[0], d = rndInt(3), seed = 'reto:' + t.id + ':' + Date.now() + ':' + rndInt(1e9);
+  const k = E.penKick(seed, i, tk.tir, MINI.RETO_POR, z, d), shot = { z: k.z, d: k.d, res: k.res };
+  const nr = { d: r.d, k: [...r.k, shot], g: r.g + (k.res === 'gol' ? 1 : 0) }, wk = wkOf(Date.now()), cur = D.my;
+  const h = { ...(cur.retoH || {}) }; if (k.res === 'gol') h[wk] = (h[wk] || 0) + 1;
+  for (const w of Object.keys(h).sort().slice(0, -12)) delete h[w]; // solo las últimas 12 semanas
+  const gain = k.res === 'gol' ? (MINI.RETO_TOK[nr.g] || 0) : 0, patch = { reto: nr, retoH: h };
+  if (gain) patch.tok = tokAdd(cur, gain, 'Minijuegos: reto de penaltis (' + nr.g + '.º gol)');
+  // se guarda ANTES de enseñar el resultado: cerrar y volver a abrir no deja repetir el tiro
+  try { await saveTeam(cur.id, patch); } catch (e) { RETO && (RETO.busy = false); toast('No se ha podido guardar el tiro'); return; }
+  if (!RETO) return;
+  RETO.r = nr; if (gain) RETO.tokMsg = (RETO.tokMsg ? '' : '') + `+${nr.g === 5 ? 2 : 1} token${nr.g === 5 ? 's' : ''} hoy.`;
+  retoDraw(true);
+  RETO.nx = setTimeout(() => { if (!RETO) return; RETO.busy = false; retoDraw(); }, RETO.fr ? 3200 : 1600);
+}
+
+/* ---- porra de la jornada ---- */
+const porraKey = (S2, md) => 's' + S2 + '-m' + md;
+function porraOpen() { // la jornada que se puede rellenar: la siguiente de liga mientras no haya empezado
+  const md = D.nextMd; if (!md || md > D.total) return null; const at = kickAt(md); if (Date.now() >= at) return null;
+  const pairs = (D.fx[md - 1] || []).filter(([h, a]) => h !== D.myIdx && a !== D.myIdx);
+  return { md, at, key: porraKey(D.Sx, md), pairs };
+}
+const porraPts = (p, m) => { if (!p || p.length !== 2) return 0; const s = x => Math.sign(x[0] - x[1]); let v = s(p) === s([m.hg, m.ag]) ? 1 : 0; if (p[0] === m.hg && p[1] === m.ag) v += 2; return v; };
+function porraOf(i, doc) { // puntos de un equipo en una jornada ya jugada
+  const P = ((D.teams[i].porra || {})[porraKey(doc.season, doc.md)]); if (!P || (P.t || 0) >= doc.at) return null;
+  let pts = 0, n = 0; doc.m.forEach(m => { const p = P[m.h + '-' + m.a]; if (p) { n++; pts += porraPts(p, m); } });
+  return { pts, n };
+}
+function porraTable(S2 = D.Sx) {
+  const docs = D.all.filter(d => d.season === S2 && Date.now() >= d.at + LIVE);
+  return humansIdx().map(i => { let pts = 0, j = 0, ex = 0; for (const d of docs) { const r = porraOf(i, d); if (r) { pts += r.pts; j++; } } return { i, v: pts, j }; }).sort((a, b) => b.v - a.v);
+}
+async function porraSave(key, pk, h, a) {
+  const o = porraOpen(); if (!o || o.key !== key) return toast('La jornada ya ha empezado: porra cerrada');
+  const t = D.my, all = { ...(t.porra || {}) }, cur = { ...(all[key] || {}) }; cur[pk] = [h, a]; cur.t = Date.now(); all[key] = cur;
+  for (const k of Object.keys(all)) if (!k.startsWith('s' + D.Sx + '-')) delete all[k]; // solo la temporada actual
+  await saveTeam(t.id, { porra: all });
+}
+
+/* ---- evento semanal ---- */
+const EV_POOL = [
+  { k: 'g10', n: 'Marca 10 goles en liga', goal: 10, f: (L, i) => L.filter(x => x.lg).reduce((a, x) => a + (x.m.h === i ? x.m.hg : x.m.ag), 0) },
+  { k: 'derbi', n: 'Gana 1 derbi (contra un amigo)', goal: 1, f: (L, i) => L.filter(x => { const o = x.m.h === i ? x.m.a : x.m.h; return o < D.n && D.teams[o]?.owner && winOf(x.d, x.k, x.cup) === i; }).length },
+  { k: 'w3', n: 'Gana 3 partidos', goal: 3, f: (L, i) => L.filter(x => winOf(x.d, x.k, x.cup) === i).length },
+  { k: 'cs2', n: 'Deja la portería a cero 2 veces', goal: 2, f: (L, i) => L.filter(x => (x.m.h === i ? x.m.ag : x.m.hg) === 0).length },
+  { k: 'away', n: 'Gana un partido fuera de casa', goal: 1, f: (L, i) => L.filter(x => x.lg && x.m.a === i && winOf(x.d, x.k, false) === i).length },
+  { k: 'g3', n: 'Marca 3 goles o más en un partido', goal: 1, f: (L, i) => L.filter(x => (x.m.h === i ? x.m.hg : x.m.ag) >= 3).length }
+];
+function evWeek(ts = Date.now()) {
+  const wk = wkOf(ts), r = E.rng('evento:' + S.cfg.seed + ':' + wk), pool = EV_POOL.slice(), out = [];
+  // «gana 1 derbi» siempre que haya otro amigo en la liga; los otros dos, al azar de la semana
+  const hasFriend = humansIdx().length > 1; if (hasFriend) out.push(pool.splice(pool.findIndex(x => x.k === 'derbi'), 1)[0]); else pool.splice(pool.findIndex(x => x.k === 'derbi'), 1);
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  const from = wkStart(ts), L = myPlayed(D.myIdx, from, from + 7 * DAY), c = (D.my && D.my.evC) || {};
+  return { wk, from, to: from + 7 * DAY, list: out.map(o => { const v = o.f(L, D.myIdx); return { ...o, v, ok: v >= o.goal, claimed: !!c[wk + ':' + o.k] }; }), allClaimed: !!c[wk + ':all'] };
+}
+async function evClaim(k) {
+  const E2 = evWeek(), o = E2.list.find(x => x.k === k), t = D.my; if (!o || !o.ok || o.claimed) return;
+  const c = { ...(t.evC || {}), [E2.wk + ':' + k]: 1 }; for (const key of Object.keys(c)) if (key.slice(0, 8) < wkOf(Date.now() - 35 * DAY).slice(0, 8)) delete c[key];
+  const patch = { evC: c, tok: tokAdd(t, MINI.EV_TOK, 'Minijuegos: evento «' + o.n + '»'), ledger: ledgerAdd(t, MINI.EV_CASH, 'Minijuegos: evento «' + o.n + '»') };
+  const all = E2.list.every(x => x.k === k || x.claimed); let extra = '';
+  if (all && !E2.allClaimed) { c[E2.wk + ':all'] = 1; const pk = t.packs || {}; patch.packs = { ...pk, vale: { ...(pk.vale || {}), plata: ((pk.vale || {}).plata || 0) + 1 } }; extra = ' y un Sobre Plata gratis'; }
+  await saveTeam(t.id, patch); toast('+' + MINI.EV_TOK + ' tokens y +' + MINI.EV_CASH + ' M€' + extra);
+}
+
+/* ---- álbum de cromos de la temporada ---- */
+const albDoc = () => (S.album || {})['s' + D.Sx];
+function albPages(A) {
+  if (!A) return [];
+  const pages = D.teams.map((t, i) => ({ key: 't' + i, n: t.name, team: t, ids: (A.clubs || {})['t' + i] || [], kind: 'club' })).filter(p => p.ids.length);
+  pages.push({ key: 'her', n: 'Héroes', ids: A.her || [], kind: 'her' }, { key: 'ley', n: 'Leyendas', ids: A.ley || [], kind: 'ley' });
+  return pages;
+}
+async function ensureAlbum() { // una vez por temporada: las 5 mejores medias de cada club en ese momento, 8 héroes y 6 leyendas
+  if (!D || !S.canWrite || albDoc() || S.albBusy || !S.albumLoaded) return; S.albBusy = true;
+  try {
+    const key = 's' + D.Sx, ref = S.db.doc('album/' + key), snap = await ref.get(); if (snap.exists) return;
+    const r = E.rng('album:' + S.cfg.seed + ':' + D.Sx), pick = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+    const clubs = {}; D.teams.forEach((t, i) => { clubs['t' + i] = t.squad.filter(id => !E.player(id).esp).sort((a, b) => E.player(b).base - E.player(a).base || (a < b ? -1 : 1)).slice(0, MINI.ALB_PER); });
+    const her = pick(E.ESP.her.map(p => p.id || p), MINI.ALB_HER), ley = pick(E.ESP.ley.map(p => p.id || p), MINI.ALB_LEY);
+    await ref.set({ season: D.Sx, t: Date.now(), clubs, her, ley });
+  } catch (e) { console.warn(e); } finally { S.albBusy = false; }
+}
+function albDraw(A, n) {
+  const items = []; albPages(A).forEach(p => p.ids.forEach(id => items.push({ id, w: MINI.ALB_W[p.kind] })));
+  const W = items.reduce((a, x) => a + x.w, 0), out = [];
+  for (let j = 0; j < n; j++) { const a = new Uint32Array(1); crypto.getRandomValues(a); let x = a[0] / 4294967296 * W, k = 0; while (k < items.length - 1 && (x -= items[k].w) > 0) k++; out.push(items[k].id); }
+  return out;
+}
+const albMine = t => (t.alb && t.alb.s === D.Sx) ? t.alb : { s: D.Sx, h: {}, w: null, done: {} };
+function albAdd(alb, ids) { const h = { ...alb.h }; ids.forEach(id => h[id] = (h[id] || 0) + 1); return { ...alb, h }; }
+function albWins(i) { return myPlayed(i).filter(x => winOf(x.d, x.k, x.cup) === i).length; }
+// premios de página completa: club +2 tokens, héroes → vale de Sobre Oro, leyendas → vale de Sobre Icono
+function albPrizes(t, alb, patch) {
+  const A = albDoc(), done = { ...(alb.done || {}) }; let msgs = [];
+  for (const p of albPages(A)) { if (done[p.key] || !p.ids.every(id => (alb.h[id] || 0) > 0)) continue; done[p.key] = 1;
+    if (p.kind === 'club') { patch.tok = tokAdd({ tok: patch.tok || t.tok }, MINI.ALB_CLUB, 'Minijuegos: página del álbum ' + p.n); msgs.push('+2 tokens por la página de ' + p.n); }
+    else { const pk = patch.packs || t.packs || {}, kind = p.kind === 'her' ? 'oro' : 'icono'; patch.packs = { ...pk, vale: { ...(pk.vale || {}), [kind]: ((pk.vale || {})[kind] || 0) + 1 } }; msgs.push('Vale de Sobre ' + (kind === 'oro' ? 'Oro' : 'Icono') + ' por la página de ' + p.n); } }
+  return { alb: { ...alb, done }, msgs };
+}
+async function albTrade(op, id) {
+  if (op === 'ok') {
+    const c = (S.trades || {})[id]; if (!c || c.st !== 'pend' || c.to !== D.myIdx) return;
+    const me = D.my, them = D.teams[c.from], a = albMine(me), b = albMine(them);
+    if (!((b.h[c.give] || 0) > 1 && (a.h[c.get] || 0) > 1)) { await S.db.doc('cambios/' + id).update({ st: 'ko', t2: Date.now() }); return toast('Ya no tenéis esos repetidos: cambio anulado'); }
+    const na = albAdd({ ...a, h: { ...a.h, [c.get]: a.h[c.get] - 1 } }, [c.give]), nb = albAdd({ ...b, h: { ...b.h, [c.give]: b.h[c.give] - 1 } }, [c.get]);
+    const pa = {}; const ra = albPrizes(me, na, pa); pa.alb = ra.alb;
+    await saveTeam(me.id, pa); await S.db.doc('equipos/' + them.id).update({ alb: nb }); await S.db.doc('cambios/' + id).update({ st: 'ok', t2: Date.now() });
+    toast('Cambio hecho: ' + E.player(c.give).name + (ra.msgs.length ? ' · ' + ra.msgs.join(' · ') : ''));
+  } else if (op === 'no' || op === 'del') { await S.db.doc('cambios/' + id).update({ st: op === 'no' ? 'ko' : 'del', t2: Date.now() }); }
+}
+async function albPropose(to, give, get) {
+  const a = albMine(D.my); if (!((a.h[give] || 0) > 1)) return toast('Solo puedes cambiar repetidos');
+  const ref = S.db.collection('cambios').doc(); await ref.set({ t: Date.now(), season: D.Sx, from: D.myIdx, to: +to, give, get, st: 'pend' }); toast('Propuesta enviada');
+}
+
+/* ---- tareas automáticas de los minijuegos (solo escribe en tu equipo) ---- */
+async function miniAuto() {
+  if (!D || !D.my || !S.canWrite || S.miniBusy || Date.now() - (S.miniT || 0) < 8000) return; S.miniT = Date.now(); S.miniBusy = true;
+  try {
+    ensureAlbum();
+    const t = D.my, patch = {}, msgs = [];
+    // 1) premio de la tabla semanal de penaltis de la semana pasada
+    const lastWk = wkOf(Date.now() - 7 * DAY), claimed = t.retoP || [];
+    if (!claimed.includes(lastWk) && humansIdx().length) {
+      const res = rankShare(retoWeek(lastWk), MINI.RETO_WEEK)[D.myIdx];
+      patch.retoP = [...claimed, lastWk].slice(-12);
+      if (res) { patch.tok = tokAdd(t, res.p, 'Minijuegos: ' + (res.pos + 1) + '.º en los penaltis de la semana'); msgs.push('+' + res.p + ' tokens: ' + (res.pos + 1) + '.º en los penaltis de la semana'); }
+    }
+    // 2) porra: +1 token por cada jornada con 5 puntos o más; premio de temporada al terminar la liga
+    const pc = { ...(t.porraC || {}) }; let pcCh = false;
+    for (const d of D.revealed) { const key = porraKey(d.season, d.md); if (pc[key]) continue; const r = porraOf(D.myIdx, d); pc[key] = 1; pcCh = true; if (r && r.pts >= MINI.PORRA_MIN) { patch.tok = tokAdd({ tok: patch.tok || t.tok }, MINI.PORRA_TOK, 'Minijuegos: porra J' + d.md + ' (' + r.pts + ' pts)'); msgs.push('+1 token por la porra de la J' + d.md); } }
+    if (D.done && !pc['S' + D.Sx]) { pc['S' + D.Sx] = 1; pcCh = true; const res = rankShare(porraTable().map(x => ({ i: x.i, v: x.v })), MINI.PORRA_SEASON)[D.myIdx]; if (res) { if (res.p.t) patch.tok = tokAdd({ tok: patch.tok || t.tok }, res.p.t, 'Minijuegos: ' + (res.pos + 1) + '.º en la porra de la temporada'); if (res.p.c) patch.ledger = ledgerAdd(t, res.p.c, 'Minijuegos: campeón de la porra'); msgs.push((res.pos + 1) + '.º en la porra de la temporada'); } }
+    if (pcCh) { for (const k of Object.keys(pc)) if (!k.startsWith('s' + D.Sx + '-') && !k.startsWith('S')) delete pc[k]; patch.porraC = pc; }
+    // 3) álbum: cromos por victoria (desde que existe tu álbum) y premios de página
+    const A = albDoc();
+    if (A) {
+      let alb = albMine(t); const w = albWins(D.myIdx);
+      if (alb.w == null) alb = { ...alb, w };
+      else if (w > alb.w) { const got = albDraw(A, (w - alb.w) * MINI.ALB_WIN); alb = { ...albAdd(alb, got), w }; msgs.push('Cromo' + (got.length > 1 ? 's' : '') + ' por ganar: ' + got.map(id => E.player(id).name).join(', ')); }
+      const r = albPrizes(t, alb, patch); alb = r.alb; msgs.push(...r.msgs);
+      if (JSON.stringify(alb) !== JSON.stringify(t.alb)) patch.alb = alb;
+    }
+    if (Object.keys(patch).length) { await saveTeam(t.id, patch); if (msgs.length) toast(msgs.join(' · ')); }
+  } catch (e) { console.warn(e); } finally { S.miniBusy = false; }
+}
+
+/* ---- pantalla de minijuegos ---- */
+function miniCard() {
+  if (!D.my) return '';
+  const r = retoToday(D.my), po = porraOpen(), myP = po && (D.my.porra || {})[po.key], nP = po ? po.pairs.filter(([h, a]) => myP && myP[h + '-' + a]).length : 0;
+  const A = albDoc(), alb = albMine(D.my), tot = albPages(A).reduce((a, p) => a + p.ids.length, 0), have = albPages(A).reduce((a, p) => a + p.ids.filter(id => (alb.h[id] || 0) > 0).length, 0);
+  const ev = evWeek(), evOk = ev.list.filter(x => x.ok).length, evPend = ev.list.filter(x => x.ok && !x.claimed).length;
+  const tile = (k, ico, n, d, hot) => `<button class="mg-t ${hot ? 'on' : ''}" data-act="mini" data-arg="${k}"><span class="mg-i">${ico}</span><b>${n}</b><small>${d}</small></button>`;
+  return `<section class="panel mini-card"><div class="ph"><h3>Minijuegos</h3></div><div class="mg-grid">
+    ${tile('pen', '🥅', 'Penaltis', r ? (r.k.length >= 5 ? 'Hoy: ' + r.g + ' de 5' : 'Te quedan ' + (5 - r.k.length) + ' tiros') : '5 tiros hoy', !r || r.k.length < 5)}
+    ${tile('porra', '🎯', 'Porra', po ? 'J' + po.md + ': ' + nP + ' de ' + po.pairs.length : 'Cerrada', po && nP < po.pairs.length)}
+    ${tile('album', '📒', 'Álbum', A ? have + ' de ' + tot + ' cromos' : 'Preparando…', Object.values(S.trades || {}).some(c => c.st === 'pend' && c.to === D.myIdx))}
+    ${tile('evento', '🏁', 'Evento', evOk + ' de 3 objetivos', evPend > 0)}</div></section>`;
+}
+function miniView() {
+  const sub = S.mini || 'pen', tabs = [['pen', '🥅 Penaltis'], ['porra', '🎯 Porra'], ['album', '📒 Álbum'], ['evento', '🏁 Evento']];
+  const nav = `<div class="sub" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-act="mini" data-arg="${k}">${l}</button>`).join('')}</div>`;
+  const back = `<button class="btn sm ghost" data-act="view" data-arg="inicio">← Inicio</button>`;
+  return `<div class="stackp"><div class="ph"><h2 style="margin:0">Minijuegos</h2>${back}</div>${nav}${({ pen: miniPen, porra: miniPorra, album: miniAlbum, evento: miniEvento }[sub] || miniPen)()}</div>`;
+}
+function miniPen() {
+  const r = retoToday(D.my), wk = wkOf(Date.now()), rows = retoWeek(wk).sort((a, b) => b.v - a.v), pr = rankShare(retoWeek(wk), MINI.RETO_WEEK);
+  const last = wkOf(Date.now() - 7 * DAY), lp = rankShare(retoWeek(last), MINI.RETO_WEEK);
+  return `<section class="panel"><div class="ph"><h3>Reto de penaltis diario</h3></div><p class="small mute">5 tiros contra el portero de la IA, una vez al día. Tiran tus 5 mejores rematadores. El portero se tira a cualquier lado, así que todas las zonas valen lo mismo (~75 % de gol). <b>+1 token al 4.º gol y +1 al 5.º.</b></p>
+    ${r ? `<p><b>Hoy:</b> ${r.g} de ${r.k.length} ${r.k.length >= 5 ? '· vuelve mañana' : ''}</p>` : ''}
+    <div class="acts"><button class="btn y" data-act="retoopen" ${r && r.k.length >= 5 ? 'disabled' : ''}>${r && r.k.length >= 5 ? 'Hecho por hoy' : r && r.k.length ? 'Seguir tirando' : 'Tirar penaltis'}</button></div></section>
+  <section class="panel"><div class="ph"><h3>Tabla de la semana</h3><span class="tag">${wk.slice(5)}</span></div><p class="small mute">Goles de lunes a domingo. Premio al acabar la semana: 1.º 6 tokens, 2.º 3, 3.º 1 (los empatados se llevan lo mismo).</p>
+    <table class="tbl"><tbody>${rows.map((x, k) => `<tr class="${x.i === D.myIdx ? 'me' : ''}"><td>${k + 1}</td><td>${crest(D.teams[x.i], 20)} ${esc(D.teams[x.i].name)}</td><td class="r"><b>${x.v}</b></td><td class="r small mute">${pr[x.i] ? '+' + pr[x.i].p : ''}</td></tr>`).join('')}</tbody></table>
+    ${Object.keys(lp).length ? `<p class="small mute">Semana pasada: ${Object.entries(lp).map(([i, x]) => esc(D.teams[i].short || D.teams[i].name) + ' +' + x.p).join(' · ')}</p>` : ''}</section>`;
+}
+function miniPorra() {
+  const po = porraOpen(), my = po ? ((D.my.porra || {})[po.key] || {}) : {}, tab = porraTable(), pr = rankShare(tab, MINI.PORRA_SEASON.map(x => x));
+  const step = (k, pk, s, v) => `<span class="pq"><button class="btn sm ghost" data-act="porra" data-arg="${k}|${pk}|${s}|-1" aria-label="Menos">−</button><b>${v == null ? '–' : v}</b><button class="btn sm ghost" data-act="porra" data-arg="${k}|${pk}|${s}|1" aria-label="Más">+</button></span>`;
+  const form = po ? po.pairs.map(([h, a]) => { const p = (S.porraLoc || {})[po.key + h + '-' + a] || my[h + '-' + a]; return `<div class="pr-row"><span class="pr-t">${crest(D.teams[h], 22)} ${esc(D.teams[h].short || D.teams[h].name)}</span>${step(po.key, h + '-' + a, 0, p ? p[0] : null)}<span class="mute">-</span>${step(po.key, h + '-' + a, 1, p ? p[1] : null)}<span class="pr-t r">${esc(D.teams[a].short || D.teams[a].name)} ${crest(D.teams[a], 22)}</span></div>`; }).join('') : '';
+  const lastDoc = [...D.revealed].reverse()[0], lastRows = lastDoc ? humansIdx().map(i => ({ i, r: porraOf(i, lastDoc) })).filter(x => x.r) : [];
+  return `<section class="panel"><div class="ph"><h3>${po ? 'Porra de la J' + po.md : 'Porra'}</h3>${po ? `<span class="tag">cierra ${fmtKick(po.at)}</span>` : ''}</div>
+    <p class="small mute">Adivina los otros partidos de la jornada. Signo (1-X-2 a los 90') = 1 punto; resultado exacto = +2. <b>Con 5 puntos o más en la jornada, +1 token.</b> Al final de la liga: 1.º 12 tokens + 10 M€, 2.º 6 tokens, 3.º 3. Se puede cambiar hasta que empiece la jornada.</p>
+    ${po ? `<div class="pr-list">${form}</div>` : '<p class="mute">Ahora no hay porra abierta: se abre cuando termina la jornada en juego.</p>'}</section>
+    ${lastRows.length ? `<section class="panel"><div class="ph"><h3>J${lastDoc.md}: puntos</h3></div>${lastRows.sort((a, b) => b.r.pts - a.r.pts).map(x => `<div class="pr-row2">${crest(D.teams[x.i], 20)} ${esc(D.teams[x.i].name)} <b class="r">${x.r.pts} pts</b></div>`).join('')}</section>` : ''}
+    <section class="panel"><div class="ph"><h3>Clasificación de la porra · T${D.Sx}</h3></div><table class="tbl"><tbody>${tab.map((x, k) => `<tr class="${x.i === D.myIdx ? 'me' : ''}"><td>${k + 1}</td><td>${crest(D.teams[x.i], 20)} ${esc(D.teams[x.i].name)}</td><td class="r"><b>${x.v}</b> pts</td><td class="r small mute">${x.j} j.</td></tr>`).join('')}</tbody></table></section>`;
+}
+function miniEvento() {
+  const ev = evWeek();
+  return `<section class="panel"><div class="ph"><h3>Evento de la semana</h3><span class="tag">hasta el dom ${new Date(ev.to - 1).getDate()}</span></div>
+    <p class="small mute">3 objetivos de lunes a domingo, con partidos de liga y de copas. Cada uno: <b>+${MINI.EV_TOK} tokens y +${MINI.EV_CASH} M€</b>. Los 3: un Sobre Plata gratis.</p>
+    ${ev.list.map(o => `<div class="ev-row ${o.ok ? 'ok' : ''}"><div><b>${esc(o.n)}</b><div class="ev-bar"><i style="width:${Math.min(100, Math.round(100 * o.v / o.goal))}%"></i></div><small class="mute">${Math.min(o.v, o.goal)} / ${o.goal}</small></div>${o.claimed ? '<span class="tag sus">Cobrado</span>' : o.ok ? `<button class="btn y sm" data-act="evclaim" data-arg="${o.k}">Cobrar</button>` : ''}</div>`).join('')}
+    ${ev.allClaimed ? '<p class="small">✅ Sobre Plata de la semana conseguido.</p>' : ''}</section>`;
+}
+function miniAlbum() {
+  const A = albDoc(); if (!A) return `<section class="panel"><p class="mute">Preparando el álbum de la temporada…</p></section>`;
+  const alb = albMine(D.my), pages = albPages(A), pg = pages.find(p => p.key === S.albPg) || pages.find(p => p.key === 't' + D.myIdx) || pages[0];
+  const have = id => alb.h[id] || 0, tot = pages.reduce((a, p) => a + p.ids.length, 0), got = pages.reduce((a, p) => a + p.ids.filter(id => have(id)).length, 0);
+  const sel = `<select class="alb-sel" data-chg="albpg" aria-label="Página del álbum">${pages.map(p => `<option value="${p.key}" ${p === pg ? 'selected' : ''}>${esc(p.n)} · ${p.ids.filter(id => have(id)).length}/${p.ids.length}${alb.done && alb.done[p.key] ? ' ✓' : ''}</option>`).join('')}</select>`;
+  const slots = pg.ids.map((id, k) => have(id) ? `<div class="alb-s on">${pcard(id, pg.team || null, 'xs', E.player(id).base)}<small>${esc(surname(E.player(id).name))}</small>${have(id) > 1 ? `<em>×${have(id)}</em>` : ''}</div>` : `<div class="alb-s"><span class="alb-n">${k + 1}</span><small>${esc(E.player(id).pos)}</small></div>`).join('');
+  const prize = pg.kind === 'club' ? '+2 tokens' : pg.kind === 'her' ? 'vale de Sobre Oro' : 'vale de Sobre Icono';
+  // cambios: repetidos tuyos que a otro le faltan y repetidos suyos que te faltan
+  const reps = Object.entries(alb.h).filter(([, n]) => n > 1).map(([id]) => id), friends = humansIdx().filter(i => i !== D.myIdx);
+  const tradeRows = friends.map(i => { const b = albMine(D.teams[i]); const give = reps.filter(id => !(b.h[id] > 0)), get = Object.entries(b.h).filter(([id, n]) => n > 1 && !(alb.h[id] > 0)).map(([id]) => id); if (!give.length || !get.length) return ''; return `<div class="tr-row"><b>${crest(D.teams[i], 20)} ${esc(D.teams[i].name)}</b><span class="small">Le das <select id="tg-${i}">${give.map(id => `<option value="${id}">${esc(E.player(id).name)}</option>`).join('')}</select> por <select id="tq-${i}">${get.map(id => `<option value="${id}">${esc(E.player(id).name)}</option>`).join('')}</select></span><button class="btn sm" data-act="albprop" data-arg="${i}">Proponer</button></div>`; }).filter(Boolean).join('');
+  const T = Object.entries(S.trades || {}).filter(([, c]) => c.season === D.Sx && c.st === 'pend' && (c.to === D.myIdx || c.from === D.myIdx));
+  const trades = T.map(([id, c]) => c.to === D.myIdx ? `<div class="tr-row"><span>${esc(D.teams[c.from].name)} te da <b>${esc(E.player(c.give).name)}</b> por tu <b>${esc(E.player(c.get).name)}</b></span><button class="btn y sm" data-act="albtrade" data-arg="ok|${id}">Aceptar</button><button class="btn sm ghost" data-act="albtrade" data-arg="no|${id}">No</button></div>` : `<div class="tr-row"><span>Propuesta a ${esc(D.teams[c.to].name)}: tu ${esc(E.player(c.give).name)} por su ${esc(E.player(c.get).name)}</span><button class="btn sm ghost" data-act="albtrade" data-arg="del|${id}">Retirar</button></div>`).join('');
+  return `<section class="panel"><div class="ph"><h3>Álbum T${D.Sx}</h3><span class="tag">${got} / ${tot}</span></div><p class="small mute">${MINI.ALB_DAILY} cromos con el token diario y 1 por cada victoria. Página completa: ${prize}. Los repetidos se cambian con tus amigos.</p>${sel}<div class="alb-grid">${slots}</div></section>
+    ${trades ? `<section class="panel"><div class="ph"><h3>Cambios pendientes</h3></div>${trades}</section>` : ''}
+    <section class="panel"><div class="ph"><h3>Cambiar repetidos</h3></div>${tradeRows || '<p class="small mute">Ahora no hay cambios posibles: hace falta que tú tengas un repetido que a un amigo le falte y al revés.</p>'}</section>`;
+}
+
 /* ---------- acciones ---------- */
 function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, text, ok, fn, danger }; render(); }
 const ACT = {
+  mini: k => { S.view = 'mini'; S.mini = k || 'pen'; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
+  retoopen: () => retoOpen(),
+  evclaim: k => evClaim(k).catch(e => { console.warn(e); toast('No se ha podido cobrar'); }),
+  albtrade: a => { const [op, id] = a.split('|'); albTrade(op, id).catch(e => { console.warn(e); toast('No se ha podido hacer el cambio'); }); },
+  albprop: i => { const g = document.getElementById('tg-' + i), q = document.getElementById('tq-' + i); if (g && q) albPropose(i, g.value, q.value).catch(e => { console.warn(e); toast('No se ha podido proponer'); }); },
+  porra: a => {
+    const [key, pk, side, dl] = a.split('|'), o = porraOpen(); if (!o || o.key !== key) return toast('La porra de esta jornada ya está cerrada');
+    S.porraLoc = S.porraLoc || {}; const base = S.porraLoc[key + pk] || ((D.my.porra || {})[key] || {})[pk] || [0, 0], v = base.slice(); v[+side] = Math.max(0, Math.min(9, v[+side] + +dl));
+    S.porraLoc[key + pk] = v; render(); clearTimeout(S.porraT[key + pk]); S.porraT[key + pk] = setTimeout(() => porraSave(key, pk, v[0], v[1]).then(() => { delete S.porraLoc[key + pk]; }).catch(e => { console.warn(e); toast('No se ha podido guardar la porra'); }), 700);
+  },
   toastmsg: t => toast(t),
   aucinfo: () => { S.aucInfo = !S.aucInfo; render(); },
   view: v => { S.view = v; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); checkVersion(); },
@@ -2646,7 +2959,7 @@ const ACT = {
   sponsor: id => { const t = D.my, o = E.sponsorOffers(t, D.Sx, D.fans(D.myIdx)).find(x => x.id === id); ask('Firmar con ' + o.name, `${money(o.pm)} por partido${o.pw ? ' y ' + money(o.pw) + ' extra por cada victoria' : ''}, toda la temporada ${D.Sx}.`, 'Firmar', () => saveTeam(t.id, { spon: { ...o, s: D.Sx } })); },
   build: k => { const t = D.my, l = (t.fac || {})[k] || 0, F = E.FAC[k], cost = F.cost[l]; ask(F.n + ' nivel ' + (l + 1), `Cuesta ${money(cost)} y tarda ${12 * (l + 1)} horas. ${F.d}`, 'Construir', () => saveTeam(t.id, { fac: { ...(t.fac || {}), [k]: l + 1 }, build: { k, lvl: l + 1, done: Date.now() + (l + 1) * 43200000 }, ledger: ledgerAdd(t, -cost, 'Obras: ' + F.n + ' ' + (l + 1)) })); },
   finishbuild: () => { const t = D.my, b = t.build; if (!b) return; const n = Math.ceil((b.done - Date.now()) / 43200000) * 2; spendTok(n, 'Terminar obras', { build: { ...b, done: Date.now() - 1 } }); },
-  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = dailyTok(streak), big = streak % 7 === 0, pk = t.packs || {}; saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario'), ...(big ? { packs: { ...pk, vale: { ...(pk.vale || {}), oro: ((pk.vale || {}).oro || 0) + 1 } } } : {}) }).then(() => toast('+' + n + ' tokens' + (big ? ' y un Sobre Oro gratis' : ''))); },
+  daily: () => { const t = D.my, d = t.daily || {}; if (d.d === today()) return; const streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1, n = dailyTok(streak), big = streak % 7 === 0, pk = t.packs || {}, A = albDoc(); let alb = null, got = []; if (A) { const a0 = albMine(t); got = albDraw(A, MINI.ALB_DAILY); alb = albAdd(a0.w == null ? { ...a0, w: albWins(D.myIdx) } : a0, got); const pz = {}; const r = albPrizes(t, alb, pz); alb = r.alb; } saveTeam(t.id, { daily: { d: today(), streak }, tok: tokAdd(t, n, 'Premio diario'), ...(alb ? { alb } : {}), ...(big ? { packs: { ...pk, vale: { ...(pk.vale || {}), oro: ((pk.vale || {}).oro || 0) + 1 } } } : {}) }).then(() => toast('+' + n + ' tokens' + (big ? ' y un Sobre Oro gratis' : '') + (got.length ? ' · cromos: ' + got.map(id => E.player(id).name).join(', ') : ''))); },
   boost: id => (D.my.items?.forma > 0 ? saveTeam(D.my.id, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd }, items: { ...D.my.items, forma: D.my.items.forma - 1 } }) : spendTok(2, 'Forma: ' + E.player(id).name, { boost: { ...(D.my.boost || {}), [id]: D.Sx + ':' + D.nextMd } })).then(x => x !== null && toast(E.player(id).name + ' llegará al 100% al próximo partido')),
   botiq: () => { const t = D.my; if (t.botiq === today()) return; const it = { ...(t.items || {}) }; it.forma = Math.min(KIT_MAX.forma, (it.forma || 0) + KIT_DAY.forma); it.cura = Math.min(KIT_MAX.cura, (it.cura || 0) + KIT_DAY.cura); saveTeam(t.id, { botiq: today(), items: it }).then(() => toast('🎁 +' + KIT_DAY.forma + ' ⚡ y +' + KIT_DAY.cura + ' ✚')); },
   preset: i => { const p = (D.my.presets || [])[+i]; if (!p) return; if (p.form !== S.lin.form) changeForm(p.form); saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), ...p.tac } }).then(() => { toast('Táctica ' + PRESET_N[+i] + ' puesta'); render(); }); },
@@ -2675,6 +2988,7 @@ document.addEventListener('change', e => {
   if (k === 'price') { clearTimeout(ACT.pt); ACT.pt = setTimeout(() => saveTeam(D.my.id, { price: +v }), 300); return; }
   if (k === 'trot') { saveTeam(D.my.id, { rot: e.target.checked }); return; }
   if (k === 'tauto') { saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), auto: e.target.checked } }); return; }
+  if (k === 'albpg') { S.albPg = v; render(); return; }
   if (k === 'fpos') S.fpos = v; if (k === 'sort') S.sort = v; if (k === 'mteam') S.otherTeam = v;
   render();
 });
@@ -2729,6 +3043,8 @@ setInterval(tick, 20000);
   db.collection('ordenes').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.list) o[d.id] = x; }); S.orders = o; changed(); }, e => console.warn(e));
   db.collection('subastas').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.pid) o[d.id] = x; }); S.auctions = o; changed(); }, e => console.warn(e));
   db.collection('noticias').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.t) o[d.id] = x; }); S.noticias = o; changed(); }, e => console.warn(e));
+  db.collection('album').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.clubs) o[d.id] = x; }); S.album = o; S.albumLoaded = true; changed(); }, e => console.warn(e));
+  db.collection('cambios').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.st) o[d.id] = x; }); S.trades = o; changed(); }, e => console.warn(e));
   db.collection('muro').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.txt) o[d.id] = x; }); S.muro = o; changed(); }, e => console.warn(e));
   db.collection('champions').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.m) o[d.id] = x; }); S.clRaw = o; changed(); }, e => console.warn(e));
   // interruptor de funciones nuevas: ligas/<código>/ajustes/flags → { palco: false } lo apaga al momento

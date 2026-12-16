@@ -702,6 +702,7 @@
     if (!ended) { banners.push({ t: LIVE_S - .3, d: 999, type: 'end' }); say(LIVE_S - .3, 'Final del partido.', true); }
     tacs.forEach(e => { const tx = e.form ? 'Cambia a ' + e.form : 'Táctica: ' + ({ def: 'defensiva', equ: 'equilibrada', ofe: 'ofensiva' })[e.tac.ment] + ', presión ' + ({ baj: 'baja', med: 'media', alt: 'alta' })[e.tac.press]; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: tx }); say(e.tt, tx + '.'); });
     evT.filter(e => e.t === 'cam').forEach(e => { banners.push({ t: e.tt, d: 3, type: 'sub', s: e.s, p: e.p, q: e.q }); say(e.tt, 'Cambio: entra ' + nm(e.p) + ', sale ' + nm(e.q) + '.'); });
+    evT.filter(e => e.t === 'cant').forEach(e => { banners.push({ t: e.tt, d: 2.6, type: 'tac', s: e.s, txt: '📣 Cántico de la afición' }); say(e.tt, '¡La afición de casa se viene arriba con su cántico! (+6 % durante 10 minutos)', true); });
     evT.filter(e => e.t === 'swap').forEach(e => { const tx = nm(e.p) + ' pasa a ' + e.pa + ' y ' + nm(e.q) + ' a ' + e.pb; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: 'Cambio de puestos' }); say(e.tt, 'Cambio de puestos: ' + tx + '.'); });
     banners.sort((a, b) => a.t - b.t); comm.sort((a, b) => a.t - b.t); kicks.sort((a, b) => a.t - b.t);
     const windows = [...goals.map(g => g.t), ...banners.filter(b => ['miss', 'save', 'roja', 'les', 'pen', 'pal', 'seg', 'reg'].includes(b.type)).map(b => b.t)].sort((a, b) => a - b);
@@ -1347,7 +1348,7 @@
     }
     function rc() { el.ctrl.innerHTML = ctrlHTML(); if (el.menu) { el.menu.hidden = !menuOpen; if (menuOpen) el.menu.innerHTML = menuHTML(); } }
     function ctrlHTML() {
-      if (mode === 'live') return `<span class="mv-live"><i></i> En directo</span>${o.liveNote ? `<span class="mv-lnote">${o.liveNote()}</span>` : ''}<button class="mv-b" data-act2="fromstart">Ver desde el inicio</button>` + (MG && MG.openPanel ? TACB : '') + gearB();
+      if (mode === 'live') return `<span class="mv-live"><i></i> En directo</span>${o.liveNote ? `<span class="mv-lnote">${o.liveNote()}</span>` : ''}<button class="mv-b" data-act2="fromstart">Ver desde el inicio</button>` + (MG && MG.cantOk && MG.cantOk() ? '<button class="mv-b mv-cant" data-act2="cant" title="Cántico de la afición: +6 % durante 10 minutos, una vez por partido">📣 Cántico</button>' : '') + (MG && MG.openPanel ? TACB : '') + gearB();
       return `<button class="mv-b" data-act2="pause" aria-label="${paused ? 'Reanudar' : 'Pausa'}">${paused ? VI.play : VI.pause}</button><input class="mv-seek" type="range" min="0" max="${Math.round(liveOpen() ? liveR() : LIVE_S)}" value="${Math.round(r)}" aria-label="Minuto">${o.live ? '<button class="mv-b" data-act2="golive">Directo</button>' : ''}<span class="mv-spd">${high ? 'Jugadas' : 'x' + speed}</span>` + (MG && MG.openPanel ? TACB : '') + gearB();
     }
     // el partido se ve siempre en 2D (el 3D del visor y el palco se quitaron el 10 dic 2026; la tanda de penaltis sigue en 3D)
@@ -1416,6 +1417,7 @@
       const a = b.dataset.act2;
       if (a === 'menu') { menuOpen = !menuOpen; rc(); return; }
       if (a === 'applytac' && MG) { const g = k => draft[k] ?? root.querySelector(`[data-g="${k}"]`).value; pendT = Date.now(); pendMin = Math.min(93, minuteAt(r) + 1); const mm = Math.min(93, minuteAt(r) + 1); MG.onOrder({ k: 'tac', tac: { ment: g('ment'), press: g('press'), est: g('est') }, m: mm }); const f = g('form'); let fNow = m.fm[MG.side]; for (const e of m.ev) if (e.t === 'tac' && e.s === MG.side && e.form && e.m <= minuteAt(r)) fNow = e.form; if (f !== fNow) MG.onOrder({ k: 'form', form: f, m: mm }); lastPanel = -1; }
+      if (a === 'cant' && MG && MG.cant) { MG.cant(); setTimeout(rc, 400); return; }
       if (a === 'tacs' && MG && MG.openPanel) { if (r >= LIVE_S - 2) return; MG.openPanel(tacInfo()); return; }
       if (a === 'dosub' && MG) { const out = draft.out ?? root.querySelector('[data-g="out"]').value, inn = draft.in ?? root.querySelector('[data-g="in"]').value; if (out && inn) MG.onOrder({ k: 'sub', out, in: inn, m: Math.min(93, minuteAt(r) + 1) }); delete draft.out; delete draft.in; lastPanel = -1; }
       if (a === 'full') { const el2 = root.closest('.mvov') || root; try { (el2.requestFullscreen ? el2.requestFullscreen() : Promise.reject()).then(() => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {} }

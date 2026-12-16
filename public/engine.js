@@ -1,7 +1,7 @@
 /* Motor del juego: lógica pura, sin DOM. Todo es determinista a partir de semillas. */
 (function (G) {
   'use strict';
-  const SEG = 3, HOME_P = .03, PRES_P = .08, PRES_P2 = .12, PRES_R = .06, ORD_R = .06, ORD_MIN = 15, DAY = 86400000, PLAY_MS = 8 * 60000, HT_MS = 40000, MATCH_MS = PLAY_MS + HT_MS, PK_INTRO = 5000, PK_MS = 11000, PK_CHOOSE = 8000, PK_LIVE = 14, PEN_MS = PK_INTRO + PK_LIVE * PK_MS, LIVE_MS = MATCH_MS + PEN_MS, BASE_YEAR = 2026, START_CASH = 40, TICKET = 45;
+  const SEG = 3, HOME_P = .03, PRES_P = .08, PRES_P2 = .12, PRES_R = .06, ORD_R = .06, ORD_MIN = 15, CANT_R = .06, CANT_MIN = 10, DAY = 86400000, PLAY_MS = 8 * 60000, HT_MS = 40000, MATCH_MS = PLAY_MS + HT_MS, PK_INTRO = 5000, PK_MS = 11000, PK_CHOOSE = 8000, PK_LIVE = 14, PEN_MS = PK_INTRO + PK_LIVE * PK_MS, LIVE_MS = MATCH_MS + PEN_MS, BASE_YEAR = 2026, START_CASH = 40, TICKET = 45;
   const PRIZE = { w: 1.0, d: 0.45, l: 0.15 };
   // desde la T2 (10 dic 2026, sí de Rifi): victoria 2, derrota 0,4, TV 1,25, entradas ×1,5 (TIX_X 9) y patrocinios ×1,5
   const PRIZE2 = { w: 2.0, d: 0.45, l: 0.4 }, TV = .75, TV2 = 1.25, TIX_X2 = 9, SPON_X2 = 1.5;
@@ -327,7 +327,7 @@
     // lv: partido en directo. Cada tramo de SEG minutos usa una semilla (lv.sl[i]) que se sortea justo antes de jugarse,
     // así nadie (ni el propio juego) conoce el resultado antes de tiempo. lv.pr[i] = equipos con el míster conectado.
     let r = rng(lv ? pre.seed + ':g0:' + lv.sl[0] : pre.seed), part = null, pres = [0, 0];
-    const NEW = !!pre.pb;
+    const NEW = !!pre.pb, CT = !!pre.ct; // ct: cántico de la afición (liga, equipo de casa, desde el 16 dic 2026)
     const LES_P = pre.lz === 2 ? .0022 : .0011; // lesiones ×2 desde la T2 (sí de Rifi, 10 dic 2026); los partidos viejos no cambian
     const ev = [], mins = [{}, {}], lastPos = {}, goals = [0, 0], shots = [0, 0], ot = [0, 0], poss = [0, 0];
     const stats = { rob: [0, 0], fal: [0, 0], cor: [0, 0], off: [0, 0] };
@@ -360,7 +360,7 @@
       if (tc.press === 'alt') R.prs *= 1.1; if (tc.press === 'baj') { R.prs *= .9; R.def *= 1.02; }
       if (t.s === 0) for (const k in R) R[k] *= 1.02;
       // partidos creados desde el 1-12-2026 (pre.pb): el míster conectado empuja (+6 %) y cada orden real da +6 % durante 15 min
-      if (NEW) { const pb = 1 + PRES_R * pres[t.s] + ((t.bu || 0) > m ? ORD_R : 0); if (pb !== 1) for (const k of ['crea', 'fin', 'def', 'gk']) R[k] *= pb; }
+      if (NEW) { const pb = 1 + PRES_R * pres[t.s] + ((t.bu || 0) > m ? ORD_R : 0) + (CT && (t.cu || 0) > m ? CANT_R : 0); if (pb !== 1) for (const k of ['crea', 'fin', 'def', 'gk']) R[k] *= pb; }
       return R;
     }
     let R = [rate(T[0], 0), rate(T[1], 0)];
@@ -412,6 +412,8 @@
       // intercambio de puestos entre dos jugadores que están en el campo (no gasta cambio)
       if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); real = true; } }
       if (NEW && real) t.bu = m + ORD_MIN;
+      // cántico de la afición: una vez por partido, solo el de casa; +6 % durante 10 minutos (no cuenta como orden del míster)
+      if (o.k === 'cant' && CT && t.s === 0 && !t.cant) { t.cant = 1; t.cu = m + CANT_MIN; ev.push({ m, t: 'cant', s: t.s }); }
       reRate(m);
     }
     function aiAdjust(t, m) {
@@ -493,7 +495,7 @@
       }
       while (ords.length && ords[0].m <= m) applyOrder(ords.shift(), m);
       if (m === 65 || m === 78) for (const t of T) if (!t.human) aiAdjust(t, m);
-      if (m % 5 === 0) reRate(m);
+      if (m % 5 === 0 || (CT && T.some(t => t.cu === m))) reRate(m);
       const est = t => ({ pos: .05, dir: -.04, con: -.08 })[t.tac.est] || 0;
       let ph = Math.pow(R[0].crea, 3) / (Math.pow(R[0].crea, 3) + Math.pow(R[1].crea, 3)) + est(T[0]) - est(T[1]);
       ph += HOME_P + (NEW ? PRES_P2 : PRES_P) * (pres[0] - pres[1]);
@@ -645,7 +647,7 @@
   }
   function simulateMatchday(cfg, teams, prev, S, md, at, allDocs, lv, inj) {
     const n = teams.length, fx = fixtures(n, cfg.seed + ':' + S)[md - 1], state = deriveState(prev, adjOf(teams), inj), formOf = formHelper(n, prev);
-    const pre = fx.map(([h, a], k) => buildPre(cfg, teams, h, a, S, md, state, formOf, cfg.seed + ':' + S + ':' + md + ':' + k, allDocs));
+    const pre = fx.map(([h, a], k) => ({ ...buildPre(cfg, teams, h, a, S, md, state, formOf, cfg.seed + ':' + S + ':' + md + ':' + k, allDocs), ct: 1 }));
     if (lv) return { season: S, md, at, pre, lv: 1, sl: lv.sl, pr: lv.pr, m: pre.map(p => resultFromPre(p, [], lv)), v: 2 };
     const m = pre.map(p => resultFromPre(p, []));
     return { season: S, md, at, pre, m, v: 2, ...(at >= PENS_FROM ? { pens: m.map((x, k) => x.part == null && x.hg === x.ag ? penaltyShootout(pre[k].seed) : null) } : {}) };
@@ -948,5 +950,5 @@
     const rounds = [...cup.rounds, ...cl.rounds, ...el.rounds, ...sc.rounds].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     return { on: true, euro, all, cl, el, cup, sc, rounds, teamOf: i => all[i] || null };
   }
-  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, CANT_R, CANT_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);
