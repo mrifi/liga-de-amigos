@@ -816,28 +816,28 @@
   function R2D(root, tl, kit, meta) {
     meta = meta || {};
     const cv = document.createElement('canvas'); cv.className = 'mv-cv'; root.appendChild(cv);
-    const ctx = cv.getContext('2d'); let W = 0, H = 0, sc = 1, ox = 0, oy = 0, V = false, dpr = 1, TOP = 0, canFollow = false;
+    const ctx = cv.getContext('2d'); let W = 0, H = 0, sc = 1, ox = 0, oy = 0, V = false, dpr = 1, TOP = 0, BOT = 0, canFollow = false;
     let follow = true; try { follow = localStorage.getItem('mv-cam2d') !== 'full'; } catch (e) {}
     const cam = { x: 0, y: 0, z: 1, ok: false }; let lastT = 0, tap = null, spots = [];
     const crestImg = [meta.H, meta.A].map(t => { if (!t || !t.crestImg) return null; const i = new Image(); i.src = t.crestImg; return i; });
     function size() {
       dpr = Math.min(2, devicePixelRatio || 1); const bw = root.clientWidth, bh = root.clientHeight; cv.width = bw * dpr; cv.height = bh * dpr; cv.style.width = bw + 'px'; cv.style.height = bh + 'px'; W = bw; H = bh;
-      TOP = meta.top || 0; const H2 = H - TOP;
+      TOP = meta.top || 0; BOT = meta.bot || 0; const H2 = H - TOP - BOT, PAD = BOT ? 16 : 56;
       // móvil en vertical: campo en vertical (con la cámara que sigue el balón llena la pantalla)
       const portrait = W < 700 && (window.innerHeight || 0) > (window.innerWidth || 0);
       V = portrait || H2 > W * 1.15;
-      if (V) { sc = Math.min((W - 16) / (FW + 6), (H2 - 56) / (FL + 6)); ox = (W - FW * sc) / 2; oy = TOP + (H2 - FL * sc) / 2; }
-      else { sc = Math.min((W - 16) / (FL + 8), (H2 - 56) / (FW + 8)); ox = (W - FL * sc) / 2; oy = TOP + (H2 - FW * sc) / 2; }
+      if (V) { sc = Math.min((W - 16) / (FW + 6), (H2 - PAD) / (FL + 6)); ox = (W - FW * sc) / 2; oy = TOP + (H2 - FL * sc) / 2; }
+      else { sc = Math.min((W - 16) / (FL + 8), (H2 - PAD) / (FW + 8)); ox = (W - FL * sc) / 2; oy = TOP + (H2 - FW * sc) / 2; }
       canFollow = V && W < 700; cam.ok = false; if (meta.onLayout) meta.onLayout(canFollow);
     }
     const ro = new ResizeObserver(size); ro.observe(root); size();
     const mp = (x, y) => V ? [ox + y * sc, oy + (FL - x) * sc] : [ox + x * sc, oy + y * sc];
     const zoomOn = () => canFollow && follow;
     // de coordenadas «base» (campo entero) a pantalla, con la cámara
-    const toScr = (bx, by) => [(bx - cam.x) * cam.z + W / 2, (by - cam.y) * cam.z + TOP + (H - TOP) / 2];
+    const toScr = (bx, by) => [(bx - cam.x) * cam.z + W / 2, (by - cam.y) * cam.z + TOP + (H - TOP - BOT) / 2];
     function camStep(smp, snap) {
       const now = performance.now(), dt = Math.min(.1, (now - (lastT || now)) / 1000); lastT = now;
-      const H2 = H - TOP, fw = (V ? FW : FL) * sc, fh = (V ? FL : FW) * sc;
+      const H2 = H - TOP - BOT, fw = (V ? FW : FL) * sc, fh = (V ? FL : FW) * sc;
       let tz = 1, tx = ox + fw / 2, ty = oy + fh / 2;
       if (zoomOn()) {
         tz = clamp(Math.min(W / (50 * sc), H2 / (60 * sc)), 1.25, 2.4);
@@ -930,7 +930,7 @@
           ctx.restore(); continue;
         }
         const R = p.down ? rad * .8 : rad;
-        shirt(x, y, R, gk ? k.gk : k.shirt, gk ? k.gkTrim : k.trim, gk ? (colorDist(k.gk, '#ffffff') > 230 ? '#ffffff' : '#111111') : k.num, p.num);
+        shirt(x, y, R, gk ? k.gk : k.shirt, gk ? k.gkTrim : k.trim, gk ? (colorDist(k.gk, '#ffffff') > 230 ? '#ffffff' : '#111111') : k.num, (meta.dors && meta.dors[p.id]) || p.num);
       }
       const [bx, by] = mp(smp.x, smp.y), lift = smp.z * sc * .9, br = Math.max(3.4 / z, sc * .55) * (1 + smp.z * .08);
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bx + .8, by + 1.2, br, br * .7, 0, 0, 6.283); ctx.fill();
@@ -1322,34 +1322,42 @@
     let mode = o.live ? 'live' : 'replay', r = o.live ? clamp((Date.now() - o.live.at) / 1000, 0, LIVE_S + 8) : (o.startR || 0), speed = o.speed || 4, high = !!o.highlights, view = o.view || '2d', r2 = null, r3 = null, raf = 0, last = performance.now(), snap = true, dead = false, lastPanel = -1, paused = false, draft = {}, pendT = 0, pendMin = 0;
     root.innerHTML = `<div class="mv">
       <div class="mv-top"><div class="mv-t">${o.crest(o.H, 36)}<b>${esc(o.H.short)}</b></div><div class="mv-sc"><span class="mv-score">0-0</span><span class="mv-clk">0'</span></div><div class="mv-t r"><b>${esc(o.A.short)}</b>${o.crest(o.A, 36)}</div></div>
-      <div class="mv-stage"><div class="mv-r2"></div><div class="mv-mom" title="Quién aprieta: arriba ${esc(o.H.short)}, abajo ${esc(o.A.short)}"><span class="mv-moml">${esc(o.H.short)}</span><span class="mv-moml b">${esc(o.A.short)}</span></div><div class="mv-flash"></div><div class="mv-ban" aria-live="polite"></div>
-        <div class="mv-tools"><div class="mv-ords" aria-live="polite"></div><div class="seg mv-cam2"><button data-c2="follow">Seguir balón</button><button data-c2="full">Campo entero</button></div></div>
-        <div class="mv-comm"></div>${MG && MG.openPanel ? '<button class="mv-tacb" data-act2="tacs" aria-label="Tácticas y cambios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h10M4 19h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Cambios</button>' : ''}<div class="mv-end" hidden></div></div>
-      <div class="mv-ctrl"></div>
+      <div class="mv-stage"><div class="mv-r2"></div><div class="mv-mom" title="Quién aprieta: arriba ${esc(o.H.short)}, abajo ${esc(o.A.short)}"><span class="mv-moml">${esc(o.H.short)}</span><span class="mv-moml b">${esc(o.A.short)}</span></div><div class="mv-hud"><div class="mv-comm"></div><div class="mv-ords" aria-live="polite"></div><div class="mv-ban" aria-live="polite"></div></div><div class="mv-flash"></div><div class="mv-end" hidden></div></div>
+      <div class="mv-ctrl"></div><div class="mv-menu" hidden></div>
       <div class="mv-tabs">${MG ? '<button data-tab="ges" aria-pressed="true">Gestión</button>' : ''}<button data-tab="nar" aria-pressed="${!MG}">Relato</button><button data-tab="est">Datos</button><button data-tab="ali">Equipos</button></div>
       <div class="mv-panel"></div></div>`;
     const $ = s => root.querySelector(s); let tab = MG ? 'ges' : 'nar', gesSel = null;
-    const el = { score: $('.mv-score'), clk: $('.mv-clk'), ban: $('.mv-ban'), comm: $('.mv-comm'), ctrl: $('.mv-ctrl'), panel: $('.mv-panel'), r2: $('.mv-r2'), mom: $('.mv-mom'), ords: $('.mv-ords'), cam2: $('.mv-cam2'), end: $('.mv-end') };
-    const MOM_H = 34; let momV = momentum(tl), momR = null, ordsKey = '';
+    const el = { score: $('.mv-score'), clk: $('.mv-clk'), ban: $('.mv-ban'), comm: $('.mv-comm'), ctrl: $('.mv-ctrl'), panel: $('.mv-panel'), r2: $('.mv-r2'), mom: $('.mv-mom'), ords: $('.mv-ords'), menu: $('.mv-menu'), end: $('.mv-end') };
+    const MOM_H = 50, HUD_H = 36, TACB = '<button class=\"mv-tacb\" data-act2=\"tacs\" aria-label=\"Tácticas y cambios\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16M4 12h10M4 19h16\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><circle cx=\"17\" cy=\"12\" r=\"2.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"/></svg>Cambios</button>';
+    let menuOpen = false, momV = momentum(tl), momR = null, ordsKey = '';
     // final del partido: cuándo pita el árbitro y panel de resumen
     // mientras el partido se está jugando no se puede ir por delante del directo: lo que no se ha jugado aún no existe
     const liveR = () => o.live ? (Date.now() - o.live.at) / 1000 : Infinity, liveOpen = () => !!o.live && liveR() < LIVE_S + 2;
     const endOf = () => { const b = tl.banners.find(x => x.type === 'end'); return b ? b.t : LIVE_S; }, capR = () => Math.max(LIVE_S + 1, endOf() + 4);
     let endShown = false;
     function showEnd(on) { if (!el.end || !o.summary) return; endShown = on; if (!on) { el.end.hidden = true; return; } el.end.innerHTML = `<div class="mv-endc">${o.summary(m)}<div class="mv-enda"><button class="mv-b" data-act2="replay">${VI.play}Repetir</button><button class="mv-b" data-act2="endclose">Ver el campo</button><button class="mv-b on" data-act2="exit">Salir</button></div></div>`; el.end.hidden = false; }
-    function optsHTML() { return `<span class="mv-opts"><button class="mv-b ${SND.on ? 'on' : ''}" data-o="snd" aria-pressed="${SND.on}" aria-label="Sonido">${SND.on ? VI.snd : VI.mute}</button><input class="mv-vol" type="range" min="0" max="100" value="${Math.round(SND.vol * 100)}" aria-label="Volumen"><button class="mv-b ${fxOn ? 'on' : ''}" data-o="fx" aria-pressed="${fxOn}">Efectos</button><button class="mv-b" data-act2="full" aria-label="Pantalla completa">${VI.full}</button>${view === '3d' && r3 && r3.hasRig ? `<button class="mv-b ${r3.rig ? 'on' : ''}" data-o="rig" aria-pressed="${r3.rig}" title="Muñecos animados">Animados</button>` : ''}${view === '3d' ? `<button class="mv-b ${r3 && r3.hd ? 'on' : ''}" data-o="hd" aria-pressed="${!!(r3 && r3.hd)}" title="Sombras y más resolución">HD</button>` : ''}</span>`; }
+    const gearB = () => `<button class="mv-b mv-gear ${menuOpen ? 'on' : ''}" data-act2="menu" aria-expanded="${menuOpen}" aria-label="Opciones: velocidad, sonido, efectos, cámara y pantalla completa">⚙️</button>`;
+    function menuHTML() {
+      const camOk = r2 && r2.canFollow, row = (l, h) => `<div class="mv-mr"><span>${l}</span><div>${h}</div></div>`;
+      return (mode === 'live' ? '' : row('Velocidad', `${[1, 4, 10].map(s2 => `<button class="mv-b ${!high && speed === s2 ? 'on' : ''}" data-sp="${s2}">x${s2}</button>`).join('')}<button class="mv-b ${high ? 'on' : ''}" data-act2="high">Solo jugadas</button>`))
+        + row('Sonido', `<button class="mv-b ${SND.on ? 'on' : ''}" data-o="snd" aria-pressed="${SND.on}" aria-label="Sonido">${SND.on ? VI.snd : VI.mute}</button><input class="mv-vol" type="range" min="0" max="100" value="${Math.round(SND.vol * 100)}" aria-label="Volumen">`)
+        + row('Efectos', `<button class="mv-b ${fxOn ? 'on' : ''}" data-o="fx" aria-pressed="${fxOn}">${fxOn ? 'Activados' : 'Quitados'}</button>`)
+        + (camOk ? row('Cámara', `<button class="mv-b ${r2.follow ? 'on' : ''}" data-c2="follow" aria-pressed="${r2.follow}">Seguir balón</button><button class="mv-b ${!r2.follow ? 'on' : ''}" data-c2="full" aria-pressed="${!r2.follow}">Campo entero</button>`) : '')
+        + row('Pantalla', `<button class="mv-b" data-act2="full">${VI.full} Completa</button>`);
+    }
+    function rc() { el.ctrl.innerHTML = ctrlHTML(); if (el.menu) { el.menu.hidden = !menuOpen; if (menuOpen) el.menu.innerHTML = menuHTML(); } }
     function ctrlHTML() {
-      if (mode === 'live') return `<span class="mv-live"><i></i> En directo</span>${o.liveNote ? `<span class="mv-lnote">${o.liveNote()}</span>` : ''}<button class="mv-b" data-act2="fromstart">Ver desde el inicio</button>` + optsHTML();
-      return `<button class="mv-b" data-act2="pause" aria-label="${paused ? 'Reanudar' : 'Pausa'}">${paused ? VI.play : VI.pause}</button>${[1, 4, 10].map(s => `<button class="mv-b ${!high && speed === s ? 'on' : ''}" data-sp="${s}">x${s}</button>`).join('')}<button class="mv-b ${high ? 'on' : ''}" data-act2="high">Solo jugadas</button><input class="mv-seek" type="range" min="0" max="${Math.round(liveOpen() ? liveR() : LIVE_S)}" value="${Math.round(r)}" aria-label="Minuto">${o.live ? '<button class="mv-b" data-act2="golive">Volver al directo</button>' : ''}` + optsHTML();
+      if (mode === 'live') return `<span class="mv-live"><i></i> En directo</span>${o.liveNote ? `<span class="mv-lnote">${o.liveNote()}</span>` : ''}<button class="mv-b" data-act2="fromstart">Ver desde el inicio</button>` + (MG && MG.openPanel ? TACB : '') + gearB();
+      return `<button class="mv-b" data-act2="pause" aria-label="${paused ? 'Reanudar' : 'Pausa'}">${paused ? VI.play : VI.pause}</button><input class="mv-seek" type="range" min="0" max="${Math.round(liveOpen() ? liveR() : LIVE_S)}" value="${Math.round(r)}" aria-label="Minuto">${o.live ? '<button class="mv-b" data-act2="golive">Directo</button>' : ''}<span class="mv-spd">${high ? 'Jugadas' : 'x' + speed}</span>` + (MG && MG.openPanel ? TACB : '') + gearB();
     }
     // el partido se ve siempre en 2D (el 3D del visor y el palco se quitaron el 10 dic 2026; la tanda de penaltis sigue en 3D)
-    function camBtns() { if (!r2) return; el.cam2.style.display = r2.canFollow ? '' : 'none'; root.querySelectorAll('[data-c2]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.c2 === 'follow') === r2.follow)); }
+    function camBtns() { if (!r2) return; if (menuOpen) rc(); }
     function setView() {
       view = '2d';
-      if (!r2) r2 = R2D(el.r2, tl, kit, { top: MOM_H, H: o.H, A: o.A, onLayout: () => setTimeout(camBtns) });
+      if (!r2) r2 = R2D(el.r2, tl, kit, { top: MOM_H + HUD_H, bot: 1, H: o.H, A: o.A, dors: o.dors, onLayout: () => setTimeout(camBtns) });
       if (!momR) momR = Momentum(el.mom, kit);
       try { localStorage.setItem('mv-view', '2d'); } catch (e) {}
-      camBtns(); snap = true; if (el.ctrl.innerHTML) el.ctrl.innerHTML = ctrlHTML();
+      camBtns(); snap = true; if (el.ctrl.innerHTML) rc();
     }
     // mis órdenes: +6 % durante 15 min tras una orden real (sustitución, cambio de puesto, táctica o formación distinta)
     const mySide = MG ? MG.side : (o.mySide === 0 || o.mySide === 1 ? o.mySide : null);
@@ -1399,34 +1407,36 @@
     root.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
       if (b.dataset.c2 && r2) { r2.setFollow(b.dataset.c2 === 'follow'); camBtns(); }
-      if (b.dataset.sp) { speed = +b.dataset.sp; high = false; paused = false; el.ctrl.innerHTML = ctrlHTML(); }
+      if (b.dataset.sp) { speed = +b.dataset.sp; high = false; paused = false; rc(); }
       if (b.dataset.tab) { tab = b.dataset.tab; root.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b)); lastPanel = -1; }
-      if (b.dataset.o === 'snd') { SND.init(); SND.toggle(); el.ctrl.innerHTML = ctrlHTML(); }
-      if (b.dataset.o === 'fx') { fxOn = !fxOn; try { localStorage.setItem('mv-fx', fxOn ? '1' : '0'); } catch (e) {} el.ctrl.innerHTML = ctrlHTML(); }
-      if (b.dataset.o === 'rig' && r3) { r3.setRig(!r3.rig); el.ctrl.innerHTML = ctrlHTML(); }
-      if (b.dataset.o === 'hd' && r3) { r3.setHD(!r3.hd); el.ctrl.innerHTML = ctrlHTML(); }
+      if (b.dataset.o === 'snd') { SND.init(); SND.toggle(); rc(); }
+      if (b.dataset.o === 'fx') { fxOn = !fxOn; try { localStorage.setItem('mv-fx', fxOn ? '1' : '0'); } catch (e) {} rc(); }
+      if (b.dataset.o === 'rig' && r3) { r3.setRig(!r3.rig); rc(); }
+      if (b.dataset.o === 'hd' && r3) { r3.setHD(!r3.hd); rc(); }
       const a = b.dataset.act2;
+      if (a === 'menu') { menuOpen = !menuOpen; rc(); return; }
       if (a === 'applytac' && MG) { const g = k => draft[k] ?? root.querySelector(`[data-g="${k}"]`).value; pendT = Date.now(); pendMin = Math.min(93, minuteAt(r) + 1); const mm = Math.min(93, minuteAt(r) + 1); MG.onOrder({ k: 'tac', tac: { ment: g('ment'), press: g('press'), est: g('est') }, m: mm }); const f = g('form'); let fNow = m.fm[MG.side]; for (const e of m.ev) if (e.t === 'tac' && e.s === MG.side && e.form && e.m <= minuteAt(r)) fNow = e.form; if (f !== fNow) MG.onOrder({ k: 'form', form: f, m: mm }); lastPanel = -1; }
       if (a === 'tacs' && MG && MG.openPanel) { if (r >= LIVE_S - 2) return; MG.openPanel(tacInfo()); return; }
       if (a === 'dosub' && MG) { const out = draft.out ?? root.querySelector('[data-g="out"]').value, inn = draft.in ?? root.querySelector('[data-g="in"]').value; if (out && inn) MG.onOrder({ k: 'sub', out, in: inn, m: Math.min(93, minuteAt(r) + 1) }); delete draft.out; delete draft.in; lastPanel = -1; }
       if (a === 'full') { const el2 = root.closest('.mvov') || root; try { (el2.requestFullscreen ? el2.requestFullscreen() : Promise.reject()).then(() => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {} }
-      if (a === 'fromstart') { mode = 'replay'; r = 0; speed = 4; snap = true; el.ctrl.innerHTML = ctrlHTML(); }
+      if (a === 'fromstart') { mode = 'replay'; r = 0; speed = 4; snap = true; rc(); }
       if (a === 'endclose') { el.end.hidden = true; }
       if (a === 'exit') { el.end.hidden = true; const x = document.querySelector('.mvx'); if (x) x.click(); }
-      if (a === 'replay') { showEnd(false); mode = 'replay'; r = 0; paused = false; high = false; snap = true; prevR = null; el.ctrl.innerHTML = ctrlHTML(); }
-      if (a === 'golive') { mode = 'live'; r = clamp((Date.now() - o.live.at) / 1000, 0, capR()); snap = true; el.ctrl.innerHTML = ctrlHTML(); }
-      if (a === 'high') { high = !high; paused = false; el.ctrl.innerHTML = ctrlHTML(); }
-      if (a === 'pause') { paused = !paused; el.ctrl.innerHTML = ctrlHTML(); }
+      if (a === 'replay') { showEnd(false); mode = 'replay'; r = 0; paused = false; high = false; snap = true; prevR = null; rc(); }
+      if (a === 'golive') { mode = 'live'; r = clamp((Date.now() - o.live.at) / 1000, 0, capR()); snap = true; rc(); }
+      if (a === 'high') { high = !high; paused = false; rc(); }
+      if (a === 'pause') { paused = !paused; rc(); }
     });
     root.addEventListener('input', e => { if (e.target.classList.contains('mv-seek')) { r = liveOpen() ? Math.min(+e.target.value, liveR()) : +e.target.value; snap = true; } if (e.target.classList.contains('mv-vol')) { SND.init(); SND.setVolume(+e.target.value / 100); } });
-    el.ctrl.innerHTML = ctrlHTML();
+    rc();
     let curBan = null;
     function banner(smp) {
       const b = [...tl.banners].reverse().find(x => smp.r >= x.t && smp.r < x.t + x.d);
       if (b === curBan) return; curBan = b;
       if (!b) { el.ban.classList.remove('on'); return; }
       const team = b.s != null ? (b.s ? o.A : o.H) : null, nm = id => esc(E.player(id).name);
-      const html = b.type === 'goal' ? `<div class="big">¡GOOOL!</div><div>${nm(b.p)}${b.a ? `<small>Asistencia: ${nm(b.a)}</small>` : ''}</div><div class="sc">${esc(o.H.short)} ${b.sc[0]}-${b.sc[1]} ${esc(o.A.short)}</div>`
+      const sn = id => { const w = E.player(id).name.split(' '); return esc(w.length > 1 ? w.slice(1).join(' ') : w[0]); };
+      const html = b.type === 'goal' ? `<div class="big">¡GOL!</div><div>${sn(b.p)}${b.a ? `<small>asist. ${sn(b.a)}</small>` : ''}</div><div class="sc">${b.sc[0]}-${b.sc[1]}</div>`
         : b.type === 'ama' ? `<span class="card y"></span><div>${nm(b.p)}<small>Tarjeta amarilla · ${esc(team.short)}</small></div>`
         : b.type === 'roja' ? `<span class="card r"></span><div>${nm(b.p)}<small>¡Expulsado! · ${esc(team.short)}</small></div>`
         : b.type === 'les' ? `${VI.med}<div>${nm(b.p)}<small>Lesionado · ${esc(team.short)}</small></div>`
@@ -1459,7 +1469,7 @@
       const sec = Math.floor(smp.r / 2); if (sec === lastPanel) return; lastPanel = sec;
       const nm = id => esc(E.player(id).name);
       const lines = tl.comm.filter(c => c.t <= smp.r);
-      el.comm.innerHTML = lines.slice(-2).map(c => `<div class="${c.imp ? 'imp' : ''}">${esc(c.txt)}</div>`).join('');
+      el.comm.innerHTML = lines.slice(-1).map(c => `<div class="${c.imp ? 'imp' : ''}">${esc(c.txt)}</div>`).join('');
       if (tab === 'ges' && MG) {
         if (root.contains(document.activeElement) && el.panel.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
         const s2 = MG.side, mnow = minuteAt(smp.r), over = smp.r >= LIVE_S - 2;
@@ -1543,7 +1553,7 @@
         if (fxOn && tl.goals.some(g => r > g.t - 1.1 && r < g.t + .5)) sp = Math.min(sp, .35);
         r = Math.min(capR(), r + dt * sp); dt = dt * Math.min(sp, 4);
         // al alcanzar el directo, se engancha a él
-        if (liveOpen() && r >= liveR() - .2) { r = liveR(); mode = 'live'; high = false; el.ctrl.innerHTML = ctrlHTML(); }
+        if (liveOpen() && r >= liveR() - .2) { r = liveR(); mode = 'live'; high = false; rc(); }
       }
       if (mode === 'live' && o.liveNote && now - (lnT || 0) > 2000) { lnT = now; const ln = root.querySelector('.mv-lnote'); if (ln) ln.innerHTML = o.liveNote(); }
       if (snap) prevR = null;
@@ -1572,7 +1582,7 @@
     root.__mv = { get tl() { return tl; }, get m() { return m; }, get r() { return r; }, get mode() { return mode; }, seek(x) { r = x; snap = true; prevR = null; }, setSpeed(x) { speed = x; high = false; } };
     setView('2d');
     raf = requestAnimationFrame(frame);
-    return { update(nm2) { m = nm2; tl = build(m); mot = Motion(tl, mot.st); momV = momentum(tl); curBan = null; lastPanel = -1; prevR = r; ordsKey = ''; }, destroy() { dead = true; cancelAnimationFrame(raf); SND.quiet(); r2 && r2.destroy(); momR && momR.destroy(); root.innerHTML = ''; }, get r() { return r; }, seek(x) { if (mode !== 'live') { r = Math.max(0, x); snap = true; prevR = null; } }, hold(on) { paused = !!on; try { SND.quiet(); } catch (e) { } if (el.ctrl) el.ctrl.innerHTML = ctrlHTML(); } };
+    return { update(nm2) { m = nm2; tl = build(m); mot = Motion(tl, mot.st); momV = momentum(tl); curBan = null; lastPanel = -1; prevR = r; ordsKey = ''; }, destroy() { dead = true; cancelAnimationFrame(raf); SND.quiet(); r2 && r2.destroy(); momR && momR.destroy(); root.innerHTML = ''; }, get r() { return r; }, seek(x) { if (mode !== 'live') { r = Math.max(0, x); snap = true; prevR = null; } }, hold(on) { paused = !!on; try { SND.quiet(); } catch (e) { } if (el.ctrl) rc(); } };
   }
 
   G.MV = { build, sample, mount, LIVE_S, minuteAt, Motion };
