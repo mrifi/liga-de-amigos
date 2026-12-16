@@ -663,15 +663,43 @@
 
   /* ---------- entrenamiento y ojeador ---------- */
   const FOCUS = { general: { G: 1, D: 1, M: 1, A: 1 }, ataque: { G: .5, D: .6, M: 1.1, A: 1.5 }, defensa: { G: 1.5, D: 1.5, M: .9, A: .6 }, medio: { G: .6, D: .8, M: 1.5, A: .8 } };
+  const xpAgeMul = a => a <= 21 ? 1.6 : a <= 24 ? 1.3 : a <= 29 ? 1 : a <= 32 ? .6 : .35; // los jóvenes suben más rápido (entreno y partidos)
   function trainGains(team, S, focus, dayKey) {
     const r = rng('tr' + team.id + dayKey + focus), f = FOCUS[focus] || FOCUS.general, out = {}, fm = 1 + .15 * facLvl(team, 'ent');
     for (const id of team.squad) {
       const p = player(id), a = age(p, S);
-      const am = a <= 21 ? 1.6 : a <= 24 ? 1.3 : a <= 29 ? 1 : a <= 32 ? .6 : .35;
+      const am = xpAgeMul(a);
       out[id] = Math.round((16 + r() * 14) * am * f[LINE[p.pos]] * fm);
     }
     return out;
   }
+
+  // Experiencia por jugar (sí de Rifi, 16 dic 2026): en todas las competiciones (liga, Copa, Champions, Europa y Supercopa),
+  // también para la IA. 10 exp por 90 min (proporcional a los minutos) × la misma ventaja por edad que el entreno,
+  // +5 por gol o asistencia y +5 con nota ≥ 7,5. Solo partidos que empiezan desde MXP_FROM; no se guarda: se calcula
+  // de los partidos ya jugados (como el dinero), así que nadie la puede tocar y viaja con el jugador si cambia de equipo.
+  const MXP_FROM = Date.UTC(2026, 11, 16, 16, 0, 0), MXP_FULL = 10, MXP_GA = 5, MXP_NOTE = 5, MXP_NOTE_MIN = 7.5; // 16 dic 2026, 17:00 en Madrid
+  function matchXp(docs) {
+    const out = {};
+    for (const d of docs || []) {
+      if (!d || !d.m || !((d.at || 0) >= MXP_FROM)) continue;
+      for (const m of d.m) {
+        if (!m || !m.min) continue;
+        const ga = {};
+        for (const e of m.ev || []) if (e.t === 'gol') { if (e.p) ga[e.p] = (ga[e.p] || 0) + 1; if (e.a) ga[e.a] = (ga[e.a] || 0) + 1; }
+        for (const s of [0, 1]) for (const pid in m.min[s] || {}) {
+          const mn = m.min[s][pid]; if (!(mn > 0)) continue;
+          const x = MXP_FULL * Math.min(1, mn / 90) + MXP_GA * (ga[pid] || 0) + ((m.rat && m.rat[pid] >= MXP_NOTE_MIN) ? MXP_NOTE : 0);
+          out[pid] = (out[pid] || 0) + Math.round(x * xpAgeMul(age(player(pid), d.season || 1)));
+        }
+      }
+    }
+    return out;
+  }
+  // tope real: lo más alto que puede llegar a tener desde la temporada S (entreno al máximo + lo que sube por la edad)
+  function ceilOvr(id, S) { let c = 0; for (let s = S; s <= S + 8; s++) c = Math.max(c, ovr(id, s, 1e9)); return c; }
+  // experiencia de entreno/partidos que hace falta para llegar al tope de entreno (base + exp/100 = potencial)
+  const xpCap = p => Math.max(0, Math.ceil(Math.max(p.base, pot(p)) - p.base)) * 100;
 
   /* ---------- finanzas ---------- */
   // n y jornadas de cada temporada: se sacan de sus propias jornadas (n = 2 × partidos por jornada), no del n actual.
@@ -950,5 +978,5 @@
     const rounds = [...cup.rounds, ...cl.rounds, ...el.rounds, ...sc.rounds].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     return { on: true, euro, all, cl, el, cup, sc, rounds, teamOf: i => all[i] || null };
   }
-  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, CANT_R, CANT_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, CANT_R, CANT_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, xpAgeMul, matchXp, MXP_FROM, ceilOvr, xpCap, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);

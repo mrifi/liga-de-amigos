@@ -261,6 +261,11 @@ function derive() {
   S.cup = Object.fromEntries(Object.entries(S.cupRaw).map(([k, d]) => [k, resolveDoc(withVivo('copa', k, d), 'cup')]));
   S.cl = Object.fromEntries(Object.entries(S.clRaw).map(([k, d]) => [k, resolveDoc(withVivo('champions', k, d), 'cl')]));
   const all = Object.entries(S.jor).filter(([, d]) => d && d.m).map(([k, d]) => resolveDoc(withVivo('jornadas', k, d), 'jor')).sort((a, b) => a.season - b.season || a.md - b.md);
+  // experiencia por jugar (16 dic 2026): se suma a la del entreno. t.xp0 = la guardada en Firestore; t.xp = total.
+  // Todo lo que guarda experiencia tiene que partir de t.xp0 (si no, se guardaría la de los partidos y contaría doble).
+  const mxp = E.matchXp([...all, ...Object.values(S.cup), ...Object.values(S.cl)].filter(d => d && d.m && now >= d.at + LIVE));
+  S.mxp = mxp;
+  teams.forEach(t => { if (!('xp0' in t)) t.xp0 = t.xp || {}; const x = { ...t.xp0 }; for (const id of t.squad || []) if (mxp[id]) x[id] = (x[id] || 0) + mxp[id]; t.xp = x; });
   const cur = all.filter(d => d.season === Sx);
   const revealed = cur.filter(d => now >= d.at + LIVE), live = cur.filter(d => now >= d.at && now < d.at + LIVE);
   const played = new Set(cur.map(d => d.md));
@@ -278,6 +283,7 @@ function derive() {
   D.ctx = t => E.makeCtx(t, Sx, D.state, Math.min(D.nextMd, total));
 }
 const ovrOf = (id, t) => E.ovr(id, D.Sx, t?.xp?.[id] || 0);
+const nf = n => Math.round(n || 0).toLocaleString('es-ES');
 const ownerOf = id => D.teams.find(t => t.squad.includes(id)) || null;
 function status(id) { const st = D.state[id]; if (st && st.out >= D.nextMd) return { why: st.why, n: st.out - D.nextMd + 1 }; return null; }
 const cond = id => Math.round(D.state[id]?.cond ?? 100);
@@ -1341,7 +1347,7 @@ function aiDrop(t, pid) {
 async function aiMakeRoom(t, pid) {
   if (t.squad.length < AI_ROOM) return t;
   const out = aiDrop(t, pid); if (!out) return t;
-  const xp = { ...(t.xp || {}) }; delete xp[out];
+  const xp = { ...(t.xp0 || t.xp || {}) }; delete xp[out];
   const lin = t.lineup ? { ...t.lineup, xi: (t.lineup.xi || []).map(x => x === out ? null : x), bench: (t.lineup.bench || []).filter(x => x !== out) } : null;
   const v = E.r1(mval(out, D.Sx, (t.xp || {})[out] || 0) * relPct());
   const upd = { squad: t.squad.filter(x => x !== out), xp, lineup: lin, ledger: ledgerAdd(t, v, 'Liberado: ' + E.player(out).name) };
@@ -1839,7 +1845,7 @@ function baulHTML(t) {
 async function baulIn(pid, outId) {
   const t = D.my, b = t.baul || [], it = b.find(x => x.pid === pid); if (!it) return;
   if (espOf(pid) && espCount(t, espOf(pid)) >= ESP_MAX[espOf(pid)]) return toast('Ya tienes el máximo de cartas de ese tipo');
-  let squad = [...t.squad], led = t.ledger || [], xp = { ...(t.xp || {}) }, lineup = t.lineup;
+  let squad = [...t.squad], led = t.ledger || [], xp = { ...(t.xp0 || t.xp || {}) }, lineup = t.lineup;
   if (squad.length >= SQ_MAX) {
     if (!outId) { S.modal = { type: 'baulswap', pid }; return render(); }
     if (espOf(outId)) return toast('Las leyendas y los héroes no se pueden liberar');
@@ -1876,19 +1882,19 @@ function trainView() {
   const t = D.my, done = t.lastTrain === today(), f = S.focus || t.lastFocus || 'general';
   const gains = done ? t.lastGains || {} : null;
   const ids = t.squad.slice().sort((a, b) => ovrOf(b, t) - ovrOf(a, t));
-  return `<div class="grid"><section class="panel"><h3>Sesión de hoy</h3><ul class="facts"><li>1 sesión al día</li><li>Los jóvenes suben más rápido</li><li>100 exp = +1 de media</li></ul>
+  return `<div class="grid"><section class="panel"><h3>Sesión de hoy</h3><ul class="facts"><li>1 sesión al día</li><li>Los jóvenes suben más rápido</li><li>100 exp = +1 de media</li><li>Jugar también suma: 10 exp por partido entero (más si es joven), +5 por gol o asistencia y +5 con nota de 7,5 o más. En todas las competiciones</li></ul>
   <div class="focus" style="margin:12px 0">${Object.entries(FOCUS).map(([k, [l, d]]) => `<button data-act="focus" data-arg="${k}" aria-pressed="${f === k}" ${done ? 'disabled' : ''}>${l}<small>${d}</small></button>`).join('')}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" data-act="train" ${done ? 'disabled' : ''}>${done ? 'Entrenado hoy' : 'Entrenar ahora'}</button>${done && t.lastTrain2 !== today() ? `<button class="btn" data-act="train2">Sesión extra · ${D.my.items?.entreno > 0 ? 'bono' : '2 tokens'}</button>` : ''}</div><p class="small mute" style="margin-top:8px">La ciudad deportiva (nivel ${E.facLvl(t, 'ent')}) da un ${E.facLvl(t, 'ent') * 15}% más de experiencia.</p></section>
-  <section class="panel"><h3>Progreso</h3><div class="rows" style="margin-top:6px">${ids.map(id => { const p = E.player(id), xp = t.xp?.[id] || 0, o = ovrOf(id, t), cap = Math.max(p.base, Math.floor(E.pot(p))), atMax = p.base + Math.floor(xp / 100) >= cap; return `<div class="prow" style="cursor:default">${posTag(p)}<span class="pname">${esc(p.name)}<small>${atMax ? 'En su techo' : (xp % 100) + '/100 exp.'}${gains && gains[id] ? ' · <b style="color:var(--good)">+' + gains[id] + '</b>' : ''}</small></span><span class="xp"><i style="width:${atMax ? 100 : xp % 100}%"></i></span><span class="ovr">${o}</span></div>`; }).join('')}</div></section></div>`;
+  <section class="panel"><h3>Progreso</h3><div class="rows" style="margin-top:6px">${ids.map(id => { const p = E.player(id), xp = t.xp?.[id] || 0, o = ovrOf(id, t), cap = E.xpCap(p), atMax = xp >= cap, top = E.ceilOvr(id, D.Sx), mx = S.mxp?.[id] || 0; return `<div class="prow" style="cursor:default">${posTag(p)}<span class="pname">${esc(p.name)}<small style="white-space:normal">${atMax ? 'Entreno al máximo' : (xp % 100) + '/100 · ' + nf(xp) + ' de ' + nf(cap) + ' exp'}${mx ? ' (' + nf(mx) + ' jugando)' : ''} · techo ${top}${gains && gains[id] ? ' · <b style="color:var(--good)">+' + gains[id] + '</b>' : ''}</small></span><span class="xp"><i style="width:${atMax ? 100 : xp % 100}%"></i></span><span class="ovr">${o}</span></div>`; }).join('')}</div></section></div>`;
 }
 async function doTrain() {
   const t = D.my, f = S.focus || t.lastFocus || 'general', day = today();
   if (t.lastTrain === day) return;
-  const g = E.trainGains(t, D.Sx, f, t.lastTrain2 === day ? day + 'b' : day), xp = { ...(t.xp || {}) };
+  const g = E.trainGains(t, D.Sx, f, t.lastTrain2 === day ? day + 'b' : day), xp = { ...(t.xp0 || t.xp || {}) };
   for (const id in g) xp[id] = (xp[id] || 0) + g[id];
   const before = t.squad.map(id => ovrOf(id, t));
   await saveTeam(t.id, { xp, lastTrain: day, lastGains: g, lastFocus: f });
-  const up = t.squad.filter((id, k) => E.ovr(id, D.Sx, xp[id]) > before[k]).map(id => surname(E.player(id).name));
+  const up = t.squad.filter((id, k) => E.ovr(id, D.Sx, (xp[id] || 0) + (S.mxp?.[id] || 0)) > before[k]).map(id => surname(E.player(id).name));
   toast(up.length ? 'Suben de media: ' + up.slice(0, 4).join(', ') + (up.length > 4 ? '…' : '') : 'Buena sesión. Experiencia sumada.');
 }
 
@@ -2151,7 +2157,7 @@ function playerModal(id) {
   return `<div class="pcard2">${pcard(id, own, 'lg', o)}<div class="pcard2-i"><h2>${esc(p.name)}</h2><div class="mute">${posTag(p)} ${flag(p.nat)} ${p.nat} · ${a} años</div><div class="mute pc-club">${own ? `${crest(own, 18)} ${esc(own.name)} · dorsal ${dorsalOf(id, own)}` : 'Sin equipo'}</div><div style="margin-top:4px">${stars(o)}</div>${p.esp ? `<p class="small mute" style="margin:6px 0 0">${p.esp === 'ley' ? 'Leyenda' : 'Héroe'}: no baja de media con la edad, no se puede liberar ni vender a la IA. Máximo ${ESP_MAX[p.esp]} por plantilla.</p>` : ''}</div></div>
   ${ss ? `<p class="note bad">${ss.why}: ${ss.n} jornada${ss.n > 1 ? 's' : ''} más.</p>` : ''}
   <div class="attrs">${(() => { const at = E.attrs(id, o), ks = p.pos === 'POR' ? ['por', 'fis', 'pas', 'vel'] : E.ATR; return ks.map(k => `<div><span>${E.ATR_N[k]}</span><span class="ab"><i style="width:${at[k]}%;background:${at[k] >= 85 ? 'var(--good)' : at[k] >= 70 ? 'var(--gold)' : 'var(--warn)'}"></i></span><b>${at[k]}</b></div>`).join(''); })()}</div>
-  <div class="kv" style="margin:14px 0"><div><b>${money(v)}</b><span>Valor</span></div><div><b>${moneyK(E.wage(v))}</b><span>Salario por jornada</span></div><div><b>~${Math.round(Math.min(95, Math.max(p.base, E.pot(p))))}</b><span>Techo estimado</span></div><div><b>${own ? cond(id) + '%' : '100%'}</b><span>Forma</span></div><div><b>${st.apps || 0}</b><span>Partidos</span></div><div><b>${st.g || 0} / ${st.a || 0}</b><span>Goles / asist.</span></div><div><b>${st.apps ? (st.rs / st.apps).toFixed(1) : '–'}</b><span>Nota media</span></div></div>
+  <div class="kv" style="margin:14px 0"><div><b>${money(v)}</b><span>Valor</span></div><div><b>${moneyK(E.wage(v))}</b><span>Salario por jornada</span></div><div><b>${E.ceilOvr(id, D.Sx)}</b><span>Techo${own && !p.esp ? ' · exp. ' + nf(own.xp?.[id] || 0) + ' de ' + nf(E.xpCap(p)) : ''}</span></div><div><b>${own ? cond(id) + '%' : '100%'}</b><span>Forma</span></div><div><b>${st.apps || 0}</b><span>Partidos</span></div><div><b>${st.g || 0} / ${st.a || 0}</b><span>Goles / asist.</span></div><div><b>${st.apps ? (st.rs / st.apps).toFixed(1) : '–'}</b><span>Nota media</span></div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">${acts}</div>`;
 }
 let VW = null;
@@ -2519,7 +2525,7 @@ async function buyFree(pid) {
   S.modal = null; toast(E.player(pid).name + ' ya es tuyo'); render();
 }
 function movePlayer(from, to, pid, price) {
-  const xpF = { ...(from.xp || {}) }, xpT = { ...(to.xp || {}) }; if (xpF[pid]) { xpT[pid] = xpF[pid]; delete xpF[pid]; }
+  const xpF = { ...(from.xp0 || from.xp || {}) }, xpT = { ...(to.xp0 || to.xp || {}) }; if (xpF[pid]) { xpT[pid] = xpF[pid]; delete xpF[pid]; }
   const lin = from.lineup ? { ...from.lineup, xi: (from.lineup.xi || []).map(x => x === pid ? null : x), bench: (from.lineup.bench || []).filter(x => x !== pid) } : null;
   const name = E.player(pid).name;
   return Promise.all([
@@ -2556,7 +2562,7 @@ async function release(pid) {
   if (espOf(pid)) return toast('Las leyendas y los héroes no se pueden liberar: súbastalo o véndelo a un amigo');
   const t = D.my, v = E.r1(mval(pid, D.Sx, t.xp?.[pid] || 0) * relPct());
   if (t.squad.length <= SQ_MIN) return;
-  const xp = { ...(t.xp || {}) }; delete xp[pid];
+  const xp = { ...(t.xp0 || t.xp || {}) }; delete xp[pid];
   const lin = t.lineup ? { ...t.lineup, xi: (t.lineup.xi || []).map(x => x === pid ? null : x), bench: (t.lineup.bench || []).filter(x => x !== pid) } : null;
   await saveTeam(t.id, { squad: t.squad.filter(x => x !== pid), xp, lineup: lin, ledger: ledgerAdd(t, v, 'Liberado: ' + E.player(pid).name) });
   if (S.lin) { S.lin.xi = S.lin.xi.map(x => x === pid ? null : x); S.lin.bench = S.lin.bench.filter(x => x !== pid); }
