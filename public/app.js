@@ -67,7 +67,7 @@ const NAV = {
   club: DUO('<path d="M12 3 4.5 5.8v6c0 4.4 3.1 7.6 7.5 9.2 4.4-1.6 7.5-4.8 7.5-9.2v-6z" fill="currentColor" fill-opacity=".22"/><path d="M12 3v18M4.6 11h14.8"/>')
 };
 /* iconos 3D de las pestañas y secciones (generados con IA, en img/ui) */
-const SUBI = { xi: 'ui/pizarra', squad: 'ui/nav-equipo', train: 'ruleta/r9', tabla: 'ui/nav-liga', jornadas: 'ui/calendario', copa: 'comp/copa', champions: 'comp/champions', muro: 'ui/megafono', goles: 'premios/bota', clubes: 'ui/nav-club', subastas: 'ui/mazo', sobres: 'ui/sobre-oro', libres: 'ui/prismaticos', equipos: 'ui/nav-mercado', ofertas: 'ui/apreton', eco: 'ui/finanzas', inst: 'ui/grua', vit: 'ui/vitrina', tok: 'ruleta/r5', club: 'ui/nav-club' };
+const SUBI = { xi: 'ui/pizarra', squad: 'ui/nav-equipo', train: 'ruleta/r9', tabla: 'ui/nav-liga', jornadas: 'ui/calendario', copa: 'comp/copa', champions: 'comp/champions', muro: 'ui/megafono', goles: 'premios/bota', premios: 'premios/balon', clubes: 'ui/nav-club', subastas: 'ui/mazo', sobres: 'ui/sobre-oro', libres: 'ui/prismaticos', equipos: 'ui/nav-mercado', ofertas: 'ui/apreton', eco: 'ui/finanzas', inst: 'ui/grua', vit: 'ui/vitrina', tok: 'ruleta/r5', club: 'ui/nav-club' };
 const subI = k => SUBI[k] ? `<img class="si" src="img/${SUBI[k]}.webp" alt="" aria-hidden="true">` : '';
 const hI = n => `<img class="hi" src="img/ui/${n}.webp" alt="" aria-hidden="true">`;
 /* iconos propios: gema de tokens y moneda de euro, dibujados a mano */
@@ -866,7 +866,7 @@ function golesView() {
   const comp = comps.some(x => x[0] === S.gComp) ? S.gComp : 'liga', by = S.gBy === 'a' ? 'a' : 'g', cs = compStats(comp);
   const rows = Object.entries(cs.pl).filter(([, x]) => x[by]).sort((a, b) => b[1][by] - a[1][by] || b[1][by === 'g' ? 'a' : 'g'] - a[1][by === 'g' ? 'a' : 'g'] || a[1].apps - b[1].apps);
   let rk = 0, prev = null;
-  const tr = rows.map(([id, x], k) => { const key = x[by] + ':' + x[by === 'g' ? 'a' : 'g']; if (key !== prev) { rk = k + 1; prev = key; } const mine = D.my && x.t === D.myIdx; return `<button class="gl-r ${mine ? 'me' : ''}" data-act="player" data-arg="${id}"><span class="rk">${rk}</span><span class="nm"><b>${pName(id)}</b>${teamTag(x.t)}</span><span class="n ${by === 'g' ? 'on' : ''}">${x.g}</span><span class="n ${by === 'a' ? 'on' : ''}">${x.a}</span><span class="n pj">${x.apps}</span></button>`; }).join('');
+  const tr = rows.map(([id, x], k) => { const key = x[by] + ':' + x[by === 'g' ? 'a' : 'g']; if (key !== prev) { rk = k + 1; prev = key; } const mine = D.my && x.t === D.myIdx; return `<button class="gl-r ${mine ? 'me' : ''}" data-act="player" data-arg="${id}"><span class="rk">${rk}</span><span class="nm"><b>${pName(id)}</b> ${teamTag(x.t)}</span><span class="n ${by === 'g' ? 'on' : ''}">${x.g}</span><span class="n ${by === 'a' ? 'on' : ''}">${x.a}</span><span class="n pj">${x.apps}</span></button>`; }).join('');
   return `<div class="chips gl-c">${comps.map(([k, l, lg]) => `<button aria-pressed="${k === comp}" data-act="gcomp" data-arg="${k}">${compLogo(lg, 18)}${l}</button>`).join('')}</div>
   <section class="panel"><div class="ph"><h3>${by === 'g' ? 'Goleadores' : 'Asistentes'} · ${comps.find(x => x[0] === comp)[1]}</h3><div class="seg gl-seg"><button aria-pressed="${by === 'g'}" data-act="gby" data-arg="g">Goles</button><button aria-pressed="${by === 'a'}" data-act="gby" data-arg="a">Asist.</button></div></div>
   ${rows.length ? `<div class="gl-h"><span></span><span>Jugador</span><span>G</span><span>A</span><span>PJ</span></div><div class="gl-l">${tr}</div>` : `<p class="mute">Todavía no hay ${by === 'g' ? 'goles' : 'asistencias'} en esta competición.</p>`}
@@ -1513,6 +1513,7 @@ function render() {
   document.body.dataset.bg = bgFor();
   app.innerHTML = header() + '<main>' + body() + '</main>' + modal();
   if (aid) { const el = document.getElementById(aid); if (el) { if (val != null && el.tagName === 'INPUT') el.value = val; el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+  const sb = document.querySelector('main .sub [aria-pressed=true]'); if (sb && sb.parentElement.scrollWidth > sb.parentElement.clientWidth) { const P = sb.parentElement; P.scrollLeft = Math.max(0, sb.offsetLeft - (P.clientWidth - sb.offsetWidth) / 2); }
   const sh = document.querySelector('.sheet');
   if (sh) { sh.onkeydown = e => trapTab(e, sh); if (!sh.contains(document.activeElement)) { const f = sh.querySelector('select,input,.btn,button:not(.x)') || sh.querySelector('.x'); f && f.focus({ preventScroll: true }); } }
 }
