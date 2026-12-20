@@ -480,7 +480,7 @@ function objPrizes(i) {
   return (D[key] = { c, t });
 }
 /* vitrina: títulos, premios individuales, medallas de la directiva y derbis ganados */
-const TROPHY = { liga: ['Liga', 'liga'], copa: ['Copa', 'copa'], champions: ['Champions', 'champions'], europa: ['Europa League', 'europa'], supercopa: ['Supercopa', 'supercopa'], bota: ['Bota de oro', 'bota'], balon: ['Mejor jugador', 'balon'], medalla: ['Objetivo cumplido', 'medalla'], derbi: ['Derbis ganados', 'derbi'] };
+const TROPHY = { liga: ['Liga', 'liga'], copa: ['Copa', 'copa'], champions: ['Champions', 'champions'], europa: ['Europa League', 'europa'], supercopa: ['Supercopa', 'supercopa'], bota: ['Bota de oro', 'bota'], balon: ['Balón de oro', 'balon'], medalla: ['Objetivo cumplido', 'medalla'], derbi: ['Derbis ganados', 'derbi'] };
 function trophies(i) {
   const key = 'tr' + i; if (D[key]) return D[key];
   const out = [], now = Date.now();
@@ -778,6 +778,117 @@ function awards(i) {
   for (let Sx = 2; Sx <= D.Sx; Sx++) { const st = c2For(Sx); if (!st || i >= nOfS(Sx)) continue; for (const comp of ['cup', 'cl', 'el']) { const sc = compScorer(st, comp); if (sc && sc.t === i) { c += AWARD.copa.c; t += AWARD.copa.t; } } }
   const v = { c, t }; D[key] = { t: Date.now(), v }; return v;
 }
+/* ---------- resumen, goleadores y premios (20 dic 2026) ---------- */
+// Premios nuevos (propuestos a Rifi; no se pagan hasta su sí → PREMIOS2_ON)
+const PREMIOS2_ON = false;
+const AWARD2 = { jdj: { c: 1, t: 1 }, asis: { c: 5, t: 5 }, jdjMax: { c: 5, t: 5 } };
+const pName = id => esc(E.player(id).name), pSur = id => esc(surname(E.player(id).name));
+// estadísticas de una competición: goles, asistencias, partidos y nota por jugador (equipo = el del último partido)
+function compStats(comp, Sx = D.Sx) {
+  const key = '_cs_' + comp + Sx, now = Date.now(); if (D[key] && now - D[key].t < 2500) return D[key].v;
+  let ms = [];
+  if (comp === 'liga') seasonDocs(Sx).filter(d => now >= d.at + LIVE).forEach(d => d.m.forEach(m => ms.push(m)));
+  else { const st = c2For(Sx); if (st && st[comp]) st[comp].rounds.forEach(R => { if (R.revealed) R.doc.m.forEach(m => ms.push(m)); }); }
+  const o = {}, get = id => (o[id] = o[id] || { g: 0, a: 0, apps: 0, rs: 0, t: null });
+  ms.forEach(m => {
+    for (const s of [0, 1]) for (const pid in (m.min || [{}, {}])[s]) if (m.min[s][pid] > 0) { const x = get(pid); x.apps++; x.rs += (m.rat && m.rat[pid]) || 6; x.t = s ? m.a : m.h; }
+    (m.ev || []).forEach(e => { if (e.t !== 'gol') return; const x = get(e.p); x.g++; if (x.t == null) x.t = e.s ? m.a : m.h; if (e.a) get(e.a).a++; });
+  });
+  const v = { pl: o, n: ms.length }; D[key] = { t: now, v }; return v;
+}
+// jugador de la jornada: la mejor nota de la jornada de liga (empate: más goles + asistencias en ese partido, luego id)
+function jdjList(Sx = D.Sx) {
+  const key = '_jdj' + Sx, now = Date.now(); if (D[key] && now - D[key].t < 2500) return D[key].v;
+  const v = seasonDocs(Sx).filter(d => now >= d.at + LIVE).sort((a, b) => a.md - b.md).map(d => {
+    let best = null;
+    d.m.forEach(m => { for (const s of [0, 1]) for (const pid in (m.min || [{}, {}])[s]) { if (!(m.min[s][pid] > 0)) continue; const r = (m.rat && m.rat[pid]) || 0, ga = (m.ev || []).filter(e => e.t === 'gol' && (e.p === pid || e.a === pid)).length; const c = { md: d.md, p: pid, t: s ? m.a : m.h, r, ga, g: (m.ev || []).filter(e => e.t === 'gol' && e.p === pid).length, a: (m.ev || []).filter(e => e.t === 'gol' && e.a === pid).length }; if (!best || r > best.r || (r === best.r && (ga > best.ga || (ga === best.ga && pid < best.p)))) best = c; } });
+    return best;
+  }).filter(Boolean);
+  D[key] = { t: now, v }; return v;
+}
+// carreras de la temporada (liga): Bota de oro, Balón de oro, máximo asistente y más veces jugador de la jornada
+function races(Sx = D.Sx) {
+  const cs = compStats('liga', Sx), P = Object.entries(cs.pl), played = seasonDocs(Sx).filter(d => Date.now() >= d.at + LIVE).length, minApps = Math.ceil(played / 2);
+  const jd = {}; jdjList(Sx).forEach(x => { jd[x.p] = jd[x.p] || { n: 0, t: x.t, r: 0 }; jd[x.p].n++; jd[x.p].t = x.t; jd[x.p].r += x.r; });
+  return {
+    bota: P.filter(([, x]) => x.g).sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.g, sub: x.apps + ' PJ' })),
+    balon: P.filter(([, x]) => x.apps >= minApps && x.apps).map(([id, x]) => ({ id, t: x.t, v: x.rs / x.apps, sub: x.apps + ' PJ' })).sort((a, b) => b.v - a.v),
+    asis: P.filter(([, x]) => x.a).sort((a, b) => b[1].a - a[1].a || b[1].g - a[1].g || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.a, sub: x.apps + ' PJ' })),
+    jdj: Object.entries(jd).sort((a, b) => b[1].n - a[1].n || b[1].r / b[1].n - a[1].r / a[1].n).map(([id, x]) => ({ id, t: x.t, v: x.n, sub: 'nota media ' + (x.r / x.n).toFixed(1) })),
+    minApps, played
+  };
+}
+const teamTag = i => { const t = i != null ? teamByIdx(i) : null; return t ? `<span class="pz-tm">${crest(t, 18)}${esc(t.short || t.name)}</span>` : ''; };
+/* resumen de un partido terminado */
+function sumMoments(m) {
+  const ev = m.ev || [], out = [], sc = [0, 0], fin = [m.hg, m.ag];
+  const gk = e => e.g ? pSur(e.g) : 'El portero';
+  ev.forEach(e => {
+    if (e.t === 'gol') {
+      sc[e.s]++; const d = sc[e.s] - sc[1 - e.s], win = fin[e.s] > fin[1 - e.s];
+      const w = (win && sc[e.s] === fin[1 - e.s] + 1) ? 5 : d === 0 ? 4 : sc[0] + sc[1] === 1 ? 3.5 : 3;
+      out.push({ m: e.m, w, s: e.s, ico: '⚽', txt: `<b>${pSur(e.p)}</b> marca${e.k === 'pen' ? ' de penalti' : e.k === 'cab' ? ' de cabeza' : e.k === 'fal' ? ' de falta' : e.k === 'con' ? ' a la contra' : ''}${e.a ? ` tras pase de ${pSur(e.a)}` : ''} <span class="mute">(${sc[0]}-${sc[1]})</span>` });
+    } else if (e.t === 'tiro' && e.k === 'pen') out.push({ m: e.m, w: 4.5, s: e.s, ico: e.r === 'par' ? '🧤' : '❌', txt: e.r === 'par' ? `<b>${gk(e)}</b> le para un penalti a ${pSur(e.p)}` : `<b>${pSur(e.p)}</b> manda fuera un penalti` });
+    else if (e.t === 'tiro' && e.r === 'pal') out.push({ m: e.m, w: 3, s: e.s, ico: '🥅', txt: `<b>${pSur(e.p)}</b> la estrella en el palo` });
+    else if (e.t === 'tiro' && e.r === 'par' && e.k === 'con') out.push({ m: e.m, w: 2.2, s: e.s, ico: '🧤', txt: `Paradón de <b>${gk(e)}</b> a ${pSur(e.p)}` });
+    else if (e.t === 'tiro' && e.r === 'fue' && e.k === 'con') out.push({ m: e.m, w: 1.6, s: e.s, ico: '😱', txt: `<b>${pSur(e.p)}</b> falla una ocasión clarísima` });
+    else if (e.t === 'roja') out.push({ m: e.m, w: 2.5, s: e.s, ico: '🟥', txt: `<b>${pSur(e.p)}</b> ve la roja${e.dbl ? ' (segunda amarilla)' : ''}` });
+  });
+  return out.map((x, i) => ({ ...x, i })).sort((a, b) => b.w - a.w || a.m - b.m).slice(0, 5).sort((a, b) => a.m - b.m || a.i - b.i);
+}
+function sumHTML(opts) {
+  const c = opts.ctx, m = opts.match, H = teamByIdx(m.h), A = teamByIdx(m.a), doc = c.doc, pens = c.pens || null, agg = doc && doc.agg && c.k != null ? doc.agg[c.k] : null;
+  const ev = m.ev || [], goals = ev.filter(e => e.t === 'gol'), reds = ev.filter(e => e.t === 'roja');
+  const gl = s => goals.filter(e => e.s === s).map(e => `<li><span class="mn">${e.m}'</span><span><b>${pSur(e.p)}</b>${e.k === 'pen' ? ' <small>(p)</small>' : ''}${e.a ? `<small> · ${pSur(e.a)}</small>` : ''}</span></li>`).join('') + reds.filter(e => e.s === s).map(e => `<li class="rj"><span class="mn">${e.m}'</span><span>🟥 ${pSur(e.p)}</span></li>`).join('');
+  const st = m.st, bar = (lab, a, b, pct) => { const t = (a + b) || 1, l = pct ? a : Math.round(100 * a / t); return `<div class="sm-st"><b>${a}${pct ? '%' : ''}</b><span>${lab}<i><u style="width:${l}%"></u></i></span><b>${b}${pct ? '%' : ''}</b></div>`; };
+  const mvp = m.mvp, rt = mvp && m.rat ? m.rat[mvp] : null, mvpT = mvp ? (Object.keys((m.min || [{}, {}])[1] || {}).includes(mvp) ? A : H) : null;
+  const mo = sumMoments(m), jd = c.kind === 'league' ? jdjList(doc.season).find(x => x.md === doc.md) : null;
+  return `<div class="sm-box"><div class="sm-top">${c.logo ? compLogo(c.logo, 30) : ''}<span>${esc(c.label || '')}</span><small>${doc && doc.at ? fmtKick(doc.at) : ''}</small></div>
+  <div class="sm-sc"><div class="sm-t">${crest(H, 52)}<b>${esc(H.name)}</b></div><div class="sm-r"><b>${m.hg}-${m.ag}</b>${pens ? `<small>pen. ${pens[0]}-${pens[1]}</small>` : ''}${agg ? `<small>global ${m.hg + agg[0]}-${m.ag + agg[1]}</small>` : ''}</div><div class="sm-t">${crest(A, 52)}<b>${esc(A.name)}</b></div></div>
+  ${goals.length || reds.length ? `<div class="sm-gl"><ul>${gl(0)}</ul><ul class="a">${gl(1)}</ul></div>` : '<p class="small mute sm-c">Sin goles</p>'}
+  ${st ? `<div class="sm-sts">${bar('Posesión', st.pos[0], st.pos[1], 1)}${bar('Tiros', st.sh[0], st.sh[1])}${bar('A puerta', st.ot[0], st.ot[1])}${st.cor ? bar('Córners', st.cor[0], st.cor[1]) : ''}</div>` : ''}
+  ${mvp ? `<div class="sm-mvp">${pcard(mvp, mvpT, 'xs')}<div><small>Mejor jugador</small><b>${pName(mvp)}</b><span>${rt ? (+rt).toFixed(1) : ''}${jd && jd.p === mvp ? ' · ⭐ Jugador de la jornada' : ''}</span></div></div>` : ''}
+  ${mo.length ? `<div class="sm-mo"><h4>Momentos</h4><ul>${mo.map(x => `<li class="${x.s ? 'a' : 'h'}"><span class="mn">${x.m}'</span><span class="ic">${x.ico}</span><span>${x.txt}</span></li>`).join('')}</ul></div>` : ''}
+  <div class="sm-act"><button class="btn y" data-sm="ver">▶ Ver partido</button><button class="btn ghost" data-sm="x">Cerrar</button></div></div>`;
+}
+function openSum(opts) {
+  opener = document.activeElement;
+  const ov = document.createElement('div'); ov.className = 'smov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Resumen del partido');
+  ov.innerHTML = sumHTML(opts); document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+  const close = () => { ov.remove(); document.body.style.overflow = ''; };
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-sm]'); if (b) { close(); if (b.dataset.sm === 'ver') openViewer({ ...opts, noSum: true }); else render(); return; } if (e.target === ov) { close(); render(); } });
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); render(); } trapTab(e, ov); });
+  ov.querySelector('[data-sm=ver]').focus();
+}
+/* pantalla Goleadores (por competición) */
+function golesView() {
+  const comps = [['liga', 'Liga', 'liga'], ...(C2() ? [['cup', 'Copa', 'copa'], ['cl', 'Champions', 'champions'], ['el', 'Europa', 'europa']] : [])];
+  const comp = comps.some(x => x[0] === S.gComp) ? S.gComp : 'liga', by = S.gBy === 'a' ? 'a' : 'g', cs = compStats(comp);
+  const rows = Object.entries(cs.pl).filter(([, x]) => x[by]).sort((a, b) => b[1][by] - a[1][by] || b[1][by === 'g' ? 'a' : 'g'] - a[1][by === 'g' ? 'a' : 'g'] || a[1].apps - b[1].apps);
+  let rk = 0, prev = null;
+  const tr = rows.map(([id, x], k) => { const key = x[by] + ':' + x[by === 'g' ? 'a' : 'g']; if (key !== prev) { rk = k + 1; prev = key; } const mine = D.my && x.t === D.myIdx; return `<button class="gl-r ${mine ? 'me' : ''}" data-act="player" data-arg="${id}"><span class="rk">${rk}</span><span class="nm"><b>${pName(id)}</b>${teamTag(x.t)}</span><span class="n ${by === 'g' ? 'on' : ''}">${x.g}</span><span class="n ${by === 'a' ? 'on' : ''}">${x.a}</span><span class="n pj">${x.apps}</span></button>`; }).join('');
+  return `<div class="chips gl-c">${comps.map(([k, l, lg]) => `<button aria-pressed="${k === comp}" data-act="gcomp" data-arg="${k}">${compLogo(lg, 18)}${l}</button>`).join('')}</div>
+  <section class="panel"><div class="ph"><h3>${by === 'g' ? 'Goleadores' : 'Asistentes'} · ${comps.find(x => x[0] === comp)[1]}</h3><div class="seg gl-seg"><button aria-pressed="${by === 'g'}" data-act="gby" data-arg="g">Goles</button><button aria-pressed="${by === 'a'}" data-act="gby" data-arg="a">Asist.</button></div></div>
+  ${rows.length ? `<div class="gl-h"><span></span><span>Jugador</span><span>G</span><span>A</span><span>PJ</span></div><div class="gl-l">${tr}</div>` : `<p class="mute">Todavía no hay ${by === 'g' ? 'goles' : 'asistencias'} en esta competición.</p>`}
+  <p class="small mute">${cs.n} partidos jugados. Toca un jugador para ver su ficha.</p></section>`;
+}
+/* pantalla Premios: cómo va cada carrera y qué da */
+function premiosView() {
+  const R = races(), jl = jdjList(), last = jl[jl.length - 1], fmtP = p => `${money(p.c)} + ${p.t} tokens`;
+  const top = (arr, fmt, n = 5) => arr.length ? `<ol class="pz-l">${arr.slice(0, n).map((x, k) => `<li class="${D.my && x.t === D.myIdx ? 'me' : ''}"><span class="rk">${k + 1}</span><span class="nm"><b>${pName(x.id)}</b>${teamTag(x.t)}</span><span class="v">${fmt(x)}</span></li>`).join('')}</ol>` : '<p class="small mute">Todavía nadie.</p>';
+  const card = (img, ico, t, prize, desc, body, isNew) => `<section class="panel pz"><div class="pz-hd">${img ? `<img src="img/premios/${img}.webp" alt="" width="52" height="52">` : `<span class="pz-ico">${ico}</span>`}<div><h3>${t}${isNew ? ' <span class="tag new">nuevo</span>' : ''}</h3><p class="small mute">${desc}</p></div><span class="pz-pr">${prize}</span></div>${body}</section>`;
+  const cups = C2() ? [['cup', 'Copa', 'copa'], ['cl', 'Champions', 'champions'], ['el', 'Europa League', 'europa']] : [];
+  const cupBody = cups.map(([k, l, lg]) => { const cs = compStats(k), arr = Object.entries(cs.pl).filter(([, x]) => x.g).sort((a, b) => b[1].g - a[1].g).map(([id, x]) => ({ id, t: x.t, v: x.g })); return `<div class="pz-sub">${compLogo(lg, 20)}<b>${l}</b></div>${top(arr, x => x.v + ' g', 3)}`; }).join('');
+  const lastHTML = last ? `<div class="pz-jdj">${pcard(last.p, teamByIdx(last.t), 'xs')}<div><small>Jornada ${last.md}</small><b>${pName(last.p)}</b>${teamTag(last.t)}<span>Nota ${(+last.r).toFixed(1)}${last.g ? ` · ${last.g} gol${last.g > 1 ? 'es' : ''}` : ''}${last.a ? ` · ${last.a} asist.` : ''}</span></div></div>` : '';
+  const hist = jl.length ? `<details class="pz-his"><summary>Todas las jornadas (${jl.length})</summary><ol>${[...jl].reverse().map(x => `<li><span class="rk">J${x.md}</span><span class="nm"><b>${pSur(x.p)}</b>${teamTag(x.t)}</span><span class="v">${(+x.r).toFixed(1)}</span></li>`).join('')}</ol></details>` : '';
+  return `<section class="panel pz-intro"><h3>Premios de la temporada ${D.Sx}</h3><p class="small">El dinero y los tokens van al club donde juega el premiado. ${PREMIOS2_ON ? '' : '<b>Los premios marcados «nuevo» son una propuesta: todavía no se pagan.</b>'}</p></section>
+  ${card(null, '⭐', 'Jugador de la jornada', fmtP(AWARD2.jdj) + ' / jornada', 'La mejor nota de cada jornada de liga.', lastHTML + hist, 1)}
+  ${card('bota', '', 'Bota de oro', fmtP(AWARD.liga), 'Máximo goleador de la liga. Se entrega al acabar la liga.', top(R.bota, x => x.v + ' g'))}
+  ${card('balon', '', 'Balón de oro', fmtP(AWARD.liga), `Mejor nota media de la liga, con al menos la mitad de las jornadas jugadas (ahora ${R.minApps}).`, top(R.balon, x => x.v.toFixed(2)))}
+  ${card(null, '🎯', 'Máximo asistente', fmtP(AWARD2.asis), 'Más asistencias en la liga. Se entrega al acabar la liga.', top(R.asis, x => x.v + ' a'), 1)}
+  ${card(null, '🌟', 'Rey de la jornada', fmtP(AWARD2.jdjMax), 'Más veces jugador de la jornada en la liga. Empate: mejor nota media en esas jornadas.', top(R.jdj, x => x.v + '×'), 1)}
+  ${cups.length ? card(null, '🏆', 'Goleadores de las copas', fmtP(AWARD.copa) + ' cada una', 'Máximo goleador de la Copa, la Champions y la Europa League, al acabar cada una.', cupBody) : ''}`;
+}
 /* vistas */
 const c2Score = (R, k) => {
   const m = R.doc.m[k], now = Date.now();
@@ -826,7 +937,7 @@ function c2View(comp) {
 async function openC2Match(arg) {
   const [col, id, k0] = arg.split('|'), k = +k0, doc = (col === 'copa' ? S.cup : S.cl)[id]; if (!doc) return;
   const cc = col === 'copa' ? 'cup' : 'cl', m = doc.m[k], st = c2(), R = st && st.rounds.find(Q => Q.id === id);
-  openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts(cc, id, doc, k), speed: 4, manage: manageFor(cc, doc, k), summary: endSummary(cc, doc, { pens: doc.pens && doc.pens[k], c2: R ? { comp: R.comp, name: R.name, leg: R.leg, final: R.phase === 'f' } : null }) });
+  openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts(cc, id, doc, k), speed: 4, manage: manageFor(cc, doc, k), ctx: { kind: cc, doc, k, logo: R ? C2_LOGO[R.comp] : (cc === 'cup' ? 'copa' : 'champions'), label: R ? R.cname + ' · ' + R.name + (R.leg ? (R.leg === 1 ? ' (ida)' : ' (vuelta)') : '') : (cc === 'cup' ? 'Copa' : 'Champions'), pens: doc.pens && doc.pens[k] }, summary: endSummary(cc, doc, { pens: doc.pens && doc.pens[k], c2: R ? { comp: R.comp, name: R.name, leg: R.leg, final: R.phase === 'f' } : null }) });
 }
 /* próximos partidos del míster en todas las competiciones */
 const LOGO_OF = { Liga: 'liga', Copa: 'copa', Champions: 'champions', 'Europa League': 'europa', Supercopa: 'supercopa' };
@@ -1921,15 +2032,17 @@ function scorersHTML() {
 function leagueView() {
   // pestañas antiguas → nuevas (por si algún botón aún apunta a ellas)
   if (S.lsub === 'copa' || S.lsub === 'champions') { S.cupSel = S.lsub; S.lsub = 'copas'; }
-  if (S.lsub === 'goles' || S.lsub === 'clubes') S.lsub = 'tabla';
-  const subs = [['tabla', 'Tabla'], ['jornadas', 'Calendario'], ['copas', 'Copa y Champions'], ['muro', 'Muro']];
+  if (S.lsub === 'clubes') S.lsub = 'tabla';
+  const subs = [['tabla', 'Tabla'], ['jornadas', 'Calendario'], ['copas', 'Copa y Champions'], ['goles', 'Goleadores'], ['premios', 'Premios'], ['muro', 'Muro']];
   let html = `<div class="sub">${subs.map(([k, l]) => `<button data-act="lsub" data-arg="${k}" aria-pressed="${S.lsub === k}">${subI(k)}${l}</button>`).join('')}</div>`;
   if (S.lsub === 'jornadas') {
     const md = S.mdSel = S.mdSel || Math.min(D.total, Math.max(1, D.live.length ? D.live[0].md : D.revealed.length + (D.done ? 0 : 1)));
     const doc = D.cur.find(d => d.md === md);
     const list = doc ? doc.m.map((m, k) => matchRow(m, doc, k)).join('') : D.fx[md - 1].map(([h, a]) => matchRow({ h, a, ev: [] }, null, 0)).join('');
     html += upcomingHTML() + `<section class="panel"><div class="ph"><button class="btn sm ghost" data-act="md" data-arg="${md - 1}" ${md <= 1 ? 'disabled' : ''} aria-label="Jornada anterior">‹</button><h3>Jornada ${md} · ${fmtKick(doc ? doc.at : kickAt(md))}</h3><button class="btn sm ghost" data-act="md" data-arg="${md + 1}" ${md >= D.total ? 'disabled' : ''} aria-label="Jornada siguiente">›</button></div>${list}</section>`;
-  } else if (S.lsub === 'goles') {
+  } else if (S.lsub === 'goles') { html += golesView();
+  } else if (S.lsub === 'premios') { html += premiosView();
+  } else if (S.lsub === 'golesOld') {
     const ent = Object.entries(D.stats).filter(([, s]) => s.g || s.a);
     const row = ([id, s], k, key) => { const o = ownerOf(id); return `<button class="prow" data-act="player" data-arg="${id}"><span class="num" style="font-size:20px;text-align:center">${k + 1}</span><span class="pname">${esc(E.player(id).name)}<small>${o ? esc(o.name) : 'Libre'} · ${s.apps} PJ</small></span><span class="val">${key === 'g' ? s.a + ' asist.' : s.g + ' goles'}</span><span class="ovr">${s[key]}</span></button>`; };
     html += `<div class="grid"><section class="panel"><h3>Goleadores</h3><div class="rows">${ent.sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a).slice(0, 15).map((e, k) => row(e, k, 'g')).join('') || '<p class="mute">Aún no hay goles.</p>'}</div></section>
@@ -1942,7 +2055,7 @@ function leagueView() {
     html += prensaHTML() + muroHTML(50);
   } else if (S.lsub === 'clubes') {
     html += `<section class="panel"><div class="teams">${D.teams.map(t => { const avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length); return `<div class="tm">${crest(t, 40)}<div><b>${esc(t.name)}</b><div class="small mute">${t.owner ? esc(t.owner === S.me ? 'Tú' : mgrName(t.owner)) : 'IA'} · media ${avg}</div></div><button class="btn sm ghost" data-act="seeteam" data-arg="${t.id}">Ver</button></div>`; }).join('')}</div></section>`;
-  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n, D.Sx))} al campeón a ${money(E.prize(D.n - 1, D.n, D.Sx))} al último.</p>${scorersHTML()}</section>`;
+  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n, D.Sx))} al campeón a ${money(E.prize(D.n - 1, D.n, D.Sx))} al último.</p><div class="tb-links"><button class="btn sm ghost" data-act="lsub" data-arg="goles">⚽ Goleadores</button><button class="btn sm ghost" data-act="lsub" data-arg="premios">🏆 Premios</button></div></section>`;
   return html;
 }
 
@@ -2500,6 +2613,7 @@ function openTacPanel(info, mg, okey) {
   render();
 }
 function openViewer(opts) {
+  if (opts.ctx && !opts.live && !opts.noSum) return openSum(opts);
   opener = document.activeElement; closeViewer(true);
   const ov = document.createElement('div'); ov.className = 'mvov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
   ov.innerHTML = `<div class="mvbox"><button class="mvx" aria-label="Cerrar">${IC.x}</button><div class="mvroot"></div></div>`;
@@ -2918,7 +3032,7 @@ const ACT = {
     const [ss, md, k] = key.split('-').map(Number), doc = D.all.find(d => d.season === ss && d.md === md); if (!doc) return;
     const m = doc.m[k], lo = liveOpts('jor', 's' + ss + '-m' + md, doc, k), live = lo.live; S.modal = null; render();
     const manage = live ? manageFor('jor', doc, k) : null;
-    openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...lo, speed: 4, manage, summary: endSummary('league', doc, { get pens() { const d = (D.all || []).find(x => x.season === doc.season && x.md === doc.md) || doc, mm = d.m[k]; return mm && mm.hg === mm.ag ? E.pensOf(d, k) : null; } }) });
+    openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...lo, speed: 4, manage, ctx: { kind: 'league', doc, k, logo: 'liga', label: 'Liga · Jornada ' + md, pens: m.hg === m.ag ? E.pensOf(doc, k) : null }, summary: endSummary('league', doc, { get pens() { const d = (D.all || []).find(x => x.season === doc.season && x.md === doc.md) || doc, mm = d.m[k]; return mm && mm.hg === mm.ag ? E.pensOf(d, k) : null; } }) });
   },
   friendly: () => { if (!frOk()) return toast('Los amistosos no están disponibles'); S.modal = { type: 'friendly' }; render(); },
   pack: a => { const [k, pay] = a.split(':'); openPack(k, pay); },
@@ -2963,6 +3077,8 @@ const ACT = {
   auctiongo: pid => { const m = +($('#auc-dur')?.value || 30); try { localStorage.setItem('auc-dur', m); } catch (e) {} auctionMine(pid, m); },
   c2match: a => openC2Match(a),
   cupmatch: a => { const [r, k] = a.split('-').map(Number), id = 's' + D.Sx + '-r' + r, doc = S.cup[id]; if (!doc) return; const m = doc.m[k]; openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts('cup', id, doc, k), speed: 4, manage: manageFor('cup', doc, k), summary: endSummary('cup', doc, { pens: doc.pens && doc.pens[k] }) }); },
+  gcomp: k => { S.gComp = k; render(); },
+  gby: k => { S.gBy = k; render(); },
   clmatch: a => { const [r, k] = a.split('-').map(Number), id = 's' + D.Sx + '-r' + r, doc = S.cl[id]; if (!doc) return; const m = doc.m[k]; openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts('cl', id, doc, k), speed: 4, manage: manageFor('cl', doc, k), summary: endSummary('cl', doc, { pens: r === 3 ? doc.pens && doc.pens[k] : null, final: r === 4 }) }); },
   muro: async () => { const el = $('#muro-txt'), txt = (el && el.value || '').trim().slice(0, 180); if (!txt || !D.my) return; const ref = S.db.collection('muro').doc(); await write('muro/' + ref.id, () => ref.set({ id: ref.id, by: S.me, team: D.my.id, txt, t: Date.now() })); el.value = ''; },
   sponsor: id => { const t = D.my, o = E.sponsorOffers(t, D.Sx, D.fans(D.myIdx)).find(x => x.id === id); ask('Firmar con ' + o.name, `${money(o.pm)} por partido${o.pw ? ' y ' + money(o.pw) + ' extra por cada victoria' : ''}, toda la temporada ${D.Sx}.`, 'Firmar', () => saveTeam(t.id, { spon: { ...o, s: D.Sx } })); },

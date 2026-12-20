@@ -1006,7 +1006,50 @@ img.rj-back{object-fit:fill;box-shadow:0 6px 16px rgba(0,0,0,.45)}
 .rj-c.pick .rj-face{outline:3px solid var(--amber);outline-offset:2px}.rj-c.up:not(.pick) .rj-face{opacity:.55}
 .rj-pot{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:#0b1a12;border:1px solid var(--line2);margin-bottom:8px}.rj-pot b{color:#fde68a}
 .rj-head.mini{grid-template-columns:84px 1fr auto;padding-top:8px;padding-bottom:8px}.rj-head.mini>img{width:84px}.rj-head.mini p{display:none}.rj-head.mini h3{margin:0;font-size:19px}
-.rj-redp .rj-big{color:#f87171}.rj-lastt{text-align:center;margin:0 0 6px}
+.rj-redp .rj-big{color:#f87171}
+/* resumen del partido, goleadores y premios (20 dic 2026) */
+.smov{position:fixed;inset:0;z-index:150;background:rgba(2,6,4,.86);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:max(10px,env(safe-area-inset-top,0px)) 10px max(14px,env(safe-area-inset-bottom,0px))}
+.sm-box{width:100%;max-width:440px;margin:auto 0;background:linear-gradient(180deg,#123222,#0a1a12);border:1px solid var(--line2);border-radius:16px;padding:14px 14px 12px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.sm-top{display:flex;align-items:center;gap:8px;font:800 14px/1 var(--disp);text-transform:uppercase;letter-spacing:.04em;color:#cfe0d5}.sm-top small{margin-left:auto;font:600 12px/1 var(--body,inherit);text-transform:none;letter-spacing:0;color:var(--mute)}
+.sm-sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:14px 0 10px;text-align:center}
+.sm-t{display:flex;flex-direction:column;align-items:center;gap:6px}.sm-t b{font:800 14px/1.1 var(--disp);text-transform:uppercase}
+.sm-r{display:flex;flex-direction:column;align-items:center;gap:3px}.sm-r b{font:900 44px/1 var(--disp);letter-spacing:.02em}.sm-r small{font-size:12px;color:#fde68a}
+.sm-gl{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sm-gl ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:13px}.sm-gl ul.a{text-align:right}.sm-gl ul.a li{flex-direction:row-reverse}
+.sm-gl li{display:flex;gap:6px;align-items:baseline}.sm-gl .mn{color:var(--mute);font-variant-numeric:tabular-nums;min-width:26px}.sm-gl ul.a .mn{text-align:right}.sm-gl small{color:var(--mute)}
+.sm-c{text-align:center;margin:6px 0}
+.sm-sts{display:flex;flex-direction:column;gap:7px;padding:10px 0}
+.sm-st{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:8px;font-size:13px}.sm-st>b{font-variant-numeric:tabular-nums;text-align:center}
+.sm-st span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.sm-st i{display:block;width:100%;height:6px;border-radius:3px;background:#3b4b9a;overflow:hidden}.sm-st u{display:block;height:100%;background:var(--amber);text-decoration:none}
+.sm-mvp{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:rgba(253,224,138,.07);border:1px solid rgba(253,224,138,.25);margin:4px 0 10px}
+.sm-mvp .pc{--w:54px}.sm-mvp>div{display:flex;flex-direction:column;gap:2px}.sm-mvp small{color:#fde68a;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.sm-mvp b{font:800 17px/1.1 var(--disp);text-transform:uppercase}.sm-mvp span{font-size:13px;color:#cfe0d5}
+.sm-mo h4{margin:0 0 6px;font:800 13px/1 var(--disp);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.sm-mo ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sm-mo li{display:grid;grid-template-columns:30px 22px 1fr;align-items:center;gap:4px;font-size:13.5px;padding:7px 8px;border-radius:9px;background:rgba(255,255,255,.04);border-left:3px solid var(--amber)}.sm-mo li.a{border-left-color:#6b7fd6}
+.sm-mo .mn{color:var(--mute);font-variant-numeric:tabular-nums}
+.sm-act{display:flex;gap:8px;margin-top:12px}.sm-act .btn{flex:1}
+.tb-links{display:flex;gap:8px;margin-top:10px}.tb-links .btn{flex:1}
+.gl-c button{display:inline-flex;align-items:center;gap:6px}.gl-c button[aria-pressed=true]{background:var(--amber);color:var(--amber-ink);border-color:var(--amber)}
+.gl-seg button{font-size:14px;padding:4px 10px;min-height:32px}
+.gl-h,.gl-r{display:grid;grid-template-columns:28px 1fr 34px 34px 34px;align-items:center;gap:4px}
+.gl-h{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;padding:0 6px 4px;text-align:center}.gl-h span:nth-child(2){text-align:left}
+.gl-l{display:flex;flex-direction:column;gap:3px;max-height:none}
+.gl-r{width:100%;background:rgba(255,255,255,.03);border:1px solid transparent;border-radius:9px;padding:7px 6px;color:inherit;cursor:pointer;text-align:left;font:inherit}.gl-r.me{border-color:rgba(253,224,138,.45);background:rgba(253,224,138,.07)}
+.gl-r .rk{font:800 15px/1 var(--disp);text-align:center;color:var(--mute)}.gl-r .nm{display:flex;flex-direction:column;gap:2px;min-width:0}.gl-r .nm b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl-r .n{text-align:center;font-variant-numeric:tabular-nums;color:var(--mute)}.gl-r .n.on{font:900 18px/1 var(--disp);color:var(--ink)}.gl-r .pj{font-size:12px}
+.pz-tm{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--mute)}
+.pz-hd{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center}.pz-hd h3{margin:0 0 2px}.pz-hd p{margin:0}
+.pz-hd .pz-pr{grid-column:1/-1;justify-self:start;font:800 13px/1 var(--disp);letter-spacing:.03em;color:#fde68a;background:rgba(253,224,138,.1);border:1px solid rgba(253,224,138,.3);border-radius:999px;padding:6px 10px}
+.pz-ico{display:grid;place-items:center;width:52px;height:52px;font-size:30px;border-radius:50%;background:radial-gradient(circle,#2b4a33,#0e2016)}
+.tag.new{background:#16a34a;color:#fff;border-color:#16a34a}
+.pz-l{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.pz-l li,.pz-his li{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:6px;padding:6px;border-radius:8px;background:rgba(255,255,255,.03)}.pz-l li:first-child{background:rgba(253,224,138,.09)}.pz-l li.me{outline:1px solid rgba(253,224,138,.5)}
+.pz-l .rk,.pz-his .rk{font:800 14px/1 var(--disp);color:var(--mute);text-align:center}.pz-l .nm,.pz-his .nm{display:flex;flex-direction:column;gap:2px;min-width:0}.pz-l .nm b,.pz-his .nm b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pz-l .v,.pz-his .v{font:900 17px/1 var(--disp);font-variant-numeric:tabular-nums}
+.pz-sub{display:flex;align-items:center;gap:6px;margin:12px 0 -4px;font-size:13px}
+.pz-jdj{display:flex;gap:12px;align-items:center;margin-top:10px;padding:10px;border-radius:12px;background:rgba(253,224,138,.07);border:1px solid rgba(253,224,138,.25)}.pz-jdj .pc{--w:58px}
+.pz-jdj>div{display:flex;flex-direction:column;gap:3px}.pz-jdj small{color:#fde68a;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.pz-jdj b{font:800 17px/1.1 var(--disp);text-transform:uppercase}.pz-jdj span{font-size:13px;color:#cfe0d5}
+.pz-his{margin-top:8px}.pz-his summary{cursor:pointer;font-size:13px;color:var(--mute);padding:6px 0}.pz-his ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.rj-lastt{text-align:center;margin:0 0 6px}
 .pr-list{display:grid;gap:6px;margin-top:8px}
 .pr-row{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:4px;padding:6px 4px;border-bottom:1px solid var(--line)}
 .pr-t{display:flex;align-items:center;gap:5px;font-weight:700;font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr-t.r{justify-content:flex-end;text-align:right}
@@ -1050,9 +1093,9 @@ body.gated #app{display:none}
 <div id="app"><div class="boot">Cargando la liga…</div></div>
 <script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>
 <script type="module" src="web.js"></script>
-<script src="data.js?v=1797780889"></script>
-<script src="engine.js?v=1797780889"></script>
-<script src="matchviz.js?v=1797780889"></script>
-<script src="app.js?v=1797780889"></script>
+<script src="data.js?v=1797782864"></script>
+<script src="engine.js?v=1797782864"></script>
+<script src="matchviz.js?v=1797782864"></script>
+<script src="app.js?v=1797782864"></script>
 </body>
 </html>
