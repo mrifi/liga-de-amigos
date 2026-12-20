@@ -784,7 +784,7 @@ const PREMIOS2_ON = false;
 const AWARD2 = { jdj: { c: 2, t: 1 }, asis: { c: 5, t: 5 }, jdjMax: { c: 5, t: 5 } };
 // los porteros sacan notas mucho más altas (T2, J1-J9: media 8,2 frente a 6,5 de los de campo; 7 de 9 «mejores notas» eran porteros) → fuera del jugador de la jornada y del Balón de oro (propuesta)
 const NO_GK = true, isGK = id => E.player(id).pos === 'POR';
-const pName = id => esc(E.player(id).name), pSur = id => esc(surname(E.player(id).name));
+const pName = id => esc(E.player(id).name), pSur = id => esc(surname(E.player(id).name)), d1 = v => (+v).toFixed(1).replace('.', ','), d2 = v => (+v).toFixed(2).replace('.', ',');
 // estadísticas de una competición: goles, asistencias, partidos y nota por jugador (equipo = el del último partido)
 function compStats(comp, Sx = D.Sx) {
   const key = '_cs_' + comp + Sx, now = Date.now(); if (D[key] && now - D[key].t < 2500) return D[key].v;
@@ -816,7 +816,7 @@ function races(Sx = D.Sx) {
     bota: P.filter(([, x]) => x.g).sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.g, sub: x.apps + ' PJ' })),
     balon: P.filter(([id, x]) => x.apps >= minApps && x.apps && !(NO_GK && isGK(id))).map(([id, x]) => ({ id, t: x.t, v: x.rs / x.apps, sub: x.apps + ' PJ' })).sort((a, b) => b.v - a.v),
     asis: P.filter(([, x]) => x.a).sort((a, b) => b[1].a - a[1].a || b[1].g - a[1].g || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.a, sub: x.apps + ' PJ' })),
-    jdj: Object.entries(jd).sort((a, b) => b[1].n - a[1].n || b[1].r / b[1].n - a[1].r / a[1].n).map(([id, x]) => ({ id, t: x.t, v: x.n, sub: 'nota media ' + (x.r / x.n).toFixed(1) })),
+    jdj: Object.entries(jd).sort((a, b) => b[1].n - a[1].n || b[1].r / b[1].n - a[1].r / a[1].n).map(([id, x]) => ({ id, t: x.t, v: x.n, sub: 'nota media ' + d1(x.r / x.n) })),
     minApps, played
   };
 }
@@ -849,7 +849,7 @@ function sumHTML(opts) {
   <div class="sm-sc"><div class="sm-t">${crest(H, 52)}<b>${esc(H.name)}</b></div><div class="sm-r"><b>${m.hg}-${m.ag}</b>${pens ? `<small>pen. ${pens[0]}-${pens[1]}</small>` : ''}${agg ? `<small>global ${m.hg + agg[0]}-${m.ag + agg[1]}</small>` : ''}</div><div class="sm-t">${crest(A, 52)}<b>${esc(A.name)}</b></div></div>
   ${goals.length || reds.length ? `<div class="sm-gl"><ul>${gl(0)}</ul><ul class="a">${gl(1)}</ul></div>` : '<p class="small mute sm-c">Sin goles</p>'}
   ${st ? `<div class="sm-sts">${bar('Posesión', st.pos[0], st.pos[1], 1)}${bar('Tiros', st.sh[0], st.sh[1])}${bar('A puerta', st.ot[0], st.ot[1])}${st.cor ? bar('Córners', st.cor[0], st.cor[1]) : ''}</div>` : ''}
-  ${mvp ? `<div class="sm-mvp">${pcard(mvp, mvpT, 'xs')}<div><small>Mejor jugador</small><b>${pName(mvp)}</b><span>${rt ? (+rt).toFixed(1) : ''}${jd && jd.p === mvp ? ' · ⭐ Jugador de la jornada' : ''}</span></div></div>` : ''}
+  ${mvp ? `<div class="sm-mvp">${pcard(mvp, mvpT, 'xs')}<div><small>Mejor jugador</small><b>${pName(mvp)}</b><span>${rt ? d1(rt) : ''}${jd && jd.p === mvp ? ' · ⭐ Jugador de la jornada' : ''}</span></div></div>` : ''}
   ${mo.length ? `<div class="sm-mo"><h4>Momentos</h4><ul>${mo.map(x => `<li class="${x.s ? 'a' : 'h'}"><span class="mn">${x.m}'</span><span class="ic">${x.ico}</span><span>${x.txt}</span></li>`).join('')}</ul></div>` : ''}
   <div class="sm-act"><button class="btn y" data-sm="ver">▶ Ver partido</button><button class="btn ghost" data-sm="x">Cerrar</button></div></div>`;
 }
@@ -877,16 +877,16 @@ function golesView() {
 /* pantalla Premios: cómo va cada carrera y qué da */
 function premiosView() {
   const R = races(), jl = jdjList(), last = jl[jl.length - 1], fmtP = p => `${money(p.c)} + ${p.t} token${p.t === 1 ? "" : "s"}`;
-  const top = (arr, fmt, n = 5) => arr.length ? `<ol class="aw-l">${arr.slice(0, n).map((x, k) => `<li class="${D.my && x.t === D.myIdx ? 'me' : ''}"><span class="rk">${k + 1}</span><span class="nm"><b>${pName(x.id)}</b>${teamTag(x.t)}</span><span class="v">${fmt(x)}</span></li>`).join('')}</ol>` : '<p class="small mute">Todavía nadie.</p>';
+  const top = (arr, fmt, n = 5) => arr.length ? `<ol class="aw-l">${arr.slice(0, n).map((x, k) => `<li class="${D.my && x.t === D.myIdx ? 'me' : ''}"><span class="rk">${arr.findIndex(y => fmt(y) === fmt(x)) + 1}</span><span class="nm"><b>${pName(x.id)}</b>${teamTag(x.t)}</span><span class="v">${fmt(x)}</span></li>`).join('')}</ol>` : '<p class="small mute">Todavía nadie.</p>';
   const card = (img, ico, t, prize, desc, body, isNew) => `<section class="panel aw"><div class="aw-hd">${img ? `<img src="img/premios/${img}.webp" alt="" width="52" height="52">` : `<span class="aw-ico">${ico}</span>`}<div><h3>${t}${isNew ? ' <span class="tag new">nuevo</span>' : ''}</h3><p class="small mute">${desc}</p></div><span class="aw-pr">${prize}</span></div>${body}</section>`;
   const cups = C2() ? [['cup', 'Copa', 'copa'], ['cl', 'Champions', 'champions'], ['el', 'Europa League', 'europa']] : [];
   const cupBody = cups.map(([k, l, lg]) => { const cs = compStats(k), arr = Object.entries(cs.pl).filter(([, x]) => x.g).sort((a, b) => b[1].g - a[1].g).map(([id, x]) => ({ id, t: x.t, v: x.g })); return `<div class="aw-sub">${compLogo(lg, 20)}<b>${l}</b></div>${top(arr, x => x.v + ' g', 3)}`; }).join('');
-  const lastHTML = last ? `<div class="aw-jdj">${pcard(last.p, teamByIdx(last.t), 'xs')}<div><small>Jornada ${last.md}</small><b>${pName(last.p)}</b>${teamTag(last.t)}<span>Nota ${(+last.r).toFixed(1)}${last.g ? ` · ${last.g} gol${last.g > 1 ? 'es' : ''}` : ''}${last.a ? ` · ${last.a} asist.` : ''}</span></div></div>` : '';
-  const hist = jl.length ? `<details class="aw-his"><summary>Todas las jornadas (${jl.length})</summary><ol>${[...jl].reverse().map(x => `<li><span class="rk">J${x.md}</span><span class="nm"><b>${pSur(x.p)}</b>${teamTag(x.t)}</span><span class="v">${(+x.r).toFixed(1)}</span></li>`).join('')}</ol></details>` : '';
+  const lastHTML = last ? `<div class="aw-jdj">${pcard(last.p, teamByIdx(last.t), 'xs')}<div><small>Jornada ${last.md}</small><b>${pName(last.p)}</b>${teamTag(last.t)}<span>Nota ${d1(last.r)}${last.g ? ` · ${last.g} gol${last.g > 1 ? 'es' : ''}` : ''}${last.a ? ` · ${last.a} asist.` : ''}</span></div></div>` : '';
+  const hist = jl.length ? `<details class="aw-his"><summary>Todas las jornadas (${jl.length})</summary><ol>${[...jl].reverse().map(x => `<li><span class="rk">J${x.md}</span><span class="nm"><b>${pSur(x.p)}</b>${teamTag(x.t)}</span><span class="v">${d1(x.r)}</span></li>`).join('')}</ol></details>` : '';
   return `<section class="panel aw-intro"><h3>Premios de la temporada ${D.Sx}</h3><p class="small">El dinero y los tokens van al club donde juega el premiado. ${PREMIOS2_ON ? '' : '<b>Los premios marcados «nuevo» son una propuesta: todavía no se pagan.</b>'}</p></section>
   ${card(null, '⭐', 'Jugador de la jornada', fmtP(AWARD2.jdj) + ' / jornada', 'La mejor nota de cada jornada de liga' + (NO_GK ? ' (sin porteros).' : '.'), lastHTML + hist, 1)}
   ${card('bota', '', 'Bota de oro', fmtP(AWARD.liga), 'Máximo goleador de la liga. Se entrega al acabar la liga.', top(R.bota, x => x.v + ' g'))}
-  ${card('balon', '', 'Balón de oro', fmtP(AWARD.liga), `Mejor nota media de la liga, con al menos la mitad de las jornadas jugadas (ahora ${R.minApps})${NO_GK ? '. Sin porteros' : ''}.`, top(R.balon, x => x.v.toFixed(2)))}
+  ${card('balon', '', 'Balón de oro', fmtP(AWARD.liga), `Mejor nota media de la liga, con al menos la mitad de las jornadas jugadas (ahora ${R.minApps})${NO_GK ? '. Sin porteros' : ''}.`, top(R.balon, x => d2(x.v)))}
   ${card(null, '🎯', 'Máximo asistente', fmtP(AWARD2.asis), 'Más asistencias en la liga. Se entrega al acabar la liga.', top(R.asis, x => x.v + ' a'), 1)}
   ${card(null, '🌟', 'Rey de la jornada', fmtP(AWARD2.jdjMax), 'Más veces jugador de la jornada en la liga. Empate: mejor nota media en esas jornadas.', top(R.jdj, x => x.v + '×'), 1)}
   ${cups.length ? card(null, '🏆', 'Goleadores de las copas', fmtP(AWARD.copa) + ' cada una', 'Máximo goleador de la Copa, la Champions y la Europa League, al acabar cada una.', cupBody) : ''}`;
