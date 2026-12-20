@@ -781,7 +781,9 @@ function awards(i) {
 /* ---------- resumen, goleadores y premios (20 dic 2026) ---------- */
 // Premios nuevos (propuestos a Rifi; no se pagan hasta su sí → PREMIOS2_ON)
 const PREMIOS2_ON = false;
-const AWARD2 = { jdj: { c: 1, t: 1 }, asis: { c: 5, t: 5 }, jdjMax: { c: 5, t: 5 } };
+const AWARD2 = { jdj: { c: 2, t: 1 }, asis: { c: 5, t: 5 }, jdjMax: { c: 5, t: 5 } };
+// los porteros sacan notas mucho más altas (T2, J1-J9: media 8,2 frente a 6,5 de los de campo; 7 de 9 «mejores notas» eran porteros) → fuera del jugador de la jornada y del Balón de oro (propuesta)
+const NO_GK = true, isGK = id => E.player(id).pos === 'POR';
 const pName = id => esc(E.player(id).name), pSur = id => esc(surname(E.player(id).name));
 // estadísticas de una competición: goles, asistencias, partidos y nota por jugador (equipo = el del último partido)
 function compStats(comp, Sx = D.Sx) {
@@ -801,7 +803,7 @@ function jdjList(Sx = D.Sx) {
   const key = '_jdj' + Sx, now = Date.now(); if (D[key] && now - D[key].t < 2500) return D[key].v;
   const v = seasonDocs(Sx).filter(d => now >= d.at + LIVE).sort((a, b) => a.md - b.md).map(d => {
     let best = null;
-    d.m.forEach(m => { for (const s of [0, 1]) for (const pid in (m.min || [{}, {}])[s]) { if (!(m.min[s][pid] > 0)) continue; const r = (m.rat && m.rat[pid]) || 0, ga = (m.ev || []).filter(e => e.t === 'gol' && (e.p === pid || e.a === pid)).length; const c = { md: d.md, p: pid, t: s ? m.a : m.h, r, ga, g: (m.ev || []).filter(e => e.t === 'gol' && e.p === pid).length, a: (m.ev || []).filter(e => e.t === 'gol' && e.a === pid).length }; if (!best || r > best.r || (r === best.r && (ga > best.ga || (ga === best.ga && pid < best.p)))) best = c; } });
+    d.m.forEach(m => { for (const s of [0, 1]) for (const pid in (m.min || [{}, {}])[s]) { if (!(m.min[s][pid] > 0) || (NO_GK && isGK(pid))) continue; const r = (m.rat && m.rat[pid]) || 0, ga = (m.ev || []).filter(e => e.t === 'gol' && (e.p === pid || e.a === pid)).length; const c = { md: d.md, p: pid, t: s ? m.a : m.h, r, ga, g: (m.ev || []).filter(e => e.t === 'gol' && e.p === pid).length, a: (m.ev || []).filter(e => e.t === 'gol' && e.a === pid).length }; if (!best || r > best.r || (r === best.r && (ga > best.ga || (ga === best.ga && pid < best.p)))) best = c; } });
     return best;
   }).filter(Boolean);
   D[key] = { t: now, v }; return v;
@@ -812,7 +814,7 @@ function races(Sx = D.Sx) {
   const jd = {}; jdjList(Sx).forEach(x => { jd[x.p] = jd[x.p] || { n: 0, t: x.t, r: 0 }; jd[x.p].n++; jd[x.p].t = x.t; jd[x.p].r += x.r; });
   return {
     bota: P.filter(([, x]) => x.g).sort((a, b) => b[1].g - a[1].g || b[1].a - a[1].a || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.g, sub: x.apps + ' PJ' })),
-    balon: P.filter(([, x]) => x.apps >= minApps && x.apps).map(([id, x]) => ({ id, t: x.t, v: x.rs / x.apps, sub: x.apps + ' PJ' })).sort((a, b) => b.v - a.v),
+    balon: P.filter(([id, x]) => x.apps >= minApps && x.apps && !(NO_GK && isGK(id))).map(([id, x]) => ({ id, t: x.t, v: x.rs / x.apps, sub: x.apps + ' PJ' })).sort((a, b) => b.v - a.v),
     asis: P.filter(([, x]) => x.a).sort((a, b) => b[1].a - a[1].a || b[1].g - a[1].g || a[1].apps - b[1].apps).map(([id, x]) => ({ id, t: x.t, v: x.a, sub: x.apps + ' PJ' })),
     jdj: Object.entries(jd).sort((a, b) => b[1].n - a[1].n || b[1].r / b[1].n - a[1].r / a[1].n).map(([id, x]) => ({ id, t: x.t, v: x.n, sub: 'nota media ' + (x.r / x.n).toFixed(1) })),
     minApps, played
@@ -882,9 +884,9 @@ function premiosView() {
   const lastHTML = last ? `<div class="aw-jdj">${pcard(last.p, teamByIdx(last.t), 'xs')}<div><small>Jornada ${last.md}</small><b>${pName(last.p)}</b>${teamTag(last.t)}<span>Nota ${(+last.r).toFixed(1)}${last.g ? ` · ${last.g} gol${last.g > 1 ? 'es' : ''}` : ''}${last.a ? ` · ${last.a} asist.` : ''}</span></div></div>` : '';
   const hist = jl.length ? `<details class="aw-his"><summary>Todas las jornadas (${jl.length})</summary><ol>${[...jl].reverse().map(x => `<li><span class="rk">J${x.md}</span><span class="nm"><b>${pSur(x.p)}</b>${teamTag(x.t)}</span><span class="v">${(+x.r).toFixed(1)}</span></li>`).join('')}</ol></details>` : '';
   return `<section class="panel aw-intro"><h3>Premios de la temporada ${D.Sx}</h3><p class="small">El dinero y los tokens van al club donde juega el premiado. ${PREMIOS2_ON ? '' : '<b>Los premios marcados «nuevo» son una propuesta: todavía no se pagan.</b>'}</p></section>
-  ${card(null, '⭐', 'Jugador de la jornada', fmtP(AWARD2.jdj) + ' / jornada', 'La mejor nota de cada jornada de liga.', lastHTML + hist, 1)}
+  ${card(null, '⭐', 'Jugador de la jornada', fmtP(AWARD2.jdj) + ' / jornada', 'La mejor nota de cada jornada de liga' + (NO_GK ? ' (sin porteros).' : '.'), lastHTML + hist, 1)}
   ${card('bota', '', 'Bota de oro', fmtP(AWARD.liga), 'Máximo goleador de la liga. Se entrega al acabar la liga.', top(R.bota, x => x.v + ' g'))}
-  ${card('balon', '', 'Balón de oro', fmtP(AWARD.liga), `Mejor nota media de la liga, con al menos la mitad de las jornadas jugadas (ahora ${R.minApps}).`, top(R.balon, x => x.v.toFixed(2)))}
+  ${card('balon', '', 'Balón de oro', fmtP(AWARD.liga), `Mejor nota media de la liga, con al menos la mitad de las jornadas jugadas (ahora ${R.minApps})${NO_GK ? '. Sin porteros' : ''}.`, top(R.balon, x => x.v.toFixed(2)))}
   ${card(null, '🎯', 'Máximo asistente', fmtP(AWARD2.asis), 'Más asistencias en la liga. Se entrega al acabar la liga.', top(R.asis, x => x.v + ' a'), 1)}
   ${card(null, '🌟', 'Rey de la jornada', fmtP(AWARD2.jdjMax), 'Más veces jugador de la jornada en la liga. Empate: mejor nota media en esas jornadas.', top(R.jdj, x => x.v + '×'), 1)}
   ${cups.length ? card(null, '🏆', 'Goleadores de las copas', fmtP(AWARD.copa) + ' cada una', 'Máximo goleador de la Copa, la Champions y la Europa League, al acabar cada una.', cupBody) : ''}`;
