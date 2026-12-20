@@ -876,7 +876,7 @@ function golesView() {
 }
 /* pantalla Premios: cómo va cada carrera y qué da */
 function premiosView() {
-  const R = races(), jl = jdjList(), last = jl[jl.length - 1], fmtP = p => `${money(p.c)} + ${p.t} tokens`;
+  const R = races(), jl = jdjList(), last = jl[jl.length - 1], fmtP = p => `${money(p.c)} + ${p.t} token${p.t === 1 ? "" : "s"}`;
   const top = (arr, fmt, n = 5) => arr.length ? `<ol class="aw-l">${arr.slice(0, n).map((x, k) => `<li class="${D.my && x.t === D.myIdx ? 'me' : ''}"><span class="rk">${k + 1}</span><span class="nm"><b>${pName(x.id)}</b>${teamTag(x.t)}</span><span class="v">${fmt(x)}</span></li>`).join('')}</ol>` : '<p class="small mute">Todavía nadie.</p>';
   const card = (img, ico, t, prize, desc, body, isNew) => `<section class="panel aw"><div class="aw-hd">${img ? `<img src="img/premios/${img}.webp" alt="" width="52" height="52">` : `<span class="aw-ico">${ico}</span>`}<div><h3>${t}${isNew ? ' <span class="tag new">nuevo</span>' : ''}</h3><p class="small mute">${desc}</p></div><span class="aw-pr">${prize}</span></div>${body}</section>`;
   const cups = C2() ? [['cup', 'Copa', 'copa'], ['cl', 'Champions', 'champions'], ['el', 'Europa League', 'europa']] : [];
