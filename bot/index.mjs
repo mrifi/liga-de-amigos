@@ -361,7 +361,6 @@ function onFinal(lg, k, id, d) {
     } else if (k === 'cl' && +String(id).split('-r')[1] < 3) { txt += clGroupsText(lg);
     }
     send(chat, txt);
-    if (k === 'jor') setTimeout(() => { const pt = porraText(lg, d); if (pt) send(chat, pt); }, 20000);
     setTimeout(() => { const b = pique(lg, k, d); if (b.length) { send(chat, '🎙️ <b>El vestuario opina</b>\n\n' + b.join('\n\n')); storeNews(code, { kind: 'texto', caption: '🎙️ El vestuario opina · ' + (k === 'jor' ? 'Jornada ' + d.md : k === 'cup' ? 'Copa' : 'Champions') }, null, b.join('\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); } }, 15000);
     newsAfter(lg, chat, k, id, d);
   });
@@ -387,17 +386,6 @@ function onFinal2(lg, k, id, d, R, st) {
     setTimeout(() => { const b = pique(lg, k, d); if (b.length) { send(chat, '🎙️ <b>El vestuario opina</b>\n\n' + b.join('\n\n')); storeNews(code, { kind: 'texto', caption: '🎙️ El vestuario opina · ' + R.cname }, null, b.join('\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); } }, 15000);
     if (humansIdx(lg).length && NEWS.mainStory(lg, d)) { const final = R.phase === 'f'; queueNews(chat, () => NEWS.portada(lg, d, { comp: final ? 'Final de la ' + R.cname : R.cname + ' · ' + R.name }), 60000); if (!final && Math.random() < .4) queueNews(chat, () => NEWS.radio(lg, { ...d, md: R.cname }), 4 * 60000); }
   });
-}
-
-/* ---------- porra de la jornada (minijuego, 16 dic 2026): clasificación tras cada jornada de liga ----------
-   Misma cuenta que porraPts/porraOf de app.js: signo 1 punto, exacto +2; solo vale lo guardado antes del inicio (P.t < at). */
-function porraText(lg, d) {
-  const key = d2 => 's' + d2.season + '-m' + d2.md, docs = seasonDocs(lg, d.md);
-  const pts = (P, doc) => { if (!P || (P.t || 0) >= doc.at) return null; let v = 0; doc.m.forEach(m => { const p = P[m.h + '-' + m.a]; if (p && p.length === 2) { if (Math.sign(p[0] - p[1]) === Math.sign(m.hg - m.ag)) v++; if (p[0] === m.hg && p[1] === m.ag) v += 2; } }); return v; };
-  const rows = humansIdx(lg).map(i => { const P = teamsArr(lg)[i].porra || {}; const j = pts(P[key(d)], d); let tot = 0; for (const x of docs) { const r = pts(P[key(x)], x); if (r) tot += r; } return { i, j, tot }; });
-  if (!rows.some(r => r.j != null)) return '';
-  rows.sort((a, b) => b.tot - a.tot);
-  return `🎯 <b>Porra · Jornada ${d.md}</b>\n\n` + rows.map((r, k) => `${k + 1}. ${who(lg, r.i)} · ${r.tot} pts${r.j != null ? ` (J${d.md}: ${r.j}${r.j >= 5 ? ' · 💎 +1' : ''})` : ' (no jugó esta)'}`).join('\n') + '\n\n<i>Signo 1 punto, resultado exacto +2. Con 5 o más en una jornada, +1 token. Se rellena en Inicio → Minijuegos.</i>';
 }
 
 /* ---------- piques y noticias ---------- */
