@@ -1713,7 +1713,9 @@
       const on = tl.side[s2].filter(p => p.from <= r && r < p.to).map(p => { const c = curSpot(p, r); return { id: p.id, pos: c.pos, x: Math.round(c.w * 100), y: Math.round(100 - c.d * 100), min0: p.from < 0 ? 0 : minuteAt(p.from), inj: evNow.some(e => e.t === 'les' && e.p === p.id), ama: evNow.some(e => e.t === 'ama' && e.p === p.id), arrow: rt(p.id) }; });
       const entered = new Set(tl.side[s2].filter(p => p.from <= r).map(p => p.id)), bench = (MG.bench || []).filter(id => !entered.has(id));
       let tac = m.tc[s2], form = m.fm[s2]; for (const e of m.ev) if (e.t === 'tac' && e.s === s2 && e.m <= mnow) { if (e.tac) tac = e.tac; if (e.form) form = e.form; }
-      return { side: s2, mnow, next: Math.min(93, mnow + 1), at: o.live ? o.live.at : Date.now(), on, bench, used: evNow.filter(e => e.t === 'cam').length, tac: { ment: tac.ment, press: tac.press, est: tac.est }, form };
+      // la del rival, tal y como se ve en el relato hasta este minuto (para las contrapartidas)
+      let rtac = m.tc[1 - s2], rform = m.fm[1 - s2]; for (const e of m.ev) if (e.t === 'tac' && e.s === 1 - s2 && e.m <= mnow) { if (e.tac) rtac = e.tac; if (e.form) rform = e.form; }
+      return { side: s2, mnow, next: Math.min(93, mnow + 1), at: o.live ? o.live.at : Date.now(), on, bench, used: evNow.filter(e => e.t === 'cam').length, tac: { ment: tac.ment, press: tac.press, est: tac.est }, form, rtac: rtac && { ment: rtac.ment, press: rtac.press, est: rtac.est }, rform, cx: !!(m.cx) };
     }
     function panel(smp) {
       const sec = Math.floor(smp.r / 2); if (sec === lastPanel) return; lastPanel = sec;

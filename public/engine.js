@@ -321,6 +321,29 @@
      si progresa, la jugada acaba en tiro, centro, regate, penalti o fuera de juego; si no, el rival roba (a veces con
      falta). Las tácticas se contrarrestan entre sí y las órdenes de los mánagers cambian el partido desde su minuto. */
   const KQ = { nor: 1, cab: .75, con: 1.35, fal: .55 };
+  /* ---------- contrapartidas (21 dic 2026, sí de Rifi: fuerza «media», todas con punto débil; solo partidos con pre.cx) ----------
+     Piedra, papel o tijera: cada opción gana a otra y pierde contra otra. Cada regla [lo mío, valor, lo del rival, valor]
+     da 1 ventaja; se suman hasta CX_CAP y cada una multiplica creación, remate y defensa por 1 + CX_T (al rival, por 1 − CX_T).
+     Formaciones en 3 familias: con extremos > sin extremos > tres centrales > con extremos (CX_F). */
+  const CX_T = .02, CX_F = .012, CX_CAP = 2;
+  const CX_RULES = [
+    ['est', 'pos', 'press', 'baj'], ['press', 'alt', 'est', 'pos'], ['est', 'dir', 'press', 'alt'], ['press', 'baj', 'est', 'dir'],
+    ['est', 'con', 'ment', 'ofe'], ['ment', 'def', 'est', 'con'], ['ment', 'ofe', 'ment', 'def'],
+    ['ment', 'ofe', 'ment', 'equ'], ['press', 'alt', 'est', 'mix'], ['est', 'pos', 'press', 'med']
+  ];
+  const CX_FAM = { ban: 'Con extremos', den: 'Sin extremos', c3: 'Tres centrales' }, CX_FBEAT = { ban: 'den', den: 'c3', c3: 'ban' };
+  const famOf = f => { const s = FORMS[f] || []; if (s.filter(x => x === 'DFC').length >= 3) return 'c3'; return s.includes('ED') && s.includes('EI') ? 'ban' : 'den'; };
+  const cxTacEdge = (a, b) => { let e = 0; for (const [k1, v1, k2, v2] of CX_RULES) { if (a[k1] === v1 && b[k2] === v2) e++; if (b[k1] === v1 && a[k2] === v2) e--; } return e; };
+  const cxFormEdge = (fa, fb) => { const a = famOf(fa), b = famOf(fb); return CX_FBEAT[a] === b ? 1 : CX_FBEAT[b] === a ? -1 : 0; };
+  const CX_TACS = []; for (const ment of ['equ', 'ofe', 'def']) for (const press of ['med', 'alt', 'baj']) for (const est of ['mix', 'pos', 'dir', 'con']) CX_TACS.push({ ment, press, est });
+  // la táctica que más ventaja saca a «o» (a igualdad, la que más se parece a «base»)
+  function cxCounter(o, base) {
+    let best = null, bv = -99;
+    for (const c of CX_TACS) { const v = Math.min(CX_CAP, cxTacEdge(c, o)) + (base ? .01 * ((c.ment === base.ment) + (c.press === base.press) + (c.est === base.est)) : 0); if (v > bv) { bv = v; best = c; } }
+    return { ...best };
+  }
+  // lo que gana y lo que pierde cada opción (para explicarlo en la app)
+  const cxOf = (k, v) => ({ beats: CX_RULES.filter(r => r[0] === k && r[1] === v).map(r => [r[2], r[3]]), loses: CX_RULES.filter(r => r[2] === k && r[3] === v).map(r => [r[0], r[1]]) });
   // en partido: las secundarias solo cuentan en partidos creados con esta versión (pre.alt), para no cambiar los ya creados
   const fitQ = (q, sp) => { let f = fit(q.pos0, sp); if (f < 1) for (const a of q.alt) { const g = fit(a, sp); if (g > f) f = g; } return f; };
   function simCore(pre, orders, lv) {
@@ -328,6 +351,7 @@
     // así nadie (ni el propio juego) conoce el resultado antes de tiempo. lv.pr[i] = equipos con el míster conectado.
     let r = rng(lv ? pre.seed + ':g0:' + lv.sl[0] : pre.seed), part = null, pres = [0, 0];
     const NEW = !!pre.pb, CT = !!pre.ct; // ct: cántico de la afición (liga, equipo de casa, desde el 16 dic 2026)
+    const CX = !!pre.cx; // cx: contrapartidas de tácticas y formaciones (desde el 21 dic 2026)
     const LES_P = pre.lz === 2 ? .0022 : .0011; // lesiones ×2 desde la T2 (sí de Rifi, 10 dic 2026); los partidos viejos no cambian
     const ev = [], mins = [{}, {}], lastPos = {}, goals = [0, 0], shots = [0, 0], ot = [0, 0], poss = [0, 0];
     const stats = { rob: [0, 0], fal: [0, 0], cor: [0, 0], off: [0, 0] };
@@ -359,6 +383,7 @@
       if (tc.ment === 'def') { R.fin *= .95; R.crea *= .97; R.def *= 1.05; }
       if (tc.press === 'alt') R.prs *= 1.1; if (tc.press === 'baj') { R.prs *= .9; R.def *= 1.02; }
       if (t.s === 0) for (const k in R) R[k] *= 1.02;
+      if (CX && T[1 - t.s]) { const o = T[1 - t.s], k = 1 + CX_T * Math.max(-CX_CAP, Math.min(CX_CAP, cxTacEdge(t.tac, o.tac))) + CX_F * cxFormEdge(t.form, o.form); if (k !== 1) { R.crea *= k; R.fin *= k; R.def *= k; } }
       // partidos creados desde el 1-12-2026 (pre.pb): el míster conectado empuja (+6 %) y cada orden real da +6 % durante 15 min
       if (NEW) { const pb = 1 + PRES_R * pres[t.s] + ((t.bu || 0) > m ? ORD_R : 0) + (CT && (t.cu || 0) > m ? CANT_R : 0); if (pb !== 1) for (const k of ['crea', 'fin', 'def', 'gk']) R[k] *= pb; }
       return R;
@@ -410,7 +435,7 @@
       if (o.k === 'tac' && o.tac) { real = ['ment', 'press', 'est'].some(k => o.tac[k] && o.tac[k] !== t.tac[k]); t.tac = { ...t.tac, ...o.tac }; ev.push({ m, t: 'tac', s: t.s, tac: { ...t.tac } }); }
       if (o.k === 'form' && FORMS[o.form]) { real = o.form !== t.form; setForm(t, o.form); ev.push({ m, t: 'tac', s: t.s, form: o.form }); }
       // intercambio de puestos entre dos jugadores que están en el campo (no gasta cambio)
-      if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); real = true; } }
+      if (o.k === 'swap') { const x = t.on.find(y => y.id === o.a), y = t.on.find(z => z.id === o.b); if (x && y && x !== y) { const p = x.pos; x.pos = y.pos; y.pos = p; lastPos[x.id] = x.pos; lastPos[y.id] = y.pos; ev.push({ m, t: 'swap', s: t.s, p: x.id, q: y.id, pa: x.pos, pb: y.pos }); real = !CX || x.pos !== y.pos; } } // desde las contrapartidas, cambiar de sitio a dos del mismo puesto ya no cuenta como orden
       if (NEW && real) t.bu = m + ORD_MIN;
       // cántico de la afición: una vez por partido, solo el de casa; +6 % durante 10 minutos (no cuenta como orden del míster)
       if (o.k === 'cant' && CT && t.s === 0 && !t.cant) { t.cant = 1; t.cu = m + CANT_MIN; ev.push({ m, t: 'cant', s: t.s }); }
@@ -598,9 +623,10 @@
 
   /* ---------- preparación y resolución de partidos ---------- */
   // la IA prepara el partido: según la diferencia de nivel y, si el rival es humano, contra la táctica que usa
-  function aiTactic(mine, theirs, opp) {
+  function aiTactic(mine, theirs, opp, cx) {
     const a = mine.A + mine.M + mine.D, b = theirs.A + theirs.M + theirs.D;
     const t = { ment: a > b + 6 ? 'ofe' : a < b - 6 ? 'def' : 'equ', press: a > b + 6 ? 'alt' : 'med', est: a < b - 6 ? 'con' : 'mix' };
+    if (opp && cx) return cxCounter({ ment: 'equ', press: 'med', est: 'mix', ...opp }, t); // con contrapartidas: la contra exacta de tu último partido
     if (opp) {
       if (opp.ment === 'ofe') { t.est = 'con'; if (t.ment === 'ofe') t.ment = 'equ'; }
       else if (opp.press === 'alt') t.est = 'dir';
@@ -619,12 +645,18 @@
     for (const d of allDocs || []) (d.pre || []).forEach(p => [p.h, p.a].forEach((x, k) => { if (x === ti && p.side && p.side[k] && p.side[k].tac && (d.at || 0) >= bt) { bt = d.at || 0; best = p.side[k].tac; } }));
     return best;
   }
+  // táctica y formación con las que jugó un equipo su último partido (lo único que se ve del rival antes de jugar)
+  function prevSeen(allDocs, ti) {
+    let best = null, bt = -1;
+    for (const d of allDocs || []) (d.pre || []).forEach(p => [p.h, p.a].forEach((x, k) => { if (x === ti && p.side && p.side[k] && p.side[k].tac && (d.at || 0) >= bt) { bt = d.at || 0; best = { tac: p.side[k].tac, form: p.side[k].form }; } }));
+    return best;
+  }
   function buildPre(cfg, teams, h, a, S, md, state, formOf, seed, allDocs) {
     const side = [h, a].map(t => { const team = teams[t]; const ctx = makeCtx(team, S, state, md); const lin = resolveLineup(team, ctx); return { team, ctx, lin, str: lineStrength(lin, ctx), ...formOf(t) }; });
     return {
-      seed, h, a, alt: 1, pb: 1, ...(S >= 2 ? { lz: 2 } : {}), fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
+      seed, h, a, alt: 1, pb: 1, cx: 1, ...(S >= 2 ? { lz: 2 } : {}), fill: side[0].fill, derby: !!(side[0].team.owner && side[1].team.owner),
       side: side.map((sd, i) => {
-        const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner ? prevTac(allDocs, [h, a][1 - i]) : null);
+        const op = side[1 - i].team, tac = sd.team.owner && sd.team.tac ? { ment: 'equ', press: 'med', est: 'mix', ...sd.team.tac } : aiTactic(sd.str, side[1 - i].str, op.owner ? prevTac(allDocs, [h, a][1 - i]) : null, true);
         const ids = [...sd.lin.xi.filter(Boolean), ...sd.lin.bench], p = {};
         ids.forEach(id => { p[id] = [sd.ctx.ovr(id), Math.round(sd.ctx.cond(id))]; });
         const eco = ecoOf([h, a][i], sd.team, allDocs || [], S);
@@ -639,7 +671,7 @@
     const rr = rng(pre.seed + 'att')();
     const fin = [0, 1].map(s => { const mi = matchIncome(pre.side[s].eco, s === 0, pre.fill, res.goals[s] > res.goals[1 - s], hg === ag, rr); if (pre.derby && res.goals[s] > res.goals[1 - s]) { mi.inc = r2(mi.inc + mi.d.prz); mi.d.prz = r2(mi.d.prz * 2); } return { inc: mi.inc, d: mi.d, wage: pre.side[s].wage, mant: pre.side[s].eco.mant, att: mi.att }; });
     return {
-      h: pre.h, a: pre.a, hg, ag, ev: res.ev, min: res.mins, rat: res.rat, mvp: res.mvp,
+      h: pre.h, a: pre.a, hg, ag, ev: res.ev, min: res.mins, rat: res.rat, mvp: res.mvp, ...(pre.cx ? { cx: 1 } : {}),
       st: { pos: res.poss, sh: res.shots, ot: res.ot, rob: res.stats.rob, fal: res.stats.fal, cor: res.stats.cor, off: res.stats.off }, att: fin[0].att,
       fin, pr: res.tac.map(t => t.press === 'alt'), fm: [pre.side[0].form, pre.side[1].form], fm2: res.form, tc: [pre.side[0].tac, pre.side[1].tac],
       xi: pre.side.map(sd => sd.xi.filter(Boolean)), xs: pre.side.map(sd => sd.xi), sd: pre.seed, v: 2, derby: !!pre.derby, part: res.part
@@ -978,5 +1010,5 @@
     const rounds = [...cup.rounds, ...cl.rounds, ...el.rounds, ...sc.rounds].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     return { on: true, euro, all, cl, el, cup, sc, rounds, teamOf: i => all[i] || null };
   }
-  G.ENG = { draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, CANT_R, CANT_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, xpAgeMul, matchXp, MXP_FROM, ceilOvr, xpCap, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
+  G.ENG = { CX_T, CX_F, CX_CAP, CX_RULES, CX_FAM, CX_FBEAT, famOf, cxTacEdge, cxFormEdge, cxCounter, cxOf, prevTac, prevSeen, draftFrom, nOfDocs, pensNeeded, matchWinner, C2_ON, C2_PLAN, C2_NAME, C2_COL, RR6, euro2, draw2, cupDraw2, comp2, tAvg, SALT_LEAD_MS, ORD_SKEW_MS, FAIR_FROM, segStartMs, segReady, ordFrom, ROT_MIN, FAC_INC, TIX_X, MANT, formHelper, fitP, posList, shootout, penKick, MATCH_MS, PEN_MS, PK_INTRO, PK_MS, PK_CHOOSE, PK_LIVE, PENS_FROM, pensOf, PLAY_MS, HT_MS, minAt, ESP, espOf, FDESC, formProfile, clDraw, drawTime, cupMeetRound, DRAW_SHOW: 4 * 60000, SEG, HOME_P, PRES_P, PRES_P2, PRES_R, ORD_R, ORD_MIN, CANT_R, CANT_MIN, penaltyShootout, euroClubs, CL_RR, groupTable, stLvl, DAY, LIVE_MS, BASE_YEAR, START_CASH, STADIUM, POS, LINE, FORMS, COORD, TICKET, fit, rng, hash, player, age, ovr, value, wage, pval, pot, fixtures, draft, freeAgents, deriveState, table, prize, makeCtx, resolveLineup, aiLineup, autoXI, lineStrength, simulateMatchday, simulateFriendly, resultFromPre, buildPre, matchIncome, simCore, attrs, ATR, ATR_N, FAC, facLvl, fansOf, ecoOf, sponsorOffers, tokens, adjOf, trainGains, xpAgeMul, matchXp, MXP_FROM, ceilOvr, xpCap, finances, REAL, r1, cupBracket, cupDocPairs, cupRoundName, simulateCupRound, cupWinner };
 })(typeof window !== 'undefined' ? window : globalThis);
