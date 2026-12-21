@@ -1676,15 +1676,8 @@ function oddsCtx() {
   const md = nx.md, prev = D.cur.filter(d => d.md < md);
   return { nx, md, prev, state: E.deriveState(prev, E.adjOf(D.teams)), formOf: E.formHelper(D.n, prev) };
 }
-// lo que se ve de un amigo antes del partido (contrapartidas, 21 dic 2026): la táctica y la formación de su último partido de liga,
-// nunca las que tiene puestas ahora (si no, ganaría siempre el último que la cambia)
-function seenTeam(t) {
-  if (!t || !t.owner || t.id === D.my.id) return t;
-  const sn = E.prevSeen(D.all, D.teams.indexOf(t)), tac = { ...(t.tac || {}), ...(sn ? sn.tac : { ment: 'equ', press: 'med', est: 'mix' }) };
-  return { ...t, tac, lineup: sn && E.FORMS[sn.form] ? { form: sn.form, xi: [], bench: [] } : null };
-}
 function simOdds(c, tac, N, salt) {
-  const me = D.myIdx, teams = D.teams.map(t => t.id === D.my.id ? (tac ? { ...t, tac: { ...(t.tac || {}), ...tac } } : t) : seenTeam(t));
+  const me = D.myIdx, teams = tac ? D.teams.map(t => t.id === D.my.id ? { ...t, tac: { ...(t.tac || {}), ...tac } } : t) : D.teams;
   let w = 0, d = 0, l = 0;
   for (let s = 0; s < N; s++) {
     const pre = E.buildPre(S.cfg, teams, c.nx.h, c.nx.a, D.Sx, c.md, c.state, c.formOf, 'odds:' + salt + ':' + s, D.all), m = E.resultFromPre(pre, []);
@@ -1692,7 +1685,7 @@ function simOdds(c, tac, N, salt) {
   }
   return { w: w / N, d: d / N, l: l / N };
 }
-const oddsKey = c => { const r = seenTeam(teamByIdx(c.nx.h === D.myIdx ? c.nx.a : c.nx.h)); return JSON.stringify([c.md, D.revealed.length, D.my.tac, D.my.lineup, D.my.boost, D.my.heal, r.tac, r.lineup]); };
+const oddsKey = c => JSON.stringify([c.md, D.revealed.length, D.my.tac, D.my.lineup, D.my.boost, D.my.heal, teamByIdx(c.nx.h === D.myIdx ? c.nx.a : c.nx.h).tac, teamByIdx(c.nx.h === D.myIdx ? c.nx.a : c.nx.h).lineup]);
 const pct = x => Math.round(x * 100) + '\u00a0%';
 const oddsLine = r => `<span class="od w"><b>${pct(r.w)}</b>Ganas</span><span class="od d"><b>${pct(r.d)}</b>Empate<small>se decide en penaltis</small></span><span class="od l"><b>${pct(r.l)}</b>Pierdes</span>`;
 const oddsHTML = () => S.odds && S.odds.r ? oddsLine(S.odds.r) : '<span class="mute small">Calculando probabilidades…</span>';
@@ -1749,7 +1742,7 @@ function tacOptHTML(m) {
     : dp < .12 ? '✅ Tu táctica está entre las mejores: la diferencia con la primera es tan pequeña que puede ser suerte.'
     : `Con la mejor pasas de ganar el ${pct(cur.r.w)} a ganar el ${pct(best.r.w)}, y de perder el ${pct(cur.r.l)} a perder el ${pct(best.r.l)}.`;
   return head + `<p class="small">${verdict}</p>${m.best.map(row).join('')}
-    <p class="small mute" style="margin-top:10px">Es una estimación: el resultado real tiene suerte, y si tu rival cambia de táctica, cambian los números. ${riv && riv.owner ? 'Tu rival es un amigo: no se ve la táctica que tiene puesta; uso la de su último partido y puede cambiarla hasta el partido.' : 'La IA elige su táctica para contrarrestar la de tu último partido: si repites, te pilla.'}</p>`;
+    <p class="small mute" style="margin-top:10px">Es una estimación: el resultado real tiene suerte, y si tu rival cambia de táctica, cambian los números. ${riv && riv.owner ? 'Tu rival es un amigo: puede cambiar la suya hasta el partido.' : 'La IA elige su táctica para contrarrestar la de tu último partido: si repites, te pilla.'}</p>`;
 }
 const HELP = [
   ['💎', 'Tokens', 'La moneda especial. Se ganan con victorias (+2), empates (+1), el token diario y la ruleta. Sirven para sobres, recargar forma (2), curar (4), pujar en subastas (1 por puja) y la ruleta.'],
@@ -1840,26 +1833,27 @@ const cxLbl = ([k, v]) => k === 'press' ? 'presión ' + PRESS[v].toLowerCase() :
 const cap1 = x => x.charAt(0).toUpperCase() + x.slice(1);
 function cxLine(k, v) { const o = E.cxOf(k, v); return `<b>${esc(cap1(cxLbl([k, v])))}</b>: ${o.beats.length ? 'gana a ' + o.beats.map(cxLbl).join(' y ') : 'no gana a nada'} · <span class="cx-l">pierde contra ${o.loses.map(cxLbl).join(' y ') || 'nada'}</span>`; }
 function famLine(f) { const a = E.famOf(f), win = E.CX_FBEAT[a], lose = Object.keys(E.CX_FBEAT).find(k => E.CX_FBEAT[k] === a); return `<b>${esc(f)} · ${E.CX_FAM[a].toLowerCase()}</b>: gana a ${E.CX_FAM[win].toLowerCase()} · <span class="cx-l">pierde contra ${E.CX_FAM[lose].toLowerCase()}</span>`; }
-// táctica y formación con las que (se sabe) jugará el rival del próximo partido de liga: la de su último partido si es un amigo;
-// la que pondrá la IA (contra la de tu último partido) si es de la IA. Se calcula una vez por jornada y táctica previa.
+// táctica y formación que pondrá la IA en el próximo partido de liga (contra la de tu último partido).
+// Con un amigo no se enseña nada (como antes). Se calcula una vez por jornada y táctica previa.
 function rivalSeen() {
   const nx = myNext(); if (!nx || nx.live) return null;
   const ri = nx.h === D.myIdx ? nx.a : nx.h, riv = teamByIdx(ri);
-  const key = JSON.stringify([nx.md, ri, D.revealed.length, riv.owner ? E.prevSeen(D.all, ri) : E.prevTac(D.all, D.myIdx)]);
+  if (riv.owner) return null;
+  const key = JSON.stringify([nx.md, ri, D.revealed.length, E.prevTac(D.all, D.myIdx)]);
   if (S.cxRiv && S.cxRiv.k === key) return S.cxRiv.v;
   let v = null;
-  try { const c = oddsCtx(); if (c) { const pre = E.buildPre(S.cfg, D.teams.map(seenTeam), c.nx.h, c.nx.a, D.Sx, c.md, c.state, c.formOf, 'cx', D.all), sd = pre.side[c.nx.h === D.myIdx ? 1 : 0]; v = { riv, tac: sd.tac, form: sd.form, known: !riv.owner || !!E.prevSeen(D.all, ri) }; } } catch (e) { console.warn('cx', e); }
+  try { const c = oddsCtx(); if (c) { const pre = E.buildPre(S.cfg, D.teams, c.nx.h, c.nx.a, D.Sx, c.md, c.state, c.formOf, 'cx', D.all), sd = pre.side[c.nx.h === D.myIdx ? 1 : 0]; v = { riv, tac: sd.tac, form: sd.form }; } } catch (e) { console.warn('cx', e); }
   S.cxRiv = { k: key, v }; return v;
 }
 function cxHTML(tac, form) {
   const rv = rivalSeen(), my = { ment: tac.ment || 'equ', press: tac.press || 'med', est: tac.est || 'mix' };
   let r = '';
-  if (rv && rv.known) {
+  if (rv) {
     const ct = E.cxCounter(rv.tac, my), e = E.cxTacEdge(my, rv.tac), fe = E.cxFormEdge(form, rv.form), tot = Math.max(-E.CX_CAP, Math.min(E.CX_CAP, e)) + fe;
-    r = `<div class="cx-riv"><p class="small" style="margin:0 0 4px"><b>${esc(rv.riv.name)}</b> ${rv.riv.owner ? 'jugó su último partido con' : E.prevTac(D.all, D.myIdx) ? 'jugará (la IA contrarresta la táctica de tu último partido)' : 'jugará'}: ${esc(tacName(rv.tac))} · ${esc(rv.form)} (${E.CX_FAM[E.famOf(rv.form)].toLowerCase()})</p>
+    r = `<div class="cx-riv"><p class="small" style="margin:0 0 4px"><b>${esc(rv.riv.name)}</b> ${E.prevTac(D.all, D.myIdx) ? 'jugará (la IA contrarresta la táctica de tu último partido)' : 'jugará'}: ${esc(tacName(rv.tac))} · ${esc(rv.form)} (${E.CX_FAM[E.famOf(rv.form)].toLowerCase()})</p>
       <p class="small" style="margin:0 0 6px">Con lo que tienes puesto: <b class="${tot > 0 ? 'cx-up' : tot < 0 ? 'cx-dn' : ''}">${tot > 0 ? '+' + tot + ' ventaja' + (tot > 1 ? 's' : '') : tot < 0 ? tot + ' (te contrarresta)' : 'sin ventaja'}</b>${sameTac(ct, my) ? '' : ` · su contra: ${esc(tacName(ct))}`}</p>
       ${sameTac(ct, my) ? '' : `<button class="btn sm y" data-act="tacapply" data-arg="${ct.ment}|${ct.press}|${ct.est}">Poner su contra</button>`}</div>`;
-  } else if (rv && rv.riv.owner) r = `<p class="small mute">${esc(rv.riv.name)} aún no ha jugado: no se sabe su táctica.</p>`;
+  }
   return `<div class="cxbox"><p class="small" style="margin:0 0 4px"><b>Contrapartidas</b> · cada opción gana a una y pierde contra otra (hasta +2 por táctica y +1 por formación)</p><ul class="cx-ul small">${['ment', 'press', 'est'].map(k => `<li>${cxLine(k, my[k])}</li>`).join('')}<li>${famLine(form)}</li></ul>${r}</div>`;
 }
 function formProfHTML(f) {
@@ -2606,7 +2600,6 @@ function openTacPanel(info, mg, okey) {
       <div class="grp">Banquillo · ${left} cambio${left === 1 ? '' : 's'} disponible${left === 1 ? '' : 's'}</div><div class="tbench">${btoks}</div>
       ${bar}
       <div class="grp">Táctica</div>
-      ${info.cx && info.rtac ? (() => { const ct = E.cxCounter(info.rtac, st.tac), e = Math.max(-E.CX_CAP, Math.min(E.CX_CAP, E.cxTacEdge(st.tac, info.rtac))) + E.cxFormEdge(st.form, info.rform); return `<div class="cx-riv cx-lv"><p class="small" style="margin:0 0 4px">Rival ahora: <b>${esc(tacName(info.rtac))}</b> · ${esc(info.rform)} (${E.CX_FAM[E.famOf(info.rform)].toLowerCase()})</p><p class="small" style="margin:0 0 6px">Con la que eliges: <b class="${e > 0 ? 'cx-up' : e < 0 ? 'cx-dn' : ''}">${e > 0 ? '+' + e + ' ventaja' + (e > 1 ? 's' : '') : e < 0 ? e + ' (te contrarresta)' : 'sin ventaja'}</b>${sameTac(ct, st.tac) ? '' : ' · su contra: ' + esc(tacName(ct))}</p>${sameTac(ct, st.tac) ? '' : `<button class="btn sm y" data-ta="cxset">Elegir su contra</button>`}</div>`; })() : ''}
       ${(D.my.presets || []).some(Boolean) ? `<div class="presets live">${(D.my.presets || []).map((p, i) => p ? `<div class="pre ${presetSame(p, info.form, info.tac) ? 'on' : ''}"><button class="pre-b" data-tpre="${i}"><b>${PRESET_N[i]}</b><span>${esc(presetTxt(p))}</span></button></div>` : '').join('')}</div>` : '<p class="small mute" style="margin:0 0 8px">Consejo: guarda hasta 3 tácticas en Alineación y aquí las pones con un toque.</p>'}
       <div class="ttac"><label>Mentalidad</label>${seg('ment', MENT)}<label>Presión</label>${seg('press', PRESS)}<label>Estilo</label>${seg('est', EST)}
         <label>Formación</label><div class="tseg tform">${Object.keys(E.FORMS).map(f => `<button data-tf="${f}" aria-pressed="${st.form === f}">${f}</button>`).join('')}</div>
@@ -2638,7 +2631,6 @@ function openTacPanel(info, mg, okey) {
     const a = b.dataset.ta;
     if (a === 'close') return close();
     if (a === 'cancel') { st.sel = st.bsel = st.swp = null; return render(); }
-    if (a === 'cxset' && info.rtac) { st.tac = { ...st.tac, ...E.cxCounter(info.rtac, st.tac) }; toast('Elegida su contra: pulsa «Aplicar táctica»'); return render(); }
     if (a === 'swap' && st.sel && st.swp) {
       const m0 = Math.max(info.next, E.minAt(Date.now() - info.at) + 1, info.at >= E.FAIR_FROM ? E.ordFrom(Date.now() - info.at) : 0);
       mg.onOrder({ k: 'swap', a: st.sel, b: st.swp, m: m0 }); sw.push({ a: st.sel, b: st.swp, m: m0 }); st.sel = st.swp = null; return render();

@@ -20,20 +20,13 @@ async def main():
       await pg.evaluate("document.querySelector('.cxbox [data-act=tacapply]').click()"); await pg.wait_for_timeout(800)
       tac=await pg.evaluate("JSON.stringify(__t.D.my.tac)"); print('PUESTA', arg, tac)
       txt2=await pg.evaluate("document.querySelector('.cx-riv')?.innerText||'NO'"); print('DESPUES', txt2.replace('\n',' | ')[:300])
-    # directo: amistoso con contrapartidas (con la táctica neutra, para poder pedir su contra)
-    await pg.evaluate("__t.saveTeam(__t.D.my.id,{tac:{...__t.D.my.tac,ment:'equ',press:'med',est:'mix'}})"); await pg.wait_for_timeout(500)
+    # directo: el panel queda como antes (sin la táctica del rival ni «Elegir su contra»)
     await pg.evaluate("""(()=>{const {E,teamByIdx,openViewer,openTacPanel}=__t,D=__t.D,S=__t.S;const fr=E.simulateFriendly(S.cfg,D.teams,D.myIdx,(D.myIdx+1)%D.n,D.Sx,D.cur,'x1');
       window.__cxm=fr.m.cx; localStorage.setItem('mv-view','2d');
       const mg={side:0,bench:fr.pre.side[0].bench,onOrder:o=>{window.__ord=o}};mg.openPanel=info=>openTacPanel(info,mg,'k1');
       openViewer({match:fr.m,H:teamByIdx(fr.m.h),A:teamByIdx(fr.m.a),live:{at:Date.now()-260000},speed:4,manage:mg});})()""")
     await pg.wait_for_timeout(2500); print('match.cx', await pg.evaluate("window.__cxm"))
     await pg.evaluate("document.querySelector('.mv-tacb').click()"); await pg.wait_for_timeout(500)
-    t=await pg.evaluate("document.querySelector('.cx-riv.cx-lv')?.innerText||'NO'"); print('LIVE', t.replace('\n',' | '))
-    print('DBG', await pg.evaluate("(()=>{const E=__t.E,D=__t.D;return JSON.stringify({my:D.my.tac,form:(D.my.lineup||{}).form,pressed:[...document.querySelectorAll('.tacov [data-tk][aria-pressed=true]')].map(b=>b.dataset.tk),pf:[...document.querySelectorAll('.tacov [data-tf][aria-pressed=true]')].map(b=>b.dataset.tf)})})()"))
-    if await pg.evaluate("!!document.querySelector('[data-ta=cxset]')"):
-      await pg.evaluate("document.querySelector('[data-ta=cxset]').click()"); await pg.wait_for_timeout(300)
-      print('LIVE2', (await pg.evaluate("document.querySelector('.cx-riv.cx-lv')?.innerText||'NO'")).replace('\n',' | '))
-      await pg.evaluate("document.querySelector('[data-ta=tac]').click()"); await pg.wait_for_timeout(300); print('ORDEN', await pg.evaluate("JSON.stringify(window.__ord)"))
-    await pg.evaluate("document.querySelector('.cx-riv.cx-lv')?.scrollIntoView({block:'center'})"); await pg.wait_for_timeout(2500); await pg.screenshot(path='/tmp/cx2.png')
+    print('PANEL rival', await pg.evaluate("!!document.querySelector('.tacov .cx-riv')"), 'boton', await pg.evaluate("!!document.querySelector('[data-ta=cxset]')"))
     print('errs',errs[:3]); await b.close()
 asyncio.run(main())
