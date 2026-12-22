@@ -74,7 +74,7 @@ const duelo = (H, A) => { const h = clubLuz(H), a = [...clubLuz(A)]; if (lejos(h
   return `--h1:${h[0]};--h2:${h[2]};--h3:${h[1]};--a1:${a[0]};--a2:${a[2]};--a3:${a[1]}`; };
 function crest(t, sz = 40) {
   if (!t) return '';
-  if (t.crestImg && /^img\/escudos\/[\w-]+\.webp$/.test(t.crestImg)) return `<img class="crest crest-img" src="${t.crestImg}" width="${sz}" height="${Math.round(sz * 1.12)}" alt="" loading="lazy" decoding="async">`;
+  if (t.crestImg && /^img\/escudos\/[\w-]+\.webp$/.test(t.crestImg)) return `<img class="crest crest-img" src="${t.crestImg}" width="${sz}" height="${Math.round(sz * 1.12)}" alt=""${sz < 38 ? ' loading="lazy"' : ''} decoding="async">`;
   const [a, b] = t.colors || ['#888', '#fff'], cid = 'c' + t.id + sz;
   const txt = sz >= 34 ? `<text x="20" y="29" text-anchor="middle" font-family="LigaEstrecha,sans-serif" font-size="11" fill="${b}" stroke="${a}" stroke-width="2.5" paint-order="stroke">${esc(t.short || '')}</text>` : '';
   return `<svg class="crest" width="${sz}" height="${Math.round(sz * 1.12)}" viewBox="0 0 40 45" aria-hidden="true"><defs><clipPath id="${cid}"><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z"/></clipPath></defs><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z" fill="${a}"/><g clip-path="url(#${cid})"><path d="M27 0H35L13 46H5Z" fill="${b}" opacity=".85"/></g><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z" fill="none" stroke="${b === '#ffffff' && a === '#ffffff' ? '#ccc' : b}" stroke-width="2"/>${txt}</svg>`;
