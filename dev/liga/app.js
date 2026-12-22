@@ -44,7 +44,7 @@ const CRESTS = 'ancla,ambar,toro,aguila,volcan,mareas,triton,montes,cobalto,torm
 const frOk = () => { try { return localStorage.getItem('liga-pruebas') === '1'; } catch (e) { return false; } };
 /* ---------- luz del club (22 dic 2026): cada uno ve el juego con los colores de su escudo ----------
    Por escudo: [acento, fondo profundo, color de grada]. Sin escudo elegido salen de los colores de la camiseta. */
-const CLUB_LUZ = { ancla: ['#ffc94d', '#17387a', '#2458b8'], ambar: ['#ffa63d', '#6b2a08', '#d0620f'], toro: ['#ff6b5e', '#6e0f1a', '#c81f2c'], aguila: ['#f2c14e', '#3d2f14', '#a87a1c'], volcan: ['#ff9440', '#63180f', '#d2401a'],
+const CLUB_LUZ = { ancla: ['#ffc94d', '#17387a', '#2f6fe6'], ambar: ['#ffa63d', '#6b2a08', '#d0620f'], toro: ['#ff6b5e', '#6e0f1a', '#c81f2c'], aguila: ['#f2c14e', '#3d2f14', '#a87a1c'], volcan: ['#ff9440', '#63180f', '#d2401a'],
   mareas: ['#56e3d3', '#0b4c57', '#138a94'], triton: ['#f2cc55', '#0f4a2c', '#1c8247'], montes: ['#ffd04a', '#154489', '#2670cf'], cobalto: ['#6cc0ff', '#10318c', '#1c5be0'], tormenta: ['#c79bff', '#401a7a', '#7c3fd6'],
   norte: ['#86caff', '#124382', '#2a7fd0'], olivo: ['#c9d86a', '#3c451b', '#76852c'], halcon: ['#ffa35a', '#5e2a10', '#c0561c'], acero: ['#b4c7de', '#2a3b52', '#58718f'], faro: ['#ff7a6b', '#6b1622', '#cc2f35'], lince: ['#ffcb3d', '#3b2f10', '#b8860b'],
   leon: ['#ffd152', '#1e2f82', '#3049c4'], lobo: ['#a9c1ee', '#1f2f5a', '#42609f'], fenix: ['#ff8a4a', '#64161c', '#c22b22'], dragon: ['#5be886', '#0e4622', '#1b8d3f'], tiburon: ['#7accfa', '#123c6e', '#2170b5'], oso: ['#eab07a', '#3e2816', '#8a5a2e'],
@@ -994,7 +994,7 @@ function firstCompHTML(nx) {
   const u = upcoming()[0]; if (!u || u.c === 'Liga' || (nx && nx.live) || u.at <= Date.now()) return '';
   if (nx && nx.at != null && nx.at <= u.at) return '';
   const H = teamByIdx(u.h), A = teamByIdx(u.a), mine = t => t.idx === D.myIdx ? 'Tú' : t.owner ? 'Amigo' : 'IA';
-  return stageHTML({ H, A, logo: compLogo(LOGO_OF[u.c] || 'champions', 24), title: `${u.c}, ${esc(u.tag.charAt(0).toLowerCase() + u.tag.slice(1))}`, at: u.at, who: mine,
+  return stageHTML({ H, A, logo: compLogo(LOGO_OF[u.c] || 'champions', 24), title: `${u.c}, ${esc(u.tag.charAt(0).toLowerCase() + u.tag.slice(1)).replace(' · ', ', ')}`, at: u.at, who: mine,
     foot: `<p class="st-n">La ${u.c} no cansa: no gasta forma para la liga.</p><div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button></div>` });
 }
 function upcomingHTML() {
@@ -1555,7 +1555,7 @@ function render() {
 }
 function header() {
   const my = D?.my, cash = my ? D.fin(D.myIdx).cash : null;
-  const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>Temporada ${D.Sx}, jornada ${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)} de ${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
+  const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>Jornada ${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)} de ${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
   const vales = D && D.my ? Object.values((D.my.packs || {}).vale || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0) : 0, nRul = D && D.my && rulState(D.my).freeOk ? 1 : 0;
   const nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
   const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><span class="nv">${NAV[k]}</span><span class="nl">${l}</span>${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
