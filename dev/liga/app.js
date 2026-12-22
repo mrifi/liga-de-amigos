@@ -69,7 +69,9 @@ function clubLight() {
   set('ink2', mixc('#ffffff', de, .16)); set('mute', mixc('#ffffff', de, .34));
   const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = bg;
 }
-const duelo = (H, A) => { const h = clubLuz(H), a = clubLuz(A); return `--h1:${h[0]};--h2:${h[2]};--h3:${h[1]};--a1:${a[0]};--a2:${a[2]};--a3:${a[1]}`; };
+const lejos = (a, b) => Math.hypot(...hx(a).map((v, i) => v - hx(b)[i]));
+const duelo = (H, A) => { const h = clubLuz(H), a = [...clubLuz(A)]; if (lejos(h[0], a[0]) < 95) a[0] = lumc(h[0]) > .75 ? '#8fa3c8' : '#ffffff'; if (lejos(h[2], a[2]) < 70) a[2] = mixc(a[2], '#050818', .55); // dos clubes del mismo color: el de fuera cambia de luz
+  return `--h1:${h[0]};--h2:${h[2]};--h3:${h[1]};--a1:${a[0]};--a2:${a[2]};--a3:${a[1]}`; };
 function crest(t, sz = 40) {
   if (!t) return '';
   if (t.crestImg && /^img\/escudos\/[\w-]+\.webp$/.test(t.crestImg)) return `<img class="crest crest-img" src="${t.crestImg}" width="${sz}" height="${Math.round(sz * 1.12)}" alt="" loading="lazy" decoding="async">`;
@@ -1227,7 +1229,7 @@ function dailyHTML() {
   const alHTML = al.length ? `<ul class="small dl-al">${al.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
   const badge = x => x.k === 'tok' && !x.done ? `<em>+${dailyTok(st)}</em>` : x.k === 'auc' && !x.done ? `<em>${newAuctions()}</em>` : '';
   const tile = x => `<button class="dl-t2 ${x.done ? 'ok' : 'on'}" ${x.done ? 'data-act="toastmsg"' : `data-act="${x.act}"`} data-arg="${x.done ? esc(x.n + ' · ' + x.d) : x.arg}" title="${esc(x.n + ' · ' + x.d)}" aria-label="${esc(x.n)}${x.done ? ', hecho' : ', pendiente'}"><span class="dl-ic">${DL_IMG[x.k] ? `<img src="img/${DL_IMG[x.k]}.webp" alt="" loading="lazy">` : x.ico}${badge(x)}${x.done ? '<i>✓</i>' : ''}</span><span class="dl-lb">${DL_SHORT[x.k] || x.n}</span></button>`;
-  return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag ${left ? '' : 'sus'}">${left ? left + ' pendiente' + (left > 1 ? 's' : '') : 'Todo hecho'}</span></div>
+  return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag ${left ? '' : 'fin'}">${left ? left + ' pendiente' + (left > 1 ? 's' : '') : 'Todo hecho'}</span></div>
     <div class="dl-strip" style="grid-template-columns:repeat(${L.length},minmax(0,1fr))">${L.map(tile).join('')}</div><p class="small mute dl-hint">${left ? 'Toca los iconos que brillan para recogerlos.' : 'Mañana hay más recompensas.'} ${tokDone ? streakTxt(st, true) : ''} <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
 }
 function rulCard() {
