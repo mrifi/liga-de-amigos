@@ -42,16 +42,44 @@ const mgrName = id => S.names[id] || 'Mánager';
 const CRESTS = 'ancla,ambar,toro,aguila,volcan,mareas,triton,montes,cobalto,tormenta,norte,olivo,halcon,acero,faro,lince,leon,lobo,fenix,dragon,tiburon,oso,pantera,rino,corona,torre,cohete,abeja,buho,escorpion,ciervo,cobra'.split(',').map(x => 'img/escudos/' + x + '.webp'); // 32 escudos modernos (Higgsfield, 10 dic 2026)
 // amistosos y «Mejorar táctica»: quitados para los jugadores (10 dic 2026, decisión de Rifi). Solo para pruebas: localStorage 'liga-pruebas' = '1'
 const frOk = () => { try { return localStorage.getItem('liga-pruebas') === '1'; } catch (e) { return false; } };
+/* ---------- luz del club (22 dic 2026): cada uno ve el juego con los colores de su escudo ----------
+   Por escudo: [acento, fondo profundo, color de grada]. Sin escudo elegido salen de los colores de la camiseta. */
+const CLUB_LUZ = { ancla: ['#ffc94d', '#17387a', '#2458b8'], ambar: ['#ffa63d', '#6b2a08', '#d0620f'], toro: ['#ff6b5e', '#6e0f1a', '#c81f2c'], aguila: ['#f2c14e', '#3d2f14', '#a87a1c'], volcan: ['#ff9440', '#63180f', '#d2401a'],
+  mareas: ['#56e3d3', '#0b4c57', '#138a94'], triton: ['#f2cc55', '#0f4a2c', '#1c8247'], montes: ['#ffd04a', '#154489', '#2670cf'], cobalto: ['#6cc0ff', '#10318c', '#1c5be0'], tormenta: ['#c79bff', '#401a7a', '#7c3fd6'],
+  norte: ['#86caff', '#124382', '#2a7fd0'], olivo: ['#c9d86a', '#3c451b', '#76852c'], halcon: ['#ffa35a', '#5e2a10', '#c0561c'], acero: ['#b4c7de', '#2a3b52', '#58718f'], faro: ['#ff7a6b', '#6b1622', '#cc2f35'], lince: ['#ffcb3d', '#3b2f10', '#b8860b'],
+  leon: ['#ffd152', '#1e2f82', '#3049c4'], lobo: ['#a9c1ee', '#1f2f5a', '#42609f'], fenix: ['#ff8a4a', '#64161c', '#c22b22'], dragon: ['#5be886', '#0e4622', '#1b8d3f'], tiburon: ['#7accfa', '#123c6e', '#2170b5'], oso: ['#eab07a', '#3e2816', '#8a5a2e'],
+  pantera: ['#c49cff', '#38196a', '#6d35bd'], rino: ['#ff9a4d', '#5e2911', '#cf5a17'], corona: ['#ffd35e', '#6a1328', '#b31f3f'], torre: ['#9ad2ff', '#174e90', '#2c84d8'], cohete: ['#ffa84d', '#1d3062', '#3a5cad'], abeja: ['#ffd033', '#42310c', '#c08c0a'],
+  buho: ['#7fe0d9', '#10424f', '#1e7a88'], escorpion: ['#ff8a6b', '#602218', '#c0452c'], ciervo: ['#ecc284', '#1f4230', '#3d7a55'], cobra: ['#b4f04f', '#1f4711', '#4a9a1c'] };
+const hx = h => { h = String(h || '#888888').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0); };
+const mixc = (a, b, k) => '#' + hx(a).map((v, i) => Math.round(v + (hx(b)[i] - v) * k).toString(16).padStart(2, '0')).join('');
+const lumc = c => { const [r, g, b] = hx(c).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+function clubLuz(t) {
+  const k = t && t.crestImg && (/escudos\/([\w-]+)\.webp$/.exec(t.crestImg) || [])[1]; if (k && CLUB_LUZ[k]) return CLUB_LUZ[k];
+  const cs = (t && t.colors) || ['#3b5bdb', '#ffffff'], sat = c => { const v = hx(c); return Math.max(...v) - Math.min(...v); }, main = sat(cs[0]) < 60 && sat(cs[1]) > 60 ? cs[1] : cs[0], base = sat(main) < 25 ? '#4a6296' : main;
+  let ac = base, de = base; for (let i = 0; i < 9 && lumc(ac) < .4; i++) ac = mixc(ac, '#ffffff', .14); for (let i = 0; i < 12 && lumc(de) > .05; i++) de = mixc(de, '#050818', .16);
+  return [ac, de, lumc(base) > .3 ? mixc(base, '#050818', .3) : base];
+}
+let luzKey = '';
+addEventListener('scroll', () => document.body.classList.toggle('bajo', scrollY > 40), { passive: true });
+function clubLight() {
+  const [ac, de, mid] = D && D.my ? clubLuz(D.my) : ['#ffc94d', '#1c2f7a', '#3557c9'], key = ac + de; if (key === luzKey) return; luzKey = key;
+  const bg = mixc(de, '#060914', .62), R = document.documentElement.style, set = (k, v) => R.setProperty('--' + k, v);
+  set('club', ac); set('club-rgb', hx(ac).join(',')); set('club-ink', mixc(de, '#04060e', .6)); set('deep', de); set('mid', mid); set('bg', bg); set('bg-rgb', hx(bg).join(','));
+  set('well', mixc(bg, '#000208', .42)); set('surface', mixc(bg, de, .42)); set('surface2', mixc(bg, de, .74)); set('surface3', mixc(de, '#ffffff', .1)); set('line3', mixc(de, '#ffffff', .22));
+  set('ink2', mixc('#ffffff', de, .16)); set('mute', mixc('#ffffff', de, .34));
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = bg;
+}
+const duelo = (H, A) => { const h = clubLuz(H), a = clubLuz(A); return `--h1:${h[0]};--h2:${h[2]};--h3:${h[1]};--a1:${a[0]};--a2:${a[2]};--a3:${a[1]}`; };
 function crest(t, sz = 40) {
   if (!t) return '';
   if (t.crestImg && /^img\/escudos\/[\w-]+\.webp$/.test(t.crestImg)) return `<img class="crest crest-img" src="${t.crestImg}" width="${sz}" height="${Math.round(sz * 1.12)}" alt="" loading="lazy" decoding="async">`;
   const [a, b] = t.colors || ['#888', '#fff'], cid = 'c' + t.id + sz;
-  const txt = sz >= 34 ? `<text x="20" y="29" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="11" fill="${b}" stroke="${a}" stroke-width="2.5" paint-order="stroke">${esc(t.short || '')}</text>` : '';
+  const txt = sz >= 34 ? `<text x="20" y="29" text-anchor="middle" font-family="LigaEstrecha,sans-serif" font-size="11" fill="${b}" stroke="${a}" stroke-width="2.5" paint-order="stroke">${esc(t.short || '')}</text>` : '';
   return `<svg class="crest" width="${sz}" height="${Math.round(sz * 1.12)}" viewBox="0 0 40 45" aria-hidden="true"><defs><clipPath id="${cid}"><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z"/></clipPath></defs><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z" fill="${a}"/><g clip-path="url(#${cid})"><path d="M27 0H35L13 46H5Z" fill="${b}" opacity=".85"/></g><path d="M20 2L37 7V22C37 33 29 40 20 43C11 40 3 33 3 22V7Z" fill="none" stroke="${b === '#ffffff' && a === '#ffffff' ? '#ccc' : b}" stroke-width="2"/>${txt}</svg>`;
 }
 function shirt(c1, c2, txt, sz = 34) {
   const stroke = c1.toLowerCase() === '#ffffff' && c2.toLowerCase() === '#ffffff' ? '#aab' : c2;
-  return `<svg class="shirt" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><path d="M13 3.5 4 8.5l3.2 8.3 4-2V37h17.6V14.8l4 2L36 8.5l-9-5c-1 3-3.8 5-7 5s-6-2-7-5z" fill="${c1}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 3.5c1 3 3.8 5 7 5s6-2 7-5" fill="none" stroke="${stroke}" stroke-width="2.2"/>${txt !== '' ? `<text x="20" y="27.5" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="14" fill="${c2}" stroke="${c1}" stroke-width="2.4" paint-order="stroke">${txt}</text>` : ''}</svg>`;
+  return `<svg class="shirt" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><path d="M13 3.5 4 8.5l3.2 8.3 4-2V37h17.6V14.8l4 2L36 8.5l-9-5c-1 3-3.8 5-7 5s-6-2-7-5z" fill="${c1}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/><path d="M26 9.5c1.6 9 1.4 18.500 .6 27H28.800V14.800l4 2L36 8.500l-9-5-.7 1.600z" fill="#000" opacity=".16"/><path d="M12.600 6 5.600 9.500l2.300 5.300 3.600-1.800V36h2.300z" fill="#fff" opacity=".2"/><path d="M13 3.5c1 3 3.8 5 7 5s6-2 7-5" fill="none" stroke="${stroke}" stroke-width="2.2"/>${txt !== '' ? `<text x="20" y="27.5" text-anchor="middle" font-family="LigaEstrecha,Arial Narrow,sans-serif" font-size="14" fill="${c2}" stroke="${c1}" stroke-width="2.4" paint-order="stroke">${txt}</text>` : ''}</svg>`;
 }
 function stars(o) {
   const v = Math.max(.5, Math.min(5, Math.round((o - 52) / 8 * 2) / 2)); let h = '';
@@ -851,7 +879,7 @@ function sumHTML(opts) {
   const st = m.st, bar = (lab, a, b, pct) => { const t = (a + b) || 1, l = pct ? a : Math.round(100 * a / t); return `<div class="sm-st"><b>${a}${pct ? '%' : ''}</b><span>${lab}<i><u style="width:${l}%"></u></i></span><b>${b}${pct ? '%' : ''}</b></div>`; };
   const mvp = m.mvp, rt = mvp && m.rat ? m.rat[mvp] : null, mvpT = mvp ? (Object.keys((m.min || [{}, {}])[1] || {}).includes(mvp) ? A : H) : null;
   const mo = sumMoments(m), jd = c.kind === 'league' ? jdjList(doc.season).find(x => x.md === doc.md) : null;
-  return `<div class="sm-box"><div class="sm-top">${c.logo ? compLogo(c.logo, 30) : ''}<span>${esc(c.label || '')}</span><small>${doc && doc.at ? fmtKick(doc.at) : ''}</small></div>
+  return `<div class="sm-box" style="${duelo(H, A)}"><span class="st-bg" aria-hidden="true"></span><div class="sm-top">${c.logo ? compLogo(c.logo, 30) : ''}<span>${esc(c.label || '')}</span><small>${doc && doc.at ? fmtKick(doc.at) : ''}</small></div>
   <div class="sm-sc"><div class="sm-t">${crest(H, 52)}<b>${esc(H.name)}</b></div><div class="sm-r"><b>${m.hg}-${m.ag}</b>${pens ? `<small>pen. ${pens[0]}-${pens[1]}</small>` : ''}${agg ? `<small>global ${m.hg + agg[0]}-${m.ag + agg[1]}</small>` : ''}</div><div class="sm-t">${crest(A, 52)}<b>${esc(A.name)}</b></div></div>
   ${goals.length || reds.length ? `<div class="sm-gl"><ul>${gl(0)}</ul><ul class="a">${gl(1)}</ul></div>` : '<p class="small mute sm-c">Sin goles</p>'}
   ${st ? `<div class="sm-sts">${bar('Posesión', st.pos[0], st.pos[1], 1)}${bar('Tiros', st.sh[0], st.sh[1])}${bar('A puerta', st.ot[0], st.ot[1])}${st.cor ? bar('Córners', st.cor[0], st.cor[1]) : ''}</div>` : ''}
@@ -966,10 +994,8 @@ function firstCompHTML(nx) {
   const u = upcoming()[0]; if (!u || u.c === 'Liga' || (nx && nx.live) || u.at <= Date.now()) return '';
   if (nx && nx.at != null && nx.at <= u.at) return '';
   const H = teamByIdx(u.h), A = teamByIdx(u.a), mine = t => t.idx === D.myIdx ? 'Tú' : t.owner ? 'Amigo' : 'IA';
-  return `<section class="panel firstc"><div class="ph"><h3>${compLogo(LOGO_OF[u.c] || 'champions', 28)} Tu próximo partido: ${u.c}</h3><span class="tag">${esc(u.tag)}</span></div>
-    <div class="fc-row"><span class="fc-t">${crest(H, 44)}<b>${esc(H.name)}</b><small>${mine(H)}</small></span><span class="fc-m"><b data-cd="${u.at}">${cdText(u.at)}</b><small>${fmtKick(u.at)}</small></span><span class="fc-t">${crest(A, 44)}<b>${esc(A.name)}</b><small>${mine(A)}</small></span></div>
-    <p class="small mute" style="margin:8px 0 0">Juega con tu alineación y tu táctica de siempre. La ${u.c} no cansa: no gasta forma para la liga.</p>
-    <div class="acts" style="margin-top:10px"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button></div></section>`;
+  return stageHTML({ H, A, logo: compLogo(LOGO_OF[u.c] || 'champions', 24), title: `${u.c}, ${esc(u.tag.charAt(0).toLowerCase() + u.tag.slice(1))}`, at: u.at, who: mine,
+    foot: `<p class="st-n">La ${u.c} no cansa: no gasta forma para la liga.</p><div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button></div>` });
 }
 function upcomingHTML() {
   const up = upcoming(); if (!up.length) return '';
@@ -1194,12 +1220,13 @@ function dailyList(t) {
   ];
 }
 const DL_SHORT = { roja: 'Roja', pen: 'Penaltis', tok: 'Token', kit: 'Botiquín', pack: 'Bronce', packp: 'Plata', rul: 'Ruleta', train: 'Entreno', lin: 'Once', auc: 'Subastas' };
+const DL_IMG = { lin: 'ui/pizarra', auc: 'ui/mazo', tok: 'ruleta/r5', kit: 'ruleta/r8', pack: 'ui/sobre-bronce', packp: 'ui/sobre-plata', rul: 'ruleta/r2', train: 'ruleta/r9', pen: 'ui/diana', roja: 'roja/roja' };
 // «Tu día»: una tira de iconos; los pendientes brillan y se recogen con un toque, los hechos quedan marcados
 function dailyHTML() {
   const L = dailyList(D.my), left = L.filter(x => !x.done).length, al = alertsList(), st = streakNow(D.my), tokDone = (D.my.daily || {}).d === today();
   const alHTML = al.length ? `<ul class="small dl-al">${al.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
   const badge = x => x.k === 'tok' && !x.done ? `<em>+${dailyTok(st)}</em>` : x.k === 'auc' && !x.done ? `<em>${newAuctions()}</em>` : '';
-  const tile = x => `<button class="dl-t2 ${x.done ? 'ok' : 'on'}" ${x.done ? 'data-act="toastmsg"' : `data-act="${x.act}"`} data-arg="${x.done ? esc(x.n + ' · ' + x.d) : x.arg}" title="${esc(x.n + ' · ' + x.d)}" aria-label="${esc(x.n)}${x.done ? ', hecho' : ', pendiente'}"><span class="dl-ic">${x.ico}${badge(x)}${x.done ? '<i>✓</i>' : ''}</span><span class="dl-lb">${DL_SHORT[x.k] || x.n}</span></button>`;
+  const tile = x => `<button class="dl-t2 ${x.done ? 'ok' : 'on'}" ${x.done ? 'data-act="toastmsg"' : `data-act="${x.act}"`} data-arg="${x.done ? esc(x.n + ' · ' + x.d) : x.arg}" title="${esc(x.n + ' · ' + x.d)}" aria-label="${esc(x.n)}${x.done ? ', hecho' : ', pendiente'}"><span class="dl-ic">${DL_IMG[x.k] ? `<img src="img/${DL_IMG[x.k]}.webp" alt="" loading="lazy">` : x.ico}${badge(x)}${x.done ? '<i>✓</i>' : ''}</span><span class="dl-lb">${DL_SHORT[x.k] || x.n}</span></button>`;
   return `<section class="panel daily"><div class="ph"><h3>Tu día</h3><span class="tag ${left ? '' : 'sus'}">${left ? left + ' pendiente' + (left > 1 ? 's' : '') : 'Todo hecho'}</span></div>
     <div class="dl-strip" style="grid-template-columns:repeat(${L.length},minmax(0,1fr))">${L.map(tile).join('')}</div><p class="small mute dl-hint">${left ? 'Toca los iconos que brillan para recogerlos.' : 'Mañana hay más recompensas.'} ${tokDone ? streakTxt(st, true) : ''} <button class="linkb" data-act="help">¿Qué es cada cosa?</button></p>${alHTML}</section>`;
 }
@@ -1518,7 +1545,8 @@ async function auctionMine(pid, mins = 30) {
 /* ---------- render ---------- */
 function render() {
   const app = $('#app'), act = document.activeElement, aid = act?.id, val = act && act.tagName === 'INPUT' ? act.value : null; let sel = null; try { sel = act && act.tagName === 'INPUT' && act.type === 'text' ? [act.selectionStart, act.selectionEnd] : null; } catch (e) {}
-  document.body.dataset.bg = bgFor();
+  document.body.dataset.bg = bgFor(); document.body.dataset.view = D && D.my ? S.view : ''; clubLight();
+  if (D && D.my && S.view === 'inicio' && !S.luces) { S.luces = 1; document.body.classList.add('luces'); setTimeout(() => document.body.classList.remove('luces'), 1900); }
   app.innerHTML = header() + '<main>' + body() + '</main>' + modal();
   if (aid) { const el = document.getElementById(aid); if (el) { if (val != null && el.tagName === 'INPUT') el.value = val; el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   const sb = document.querySelector('main .sub [aria-pressed=true]'); if (sb && sb.parentElement.scrollWidth > sb.parentElement.clientWidth) { const P = sb.parentElement; P.scrollLeft = Math.max(0, sb.offsetLeft - (P.clientWidth - sb.offsetWidth) / 2); }
@@ -1527,10 +1555,10 @@ function render() {
 }
 function header() {
   const my = D?.my, cash = my ? D.fin(D.myIdx).cash : null;
-  const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>${esc(S.cfg.name)} · T${D.Sx} · J${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)}/${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
+  const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>Temporada ${D.Sx}, jornada ${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)} de ${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
   const vales = D && D.my ? Object.values((D.my.packs || {}).vale || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0) : 0, nRul = D && D.my && rulState(D.my).freeOk ? 1 : 0;
   const nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
-  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
+  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><span class="nv">${NAV[k]}</span><span class="nl">${l}</span>${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
   const upd = S.newVer ? `<div class="updbar" role="status"><span>🔄 Hay una versión nueva del juego.</span><button class="btn y sm" data-act="appupd">Actualizar</button></div>` : '';
   return `${upd}<header class="top"><div class="row"><div class="club">${title}</div>${cash != null ? `<button class="tokchip" data-act="go" data-arg="club:tok" aria-label="Tokens: ${D.tok(D.myIdx)}">${IC.gem}${D.tok(D.myIdx)}</button><div class="cash ${cash < 0 ? 'neg' : ''}" aria-label="Caja">${IC.coin}${money(cash)}</div>` : ''}</div>${tabs}</header>`;
 }
@@ -1645,8 +1673,8 @@ function alertsList() {
 const KIT_DAY = { forma: 2, cura: 1 }, KIT_MAX = { forma: 10, cura: 5 };
 function kitHTML(t) {
   const it = t.items || {}, got = t.botiq === today();
-  return `<div class="kit"><span class="kc"><b>⚡ ${it.forma || 0}</b><small>Bonos de forma</small></span><span class="kc"><b>✚ ${it.cura || 0}</b><small>Curaciones</small></span><span class="kc"><b>🏋 ${it.entreno || 0}</b><small>Entrenos extra</small></span></div>
-    ${got ? `<p class="small mute" style="margin:6px 0 0">Regalo de hoy recogido. Mañana: +${KIT_DAY.forma} ⚡ y +${KIT_DAY.cura} ✚.</p>` : `<button class="btn y" style="width:100%;margin-top:8px" data-act="botiq">🎁 Recoger el regalo de hoy: +${KIT_DAY.forma} ⚡ y +${KIT_DAY.cura} ✚</button>`}`;
+  return `<div class="kit"><span class="kc"><img src="img/ruleta/r7.webp" alt=""><b>${it.forma || 0}</b><small>Bonos de forma</small></span><span class="kc"><img src="img/ruleta/r8.webp" alt=""><b>${it.cura || 0}</b><small>Curaciones</small></span><span class="kc"><img src="img/ruleta/r9.webp" alt=""><b>${it.entreno || 0}</b><small>Entrenos extra</small></span></div>
+    ${got ? `<p class="small mute" style="margin:6px 0 0">Regalo de hoy recogido. Mañana: +${KIT_DAY.forma} ⚡ y +${KIT_DAY.cura} ✚.</p>` : `<button class="btn y" style="width:100%;margin-top:8px" data-act="botiq">Recoger el regalo: +${KIT_DAY.forma} bonos y +${KIT_DAY.cura} curación</button>`}`;
 }
 function prepHTML(nx) {
   const t = D.my; if (!t) return '';
@@ -1760,20 +1788,25 @@ const helpHTML = () => `<h2>¿Qué es cada cosa?</h2><div class="help">${HELP.ma
 function nextBoard(nx) {
   const H = teamByIdx(nx.h), A = teamByIdx(nx.a);
   const st = [H, A].map(t => { const ctx = D.ctx(t); return E.lineStrength(E.resolveLineup(t, ctx), ctx); });
-  const rowsC = [['ATA', 'A'], ['MED', 'M'], ['DEF', 'D'], ['POR', 'G']].map(([l, k]) => { const a = st[0][k], b = st[1][k], mx = Math.max(a, b, 1); return `<div class="cmp"><span class="n">${Math.round(a)}</span><span class="bar r"><i style="width:${a / mx * 100}%"></i></span><span class="l">${l}</span><span class="bar"><i style="width:${b / mx * 100}%"></i></span><span class="n">${Math.round(b)}</span></div>`; }).join('');
-  const who = t => t.owner ? (t.owner === S.me ? 'Tú' : esc(mgrName(t.owner))) + (t.owner !== S.me ? ' ' + rivChip(+t.id.slice(1), nx.at) : '') : 'IA';
-  const derby = H.owner && A.owner;
-  return `<section class="hero"><div class="meta"><span class="hm">${compLogo('liga', 26)}Jornada ${nx.md} de ${D.total}${derby ? ' <b class="derby">Derbi</b>' : ''}</span><span>${fmtKick(nx.at)} · <b data-cd="${nx.at}">${cdText(nx.at)}</b></span></div>
-  <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b><small>${who(H)}</small></div><div class="score">VS<small>${new Date(nx.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b><small>${who(A)}</small></div></div>
-  ${rowsC}<div class="acts"><button class="btn y" data-act="go" data-arg="equipo:xi">Alineación</button>${frOk() ? '<button class="btn" data-act="tacopt">🎯 Mejorar táctica</button>' : ''}${frOk() ? '<button class="btn ghost" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
+  const rowsC = [['Ataque', 'A'], ['Medio', 'M'], ['Defensa', 'D'], ['Portería', 'G']].map(([l, k]) => { const a = st[0][k], b = st[1][k], w = Math.max(18, Math.min(82, 50 + (a - b) * 1.6)); return `<div class="cmp"><span class="n ${a >= b ? 'up' : ''}">${Math.round(a)}</span><span class="l">${l}</span><span class="n r ${b >= a ? 'up' : ''}">${Math.round(b)}</span><span class="duo" style="--w:${w.toFixed(1)}%"><i></i><i></i></span></div>`; }).join('');
+  const derby = H.owner && A.owner, u = upcoming()[0], second = u && u.c !== 'Liga' && u.at > Date.now() && u.at < nx.at;
+  return stageHTML({ H, A, logo: compLogo('liga', 24), title: `Jornada ${nx.md} de ${D.total}`, derby, at: nx.at, who: t => t.owner ? (t.owner === S.me ? 'Tú' : esc(mgrName(t.owner))) + (t.owner !== S.me ? ' ' + rivChip(+t.id.slice(1), nx.at) : '') : 'IA', second,
+    foot: `<div class="cmps">${rowsC}</div><div class="acts"><button class="btn ${second ? 'ghost' : 'y'}" data-act="go" data-arg="equipo:xi">Alineación</button>${frOk() ? '<button class="btn" data-act="tacopt">🎯 Mejorar táctica</button>' : ''}${frOk() ? '<button class="btn ghost" data-act="friendly">Amistoso</button>' : ''}</div>` });
+}
+// escenario del partido: la grada partida en dos con el color de cada club; la hora o el marcador en el centro
+function stageHTML({ H, A, logo, title, derby, at, who, second, foot, mid, live }) {
+  const hm = at ? new Date(at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '', long = t => t.name.length > 13 ? ' lg' : '';
+  return `<section class="hero stage${second ? ' second' : ''}" style="${duelo(H, A)}"><span class="st-bg" aria-hidden="true"></span><span class="st-fx" aria-hidden="true"><i></i><i></i></span>
+  <div class="meta"><span class="hm">${logo || ''}${title}${derby ? ' <b class="derby">Derbi</b>' : ''}</span>${live || `<span>${esc(cap1(fmtKick(at).replace(/,?\s*\d{1,2}:\d{2}$/, '')))}</span>`}</div>
+  <div class="vs"><div class="t">${crest(H, second ? 68 : 104)}<b class="${long(H)}">${esc(H.name)}</b><small>${who(H)}</small></div><div class="t">${crest(A, second ? 68 : 104)}<b class="${long(A)}">${esc(A.name)}</b><small>${who(A)}</small></div></div>
+  <div class="st-t">${mid || `<b>${hm}</b><span data-cd="${at}">${cdText(at)}</span>`}</div>${foot || ''}</section>`;
 }
 function liveBoard(doc, m) {
   const k = doc.m.indexOf(m), mn = liveMinute(doc), [hg, ag] = scoreAt(m, mn), H = teamByIdx(m.h), A = teamByIdx(m.a);
   const evs = m.ev.filter(e => e.m <= mn && ['gol', 'ama', 'roja', 'les'].includes(e.t)).slice(-4).reverse();
-  return `<section class="hero"><div class="meta"><span class="live"><i></i> EN DIRECTO</span><span>Jornada ${doc.md}</span></div>
-  <div class="vs"><div class="t">${crest(H, 74)}<b>${esc(H.name)}</b>${H.owner && H.owner !== S.me ? `<small>${rivChip(m.h)}</small>` : ''}</div><div class="score">${hg}-${ag}<small>${Math.min(mn, 90)}${mn > 90 ? '+' + (mn - 90) : ''}'</small></div><div class="t">${crest(A, 74)}<b>${esc(A.name)}</b>${A.owner && A.owner !== S.me ? `<small>${rivChip(m.a)}</small>` : ''}</div></div>
-  <ul class="evs">${evs.map(e => evLi(e, m)).join('')}</ul>
-  <div class="acts"><button class="btn y" data-act="match" data-arg="${doc.season}-${doc.md}-${k}">${IC.play}Ver en directo y dirigir</button>${frOk() ? '<button class="btn" data-act="friendly">Amistoso</button>' : ''}</div></section>`;
+  return stageHTML({ H, A, logo: compLogo('liga', 24), title: 'Jornada ' + doc.md, live: '<span class="live"><i></i> En directo</span>', who: t => t.owner && t.owner !== S.me ? rivChip(+t.id.slice(1)) : t.owner ? 'Tú' : 'IA',
+    mid: `<b>${hg}-${ag}</b><span>Minuto ${Math.min(mn, 90)}${mn > 90 ? '+' + (mn - 90) : ''}</span>`,
+    foot: `<ul class="evs">${evs.map(e => evLi(e, m)).join('')}</ul><div class="acts"><button class="btn y" data-act="match" data-arg="${doc.season}-${doc.md}-${k}">${IC.play}Ver en directo y dirigir</button>${frOk() ? '<button class="btn" data-act="friendly">Amistoso</button>' : ''}</div>` });
 }
 function evLi(e, m) {
   const t = teamByIdx(e.s ? m.a : m.h), p = E.player(e.p);
@@ -1864,7 +1897,7 @@ function lineupView() {
   const L = ensureLin(), t = D.my, slots = E.FORMS[L.form], co = E.COORD[L.form], ctx = D.ctx(t);
   const str = E.lineStrength({ form: L.form, xi: L.xi }, ctx);
   const nx = myNext();
-  const toks = L.xi.map((id, i) => tokHTML(id, slots[i], 'xi', i, `left:${co[i][0]}%;top:${co[i][1]}%`)).join('');
+  const toks = L.xi.map((id, i) => tokHTML(id, slots[i], 'xi', i, pvStyle(co[i][0], co[i][1]))).join('');
   const bench = [...Array(7)].map((_, i) => tokHTML(L.bench[i] || null, '', 'bench', i, '')).join('');
   const inL = new Set([...L.xi, ...L.bench].filter(Boolean)), resIds = t.squad.filter(id => !inL.has(id)).sort((a, b) => 'GDMA'.indexOf(lineOf(E.player(a).pos)) - 'GDMA'.indexOf(lineOf(E.player(b).pos)) || ovrOf(b, t) - ovrOf(a, t));
   const res = resIds.map(id => tokHTML(id, '', 'res', t.squad.indexOf(id), '')).join('');
@@ -1898,7 +1931,15 @@ function presetsHTML(form, tac) {
   return `<div class="grp">Tácticas guardadas <span class="mute small">· un toque para ponerla, 💾 para guardar la actual</span></div><div class="presets">${PRESET_N.map((n, i) => { const p = ps[i];
     return `<div class="pre ${presetSame(p, form, tac) ? 'on' : ''}">${p ? `<button class="pre-b" data-act="preset" data-arg="${i}"><b>${n}</b><span>${esc(presetTxt(p))}</span></button>` : `<span class="pre-b empty"><b>${n}</b><span>Vacía</span></span>`}<button class="pre-s" data-act="presetsave" data-arg="${i}" title="Guardar la táctica actual en ${n}" aria-label="Guardar la táctica actual en ${n}">💾</button></div>`; }).join('')}</div>`;
 }
-function pitchLines() { return `<svg class="lines" viewBox="0 0 68 88" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#ffffff8c" stroke-width=".5"><rect x="2" y="2" width="64" height="84"/><line x1="2" y1="44" x2="66" y2="44"/><circle cx="34" cy="44" r="7"/><rect x="16" y="2" width="36" height="13"/><rect x="25" y="2" width="18" height="5"/><rect x="16" y="73" width="36" height="13"/><rect x="25" y="81" width="18" height="5"/></g></svg>`; }
+// campo en perspectiva: mismas coordenadas de siempre (0-100), proyectadas; el fondo (arriba) queda más estrecho y más junto
+const PV = (x, y) => { const v = y / 100, d = .8 * v / (1 - .2 * v); return [50 + (x - 50) * (.74 + .26 * d), 6 + 91 * d, .86 + .16 * d]; };
+const pvStyle = (x, y) => { const [a, b, k] = PV(x, y); return `left:${a.toFixed(1)}%;top:${b.toFixed(1)}%;--k:${k.toFixed(3)}`; };
+function pitchLines() {
+  const P = (x, y) => { const [a, b] = PV(x, y); return (a * .68).toFixed(2) + ' ' + (b * .88).toFixed(2); }, poly = (...q) => 'M' + q.map(([x, y]) => P(x, y)).join('L') + 'Z';
+  let g = ''; for (let i = 0; i < 10; i += 2) g += `<path d="${poly([-4, i * 10], [104, i * 10], [104, i * 10 + 10], [-4, i * 10 + 10])}" fill="#fff" opacity=".055"/>`;
+  const arc = (cx, cy, rx, ry, a0, a1) => { let d = ''; for (let k = 0; k <= 28; k++) { const a = (a0 + (a1 - a0) * k / 28) * Math.PI / 180; d += (k ? 'L' : 'M') + P(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); } return d; };
+  return `<svg class="lines pv" viewBox="0 0 68 88" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="pvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c7a48"/><stop offset="1" stop-color="#2fa45c"/></linearGradient></defs><path d="${poly([-4, -3], [104, -3], [104, 104], [-4, 104])}" fill="url(#pvg)"/>${g}<g class="ln" fill="none" stroke-width=".42"><path d="${poly([0, 0], [100, 0], [100, 100], [0, 100])}"/><path d="M${P(0, 50)}L${P(100, 50)}"/><path d="${arc(50, 50, 13, 9, 0, 360)}"/><path d="${poly([21, 0], [79, 0], [79, 15], [21, 15])}"/><path d="${poly([36, 0], [64, 0], [64, 5.500], [36, 5.500])}"/><path d="${arc(50, 11, 13, 9, 27, 153)}"/><path d="${poly([21, 100], [79, 100], [79, 85], [21, 85])}"/><path d="${poly([36, 100], [64, 100], [64, 94.500], [36, 94.500])}"/><path d="${arc(50, 89, 13, 9, 207, 333)}"/></g></svg>`;
+}
 function pickerHTML(L) {
   if (!S.sel || S.sel.k === 'res') return `<h3>Plantilla</h3><p class="mute">También puedes elegir un puesto del campo o del banquillo y escoger aquí, ordenado por rendimiento en ese puesto.</p>${squadList(D.my, null)}`;
   const pos = S.sel.k === 'xi' ? E.FORMS[L.form][S.sel.i] : null, ctx = D.ctx(D.my);
@@ -2076,7 +2117,7 @@ function leagueView() {
     const md = S.mdSel = S.mdSel || Math.min(D.total, Math.max(1, D.live.length ? D.live[0].md : D.revealed.length + (D.done ? 0 : 1)));
     const doc = D.cur.find(d => d.md === md);
     const list = doc ? doc.m.map((m, k) => matchRow(m, doc, k)).join('') : D.fx[md - 1].map(([h, a]) => matchRow({ h, a, ev: [] }, null, 0)).join('');
-    html += upcomingHTML() + `<section class="panel"><div class="ph"><button class="btn sm ghost" data-act="md" data-arg="${md - 1}" ${md <= 1 ? 'disabled' : ''} aria-label="Jornada anterior">‹</button><h3>Jornada ${md} · ${fmtKick(doc ? doc.at : kickAt(md))}</h3><button class="btn sm ghost" data-act="md" data-arg="${md + 1}" ${md >= D.total ? 'disabled' : ''} aria-label="Jornada siguiente">›</button></div>${list}</section>`;
+    html += upcomingHTML() + `<section class="panel"><div class="ph mdnav"><button class="btn sm ghost" data-act="md" data-arg="${md - 1}" ${md <= 1 ? 'disabled' : ''} aria-label="Jornada anterior">‹</button><h3>Jornada ${md}<small>${fmtKick(doc ? doc.at : kickAt(md))}</small></h3><button class="btn sm ghost" data-act="md" data-arg="${md + 1}" ${md >= D.total ? 'disabled' : ''} aria-label="Jornada siguiente">›</button></div>${list}</section>`;
   } else if (S.lsub === 'goles') { html += golesView();
   } else if (S.lsub === 'premios') { html += premiosView();
   } else if (S.lsub === 'golesOld') {
@@ -2092,7 +2133,7 @@ function leagueView() {
     html += prensaHTML() + muroHTML(50);
   } else if (S.lsub === 'clubes') {
     html += `<section class="panel"><div class="teams">${D.teams.map(t => { const avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length); return `<div class="tm">${crest(t, 40)}<div><b>${esc(t.name)}</b><div class="small mute">${t.owner ? esc(t.owner === S.me ? 'Tú' : mgrName(t.owner)) : 'IA'} · media ${avg}</div></div><button class="btn sm ghost" data-act="seeteam" data-arg="${t.id}">Ver</button></div>`; }).join('')}</div></section>`;
-  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n, D.Sx))} al campeón a ${money(E.prize(D.n - 1, D.n, D.Sx))} al último.</p><div class="tb-links"><button class="btn sm ghost" data-act="lsub" data-arg="goles">⚽ Goleadores</button><button class="btn sm ghost" data-act="lsub" data-arg="premios">🏆 Premios</button></div></section>`;
+  } else html += `<section class="panel"><div class="comph">${compLogo('liga', 56)}<div><h3>${esc(S.cfg.name)}</h3><small class="mute">Temporada ${D.Sx} · jornada ${Math.min(D.revealed.length, D.total)} de ${D.total}</small></div></div>${tableHTML(D.table, false)}<p class="small mute" style="margin-top:10px">Premio final: de ${money(E.prize(0, D.n, D.Sx))} al campeón a ${money(E.prize(D.n - 1, D.n, D.Sx))} al último.</p><div class="tb-links"><button class="btn sm ghost" data-act="lsub" data-arg="goles">Goleadores</button><button class="btn sm ghost" data-act="lsub" data-arg="premios">Premios</button></div></section>`;
   return html;
 }
 
@@ -2581,7 +2622,7 @@ function openTacPanel(info, mg, okey) {
     if (st.form !== onForm && E.FORMS[st.form]) { const sl = E.FORMS[st.form], co = E.COORD[st.form], done = new Set();
       sl.map((pos, i) => ({ pos, i })).sort((a, b) => (a.pos === 'POR' ? -1 : b.pos === 'POR' ? 1 : 0)).forEach(({ pos, i }) => { let b = null, bv = -1; for (const p of field) { if (done.has(p)) continue; const pl = E.player(p.id), v = ovrOf(p.id, t) * E.fitP(pl, pos); if (v > bv) { bv = v; b = p; } } if (b) { done.add(b); b.pos = pos; b.x = co[i][0]; b.y = co[i][1]; } }); }
     const selP = field.find(p => p.id === st.sel), swpP = field.find(p => p.id === st.swp), bench = info.bench.filter(id => !ins.has(id));
-    const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', `left:${(7 + p.x * .86).toFixed(1)}%;top:${(5 + p.y * .88).toFixed(1)}%`, p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
+    const toks = field.map(p => tokB({ ...p, badge: p.badge || (p.inj ? { c: 'inj', t: '✚' } : p.ama ? { c: 'ama', t: '' } : null) }, '', pvStyle(p.x, p.y), p.badge && p.badge.c === 'pend' ? 'pend' : 'xi')).join('');
     const btoks = bench.map(id => { const pl = E.player(id); return tokB({ id, pos: '', min0: info.mnow }, selP ? fitClass(id, selP.pos) : '', '', 'bn'); }).join('') || '<p class="small mute" style="margin:8px">No te quedan suplentes.</p>';
     const bp = st.bsel && E.player(st.bsel), sp = selP && E.player(selP.id);
     const fitTxt = selP && st.bsel ? (() => { const f = E.fitP(bp, selP.pos); return f >= .99 ? '<span class="tfit ok">Juega en su puesto</span>' : f >= .84 ? '<span class="tfit mid">Puesto parecido</span>' : '<span class="tfit bad">Fuera de su puesto</span>'; })() : '';
@@ -2659,7 +2700,7 @@ function openViewer(opts) {
   const stad = opts.H ? E.stLvl(opts.H) : 3, f0 = opts.match && opts.match.fin && opts.match.fin[0], fill = f0 && f0.att ? f0.att / E.STADIUM[stad].cap : .6;
   // el partido se ve en 2D (el 3D del visor y el Palco VIP se quitaron el 10 dic 2026; la tanda de penaltis sigue en 3D)
   const dors = Object.assign({}, ...[opts.H, opts.A].filter(t => t && t.squad).map(t => dorsals(t)));
-  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, dors, view: '2d', crest, esc, league: S.cfg.name }); VW.el = ov; if (opts.after) opts.after(VW);
+  VW = window.MV.mount(ov.querySelector('.mvroot'), { stad, fill, ...opts, dors, duelo: opts.H && opts.A ? duelo(opts.H, opts.A) : '', view: '2d', crest, esc, league: S.cfg.name }); VW.el = ov; if (opts.after) opts.after(VW);
   ov.addEventListener('keydown', e => trapTab(e, ov)); ov.querySelector('.mvx').focus();
 }
 function closeViewer(silent) { closePalco(); if (!VW) return; VW.destroy(); VW.el.remove(); VW = null; document.body.style.overflow = ''; if (silent === true) return; render(); const back = opener && opener.id ? document.getElementById(opener.id) : null; (back || document.querySelector('nav.tabs [aria-current=true]'))?.focus(); }
@@ -3015,8 +3056,8 @@ function miniCard() {
   const ev = evWeek(), evOk = ev.list.filter(x => x.ok).length, evPend = ev.list.filter(x => x.ok && !x.claimed).length;
   const tile = (k, ico, n, d, hot) => `<button class="mg-t ${hot ? 'on' : ''}" data-act="mini" data-arg="${k}"><span class="mg-i">${ico}</span><b>${n}</b><small>${d}</small></button>`;
   return `<section class="panel mini-card"><div class="ph"><h3>Minijuegos</h3></div><div class="mg-grid">
-    ${tile('pen', '🥅', 'Penaltis', r ? (r.k.length >= 5 ? 'Hoy: ' + r.g + ' de 5' : 'Te quedan ' + (5 - r.k.length) + ' tiros') : '5 tiros hoy', !r || r.k.length < 5)}
-    ${tile('evento', '🏁', 'Evento', evOk + ' de 3 objetivos', evPend > 0)}</div>${rojaBan()}</section>`;
+    ${tile('pen', '<img src="img/ui/diana.webp" alt="">', 'Penaltis', r ? (r.k.length >= 5 ? 'Hoy: ' + r.g + ' de 5' : 'Te quedan ' + (5 - r.k.length) + ' tiros') : '5 tiros hoy', !r || r.k.length < 5)}
+    ${tile('evento', '<img src="img/ui/calendario.webp" alt="">', 'Evento', evOk + ' de 3 objetivos', evPend > 0)}</div>${rojaBan()}</section>`;
 }
 function rojaBan() {
   const r = rojaToday(D.my), run = r.run, day = rojaIsDay(), live = run && (run.st === 'play' || run.st === 'red');
@@ -3024,9 +3065,9 @@ function rojaBan() {
   return `<button class="rj-ban ${day || live ? 'on' : ''}" data-act="mini" data-arg="roja"><img src="img/roja/cab.webp" alt=""><span><b>Tarjeta Roja</b><small>${d}</small></span></button>`;
 }
 function miniView() {
-  const tabs = [['pen', '🥅 Penaltis'], ['evento', '🏁 Evento'], ['roja', '🟥 Roja']], sub = tabs.some(x => x[0] === S.mini) ? S.mini : 'pen';
+  const tabs = [['pen', 'Penaltis'], ['evento', 'Evento'], ['roja', 'Tarjeta Roja']], sub = tabs.some(x => x[0] === S.mini) ? S.mini : 'pen';
   const nav = `<div class="sub" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-act="mini" data-arg="${k}">${l}</button>`).join('')}</div>`;
-  const back = `<button class="btn sm ghost" data-act="view" data-arg="inicio">← Inicio</button>`;
+  const back = `<button class="btn sm ghost" data-act="view" data-arg="inicio">Volver a Inicio</button>`;
   return `<div class="stackp"><div class="ph"><h2 style="margin:0">Minijuegos</h2>${back}</div>${nav}${({ pen: miniPen, evento: miniEvento, roja: miniRoja }[sub] || miniPen)()}</div>`;
 }
 function miniPen() {

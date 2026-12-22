@@ -9,7 +9,7 @@ cp "$D/web/web.js" "$D/web/firebase-config.js" "$OUT/"
 python3 - "$D/liga/index.html" "$OUT/index.html" "$D/web/gate.css" <<'PY'
 import sys, time
 s=open(sys.argv[1]).read(); css=open(sys.argv[3]).read()
-s=s.replace('<title>Liga de Amigos</title>','<title>Liga de Amigos</title>\n<meta name="description" content="Tu liga de fútbol con tus amigos: alineaciones, fichajes, estadio y partidos en directo.">\n<meta name="theme-color" content="#06100b">\n<link rel="icon" href="img/comp/liga.webp">',1)
+s=s.replace('<title>Liga de Amigos</title>','<title>Liga de Amigos</title>\n<meta name="description" content="Tu liga de fútbol con tus amigos: alineaciones, fichajes, estadio y partidos en directo.">\n<meta name="theme-color" content="#0c1b3b">\n<link rel="icon" href="img/comp/liga.webp">',1)
 s=s.replace('</style>',css+'</style>',1)
 s=s.replace('<script src="data.js"></script>','<script>window.claudeReady=new Promise(r=>window.__claudeReady=r)</script>\n<script type="module" src="web.js"></script>\n<script src="data.js"></script>',1)
 v=str(int(time.time()))  # versión: evita que el móvil mezcle archivos viejos (caché) con nuevos

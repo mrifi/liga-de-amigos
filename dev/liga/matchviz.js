@@ -1099,12 +1099,12 @@
       ctx.fillStyle = body; ctx.fill(); ctx.lineWidth = Math.max(1, R * .13); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
       ctx.fillStyle = trim; for (const sg of [1, -1]) { ctx.beginPath(); [[.62 * sg, -.78], [1.02 * sg, -.6], [1.02 * sg, -.06], [.64 * sg, -.16]].forEach((q, i) => { const [a, b] = P(q[0], q[1]); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); }); ctx.closePath(); ctx.fill(); }
       ctx.beginPath(); const [c1, c2] = P(-.42, -.92), [c3, c4] = P(0, -.58), [c5, c6] = P(.42, -.92); ctx.moveTo(c1, c2); ctx.quadraticCurveTo(c3, c4 + R * .12, c5, c6); ctx.lineWidth = Math.max(1.2, R * .2); ctx.strokeStyle = trim; ctx.stroke();
-      ctx.font = `800 ${Math.round(R * 1.05)}px "Barlow Condensed","Arial Narrow",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `800 ${Math.round(R * 1.05)}px LigaEstrecha,"Arial Narrow",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = Math.max(1.5, R * .2); ctx.strokeStyle = numCol === '#ffffff' ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.5)'; ctx.strokeText(num, x, y + R * .22); ctx.fillStyle = numCol; ctx.fillText(num, x, y + R * .22);
     }
     let placed = [];
     function tag(x, y, txt, hi) {
-      ctx.font = `${hi ? 800 : 700} ${hi ? 12.5 : 10.5}px Barlow,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `${hi ? 800 : 700} ${hi ? 12.5 : 10.5}px LigaTexto,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const w = ctx.measureText(txt).width + (hi ? 14 : 8), h = hi ? 19 : 14, xx = clamp(x, w / 2 + 2, W - w / 2 - 2);
       // sin pisar otras etiquetas (las importantes van primero)
       const bx = [xx - w / 2, y - h / 2, xx + w / 2, y + h / 2];
@@ -1570,7 +1570,7 @@
     SND.init();
     let mode = o.live ? 'live' : 'replay', r = o.live ? clamp((Date.now() - o.live.at) / 1000, 0, LIVE_S + 8) : (o.startR || 0), speed = o.speed || 4, high = !!o.highlights, view = o.view || '2d', r2 = null, r3 = null, raf = 0, last = performance.now(), snap = true, dead = false, lastPanel = -1, paused = false, draft = {}, pendT = 0, pendMin = 0;
     root.innerHTML = `<div class="mv">
-      <div class="mv-top"><div class="mv-t">${o.crest(o.H, 36)}<b>${esc(o.H.short)}</b></div><div class="mv-sc"><span class="mv-score">0-0</span><span class="mv-clk">0'</span></div><div class="mv-t r"><b>${esc(o.A.short)}</b>${o.crest(o.A, 36)}</div></div>
+      <div class="mv-top"${o.duelo ? ` style="${o.duelo}"` : ''}><div class="mv-t">${o.crest(o.H, 36)}<b>${esc(o.H.short)}</b></div><div class="mv-sc"><span class="mv-score">0-0</span><span class="mv-clk">0'</span></div><div class="mv-t r"><b>${esc(o.A.short)}</b>${o.crest(o.A, 36)}</div></div>
       <div class="mv-stage"><div class="mv-r2"></div><div class="mv-mom" title="Quién aprieta: arriba ${esc(o.H.short)}, abajo ${esc(o.A.short)}"><span class="mv-moml">${esc(o.H.short)}</span><span class="mv-moml b">${esc(o.A.short)}</span></div><div class="mv-hud"><div class="mv-comm"></div><div class="mv-ords" aria-live="polite"></div><div class="mv-ban" aria-live="polite"></div></div><div class="mv-flash"></div><div class="mv-end" hidden></div></div>
       <div class="mv-ctrl"></div><div class="mv-menu" hidden></div>
       <div class="mv-tabs">${MG ? '<button data-tab="ges" aria-pressed="true">Gestión</button>' : ''}<button data-tab="nar" aria-pressed="${!MG}">Relato</button><button data-tab="est">Datos</button><button data-tab="ali">Equipos</button></div>
