@@ -1054,6 +1054,7 @@
       V = portrait || H2 > W * 1.15;
       if (V) { sc = Math.min((W - 16) / (FW + 6), (H2 - PAD) / (FL + 6)); ox = (W - FW * sc) / 2; oy = TOP + (H2 - FL * sc) / 2; }
       else { sc = Math.min((W - 16) / (FL + 8), (H2 - PAD) / (FW + 8)); ox = (W - FL * sc) / 2; oy = TOP + (H2 - FW * sc) / 2; }
+      if (!(sc > .01)) sc = .01; // visor oculto o sin sitio (alto 0): sin escala negativa, que rompe arc()
       canFollow = V && W < 700; cam.ok = false; if (meta.onLayout) meta.onLayout(canFollow);
     }
     const ro = new ResizeObserver(size); ro.observe(root); size();
