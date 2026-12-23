@@ -145,8 +145,12 @@ const presentTeams = now => Object.entries(S.pres).filter(([, x]) => x && now - 
 const rivTxt = (i, at, now = Date.now()) => { const t = S.teams['t' + i]; if (!t || !t.owner || (at && now < at - 120000)) return ''; const on = presentTeams(now).includes(i); return `<i></i>${t.owner === S.me ? 'Tú' : esc(t.short || t.name)}: ${on ? 'conectado' : 'no conectado'}`; };
 const rivChip = (i, at) => `<span class="rivp ${presentTeams(Date.now()).includes(i) ? 'on' : 'off'}" data-rivp="${i}" data-at="${at || 0}">${rivTxt(i, at)}</span>`;
 setInterval(() => { const now = Date.now(); document.querySelectorAll('[data-rivp]').forEach(el => { const i = +el.dataset.rivp, h = rivTxt(i, +el.dataset.at || 0, now); el.className = 'rivp ' + (presentTeams(now).includes(i) ? 'on' : 'off'); el.hidden = !h; if (el.innerHTML !== h) el.innerHTML = h; }); }, 3000);
+// el panel final se prepara al abrir el visor: hay que mirar el documento de ahora, con todos los tramos que se sortearon después
+// (si no, quien entra a mitad de partido sale como «no se conectó» aunque el motor sí le contó la presencia)
+const docNow = doc => { if (!doc) return doc; for (const [, , d] of liveDocs()) if (d && d.at === doc.at && d.season === doc.season && (d.md ?? d.round) === (doc.md ?? doc.round)) return d; return doc; };
 // resumen de conexión en un partido ya jugado, a partir de los tramos que guardó el directo (doc.pr)
 function presSummary(doc, m) {
+  doc = docNow(doc);
   if (!doc || !doc.lv || !doc.pr || !doc.pre) return '';
   const k = doc.pre.findIndex(p => p.h === m.h && p.a === m.a); if (k < 0) return '';
   const out = [m.h, m.a].map(i => {
