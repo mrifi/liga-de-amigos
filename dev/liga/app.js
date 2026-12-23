@@ -948,7 +948,7 @@ function c2View(comp) {
 }
 async function openC2Match(arg) {
   const [col, id, k0] = arg.split('|'), k = +k0, doc = (col === 'copa' ? S.cup : S.cl)[id]; if (!doc) return;
-  const cc = col === 'copa' ? 'cup' : 'cl', m = doc.m[k], st = c2(), R = st && st.rounds.find(Q => Q.id === id);
+  const cc = col === 'copa' ? 'cup' : 'cl', m = doc.m[k], st = c2(), R = st && st.rounds.find(Q => Q.id === id && Q.col === col);
   openViewer({ match: m, H: teamByIdx(m.h), A: teamByIdx(m.a), ...liveOpts(cc, id, doc, k), speed: 4, manage: manageFor(cc, doc, k), ctx: { kind: cc, doc, k, logo: R ? C2_LOGO[R.comp] : (cc === 'cup' ? 'copa' : 'champions'), label: R ? R.cname + ' · ' + R.name + (R.leg ? (R.leg === 1 ? ' (ida)' : ' (vuelta)') : '') : (cc === 'cup' ? 'Copa' : 'Champions'), pens: doc.pens && doc.pens[k] }, summary: endSummary(cc, doc, { pens: doc.pens && doc.pens[k], c2: R ? { comp: R.comp, name: R.name, leg: R.leg, final: R.phase === 'f' } : null }) });
 }
 /* próximos partidos del míster en todas las competiciones */
