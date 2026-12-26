@@ -1,9 +1,10 @@
 #!/bin/bash
-# Consulta de solo lectura (26 dic): Copa, semis ida Beni United - La Flota. Historial de Beni (solo partidos ya jugados,
+# Consulta de solo lectura (26 dic, 2): Copa, semis ida Beni United - La Flota. Historial de Beni (solo partidos ya jugados,
 # nunca la táctica ni el once que tiene guardados ahora), once de La Flota para la Copa y tácticas simuladas con semillas propias.
 # No escribe nada en Firestore. El JSON se borra en el siguiente cambio.
 P=/var/www/liga/public
-timeout 700 docker exec -i liga-bot node - > $P/copa-7d31c9ae.json 2>&1 <<'JS'
+rm -f $P/copa-7d31c9ae.json
+timeout 700 docker exec -i liga-bot node - > $P/copa2-4be81f07.json 2>&1 <<'JS'
 const fs = require('fs'), vm = require('vm'), s = JSON.parse(fs.readFileSync('/data/state.json', 'utf8'));
 const key = fs.readFileSync('./game/firebase-config.js', 'utf8').match(/apiKey:\s*['"]([^'"]+)/)[1];
 const ctx = { console, Math, Date, JSON }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -32,9 +33,9 @@ const E = ctx.ENG, T0 = Date.now();
   const nm = i => (teams[i] || {}).name || ('club ' + i), NM = id => (E.player(id) || {}).name || id;
   const out = { now: new Date(now).toISOString() };
   // lesiones de las copas (igual que la app) y estado de ahora
-  const inj = []; for (const d of [...cupL, ...clL]) { if (!d.m || +d.season !== Sx || !d.day || now < d.at + LIVE) continue; d.m.forEach(m => (m.ev || []).forEach(e => { if (e.t === 'les' && (e.s ? m.a : m.h) < n) inj.push({ day: +d.day, p: e.p, n: e.n }); })); }
-  const state = E.deriveState(cur, E.adjOf(teams), inj);
   const c2 = E.comp2({ cfg, S: Sx, n, T, teams: teams.slice(0, n), prevRank, docs: docsC, sorteos, rev: d => !!(d && d.m && d.m[0] && now >= d.at + LIVE), dayAt: d => cfg.firstKick + (d - 1) * DAY + CUP_OFF, kicks: [...Array(T)].map((_, i) => kickAt(i + 1)) });
+  const inj = []; for (const Q of c2.rounds) { const d = Q.doc; if (!d || !d.m || now < d.at + LIVE) continue; d.m.forEach(m => (m.ev || []).forEach(e => { if (e.t === 'les' && (e.s ? m.a : m.h) < n) inj.push({ day: Q.day, p: e.p, n: e.n }); })); }
+  const state = E.deriveState(cur, E.adjOf(teams), inj);
   const R = c2.rounds.find(Q => Q.comp === 'cup' && !Q.revealed && (Q.pairs || []).some(p => p && p.includes(0) && p.includes(7)));
   if (!R) { console.log(JSON.stringify({ ...out, error: 'sin ronda de Copa La Flota-Beni' })); return; }
   const pair = R.pairs.find(p => p && p.includes(0) && p.includes(7)), [h, a] = pair, me = h === 0 ? 0 : 1, bs = 1 - me;
@@ -79,14 +80,18 @@ const E = ctx.ENG, T0 = Date.now();
     for (const c of cands) { const r = run(tac0, lin0, c.tac, N, tag + c.k, st); per[c.k] = Math.round(r.w * 100) + '/' + Math.round(r.d * 100) + ' gd ' + r1(r.gd); W += r.w * c.w; D += r.d * c.w; G += r.gd * c.w; GF += r.gf * c.w; GC += r.gc * c.w; Wt += c.w; }
     return { gana: Math.round(W / Wt * 100), empata: Math.round(D / Wt * 100), pierde: Math.round((1 - (W + D) / Wt) * 100), dif: r1(G / Wt), goles: r1(GF / Wt) + '-' + r1(GC / Wt), per }; };
   if (lastB && cands.length) {
-    const st1 = opts.map(o => ({ t: tacS(o), o, ...score(o, null, 60, 'a', cstH) })).sort((x, y) => y.dif - x.dif || y.gana - x.gana);
-    out.fase1 = st1.slice(0, 10).map(x => x.t + ' ' + x.gana + '/' + x.empata + '/' + x.pierde + ' dif ' + x.dif); out.fase1Peor = st1.slice(-3).map(x => x.t + ' ' + x.gana + '/' + x.empata + '/' + x.pierde + ' dif ' + x.dif);
-    const top = st1.slice(0, 6), g = t0.tac ? { ment: t0.tac.ment, press: t0.tac.press, est: t0.tac.est } : null; if (g && !top.some(x => x.t === tacS(g))) top.push({ t: tacS(g) + ' (guardada)', o: g });
-    out.fase2 = top.map(x => ({ t: x.t, ...score(x.o, null, 300, 'b', cstH) })).sort((x, y) => y.dif - x.dif);
-    // formaciones con la mejor táctica (familias: con extremos / sin extremos / tres centrales)
-    const best = top.find(x => x.t === out.fase2[0].t.replace(' (guardada)', '')) || top[0], c0 = E.makeCtx(t0, Sx, cstH, 999);
-    out.formaciones = [(t0.lineup || {}).form, '4-2-3-1 (MC)', '4-3-3', '4-3-2-1', '4-4-2 rombo', '3-5-2', '3-4-2-1'].filter((f, i, A) => f && A.indexOf(f) === i).filter(f => E.FORMS[f]).map(f => { const l = f === (t0.lineup || {}).form ? null : E.autoXI(t0.squad, f, c0); return { f, ...score(best.o, l ? { form: f, xi: l.xi, bench: l.bench } : null, 200, 'c' + f, cstH) }; }).sort((x, y) => y.dif - x.dif);
-    out.sinCurar = { t: out.fase2[0].t, ...score(best.o, null, 300, 'd', cst) };
+    const ID = nm2 => t0.squad.find(id => NM(id).includes(nm2)), L0 = t0.lineup, c0 = E.makeCtx(t0, Sx, cst, 999);
+    const swapHz = { ...L0, xi: L0.xi.map(id => id === ID('Ekitike') ? ID('Hazard') : id), bench: L0.bench.map(id => id === ID('Hazard') ? ID('Ekitike') : id) };
+    const x343 = { form: '3-4-3', xi: ['Donnarumma', 'Hato', 'Maldini', 'Pacho', 'Kimmich', 'Güler', 'Vitinha', 'Carreras', 'Yamal', 'Endrick', 'Hazard'].map(ID), bench: ['Vicario', 'Olise', 'Lautaro', 'Doku', 'Ekitike', 'Schweinsteiger', 'Fort'].map(ID) };
+    const a3421 = E.autoXI(t0.squad, '3-4-2-1', c0), a343 = E.autoXI(t0.squad, '3-4-3', c0);
+    const LS = { 'guardada': null, 'guardada+Hazard EI': swapHz, '3-4-3 a mano': x343, '3-4-3 auto': { form: '3-4-3', xi: a343.xi, bench: a343.bench }, '3-4-2-1 auto': { form: '3-4-2-1', xi: a3421.xi, bench: a3421.bench } };
+    const show = l => l.xi.map((id, i) => E.FORMS[l.form][i] + ':' + NM(id) + ' f' + Math.round(c0.cond(id))).join(', ');
+    out.onces = { '3-4-3 auto': show(a343), '3-4-2-1 auto': show(a3421), 'guardada+Hazard EI': show(swapHz) };
+    out.flotaAhora = oncePara(cst);
+    const TACS = [{ ment: 'def', press: 'alt', est: 'con' }, { ment: 'def', press: 'alt', est: 'dir' }, { ment: 'equ', press: 'alt', est: 'con' }, { ment: 'ofe', press: 'alt', est: 'con' }];
+    out.sims = [];
+    for (const [ln, l] of Object.entries(LS)) for (const tc of (ln === 'guardada' || ln === 'guardada+Hazard EI' || ln === '3-4-3 a mano') ? TACS : TACS.slice(0, 1)) out.sims.push({ once: ln, t: tacS(tc), ...score(tc, l, 500, 'e' + ln, cst) });
+    out.sims.sort((x, y) => y.dif - x.dif);
   }
   out.segundos = Math.round((Date.now() - T0) / 1000);
   console.log(JSON.stringify(out));
