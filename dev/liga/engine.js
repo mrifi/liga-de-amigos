@@ -205,10 +205,13 @@
   /* ---------- estado derivado de los resultados ---------- */
   // inj (desde la T2): lesiones de Copa y competiciones europeas [{ day, p, n }]: el lesionado se pierde n días de partidos
   // en TODAS las competiciones (también la jornada de liga de ese mismo día, que va después). Las tarjetas no pasan de una a otra.
+  // Una cura (adj.heal[id] = 'temporada:jornada') quita la lesión que tuviera el jugador al llegar a esa jornada. Si entonces no
+  // tenía ninguna, es la cura de la lesión de copa de ese mismo día (26 dic 2026: antes se gastaba y no hacía nada).
   function deriveState(docs, adj, inj) {
+    const usedHeal = new Set(), Sd = docs.length ? docs[0].season : null, cupHealed = x => !!(adj && adj.heal && Sd != null && adj.heal[x.p] === Sd + ':' + x.day && !usedHeal.has(x.p + '@' + x.day));
     const ps = {}, injQ = (inj || []).slice().sort((a, b) => a.day - b.day);
     const get = id => ps[id] || (ps[id] = { cond: 100, out: 0, why: '', g: 0, a: 0, apps: 0, rs: 0, y: 0 });
-    const injUpTo = md => { while (injQ.length && injQ[0].day <= md) { const x = injQ.shift(), st = get(x.p); if (x.day + x.n - 1 >= st.out) { st.out = x.day + x.n - 1; st.why = 'Lesión'; } } };
+    const injUpTo = md => { while (injQ.length && injQ[0].day <= md) { const x = injQ.shift(); if (cupHealed(x)) continue; const st = get(x.p); if (x.day + x.n - 1 >= st.out) { st.out = x.day + x.n - 1; st.why = 'Lesión'; } } };
     for (const d of docs) {
       injUpTo(d.md);
       for (const m of d.m) {
@@ -226,7 +229,7 @@
       for (const id in ps) ps[id].cond = Math.min(100, Math.max(30, ps[id].cond) + 18);
       if (adj) {
         const key = d.season + ':' + (d.md + 1);
-        for (const pid in adj.heal || {}) if (adj.heal[pid] === key) { const st = get(pid); st.out = Math.min(st.out, d.md); }
+        for (const pid in adj.heal || {}) if (adj.heal[pid] === key) { const st = get(pid); if (st.out > d.md) usedHeal.add(pid + '@' + (d.md + 1)); st.out = Math.min(st.out, d.md); }
         for (const pid in adj.boost || {}) if (adj.boost[pid] === key) get(pid).cond = 100;
       }
     }

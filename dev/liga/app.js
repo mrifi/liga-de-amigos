@@ -1675,7 +1675,7 @@ function prepHTML(nx) {
       ${tired.length ? tired.map(x => row(x.id, condChip(cond(x.id)), boosted(x.id) ? '<span class="small mute">Recargado</span>' : `<button class="btn sm" data-act="boost" data-arg="${x.id}">${it.forma > 0 ? '⚡ Recargar' : '⚡ 2 tokens'}</button>`)).join('')
         + (tired.length > 1 && it.forma > 1 ? `<button class="btn ghost sm" style="margin-top:6px" data-act="boostall">⚡ Recargar a los ${Math.min(it.forma, tired.length)} más cansados</button>` : '')
         : '<p class="small mute" style="margin:4px 0 0">Ningún titular por debajo del 80 %. 👌</p>'}` : ''}
-    ${inj.length ? `<div class="grp">Lesionados</div>${inj.map(id => row(id, `<span class="tag inj">${status(id).n}j</span>`, (t.heal || {})[id] === key ? '<span class="small mute">Curado</span>' : `<button class="btn sm" data-act="heal" data-arg="${id}">${it.cura > 0 ? '✚ Curar' : '✚ 4 tokens'}</button>`)).join('')}` : ''}
+    ${inj.length ? `<div class="grp">Lesionados</div>${inj.map(id => row(id, `<span class="tag inj">${status(id).n}j</span>`, (t.heal || {})[id] === key ? '<span class="small mute">Ya gastaste una cura en él hoy</span>' : `<button class="btn sm" data-act="heal" data-arg="${id}">${it.cura > 0 ? '✚ Curar' : '✚ 4 tokens'}</button>`)).join('')}` : ''}
     <p class="small mute" style="margin:10px 0 0">Solo cansa la <b>liga</b>: cada partido entero quita unos 26 puntos de forma (29 con presión alta) y entre jornada y jornada se recuperan 18. La Copa y la Champions <b>no cansan</b>. Un bono ⚡ deja al jugador al 100 % para la próxima jornada de liga.</p></section>`;
 }
 /* ---------- probabilidades del próximo partido de liga y buscador de táctica (simulación en el navegador con el motor real) ---------- */
@@ -1959,7 +1959,7 @@ function changeForm(f) {
 function quickActsHTML(id, sm) {
   const t = D.my, ss = status(id), key = D.Sx + ':' + D.nextMd, it = t.items || {}, c = cond(id), b = sm ? ' sm' : '', can = t.squad.length > SQ_MIN;
   const onAuc = Object.values(S.auctions || {}).some(a => a.pid === id && a.status === 'open'), out = [];
-  if (ss && ss.why === 'Lesión') out.push((t.heal || {})[id] === key ? '<span class="qa-ok">✚ Curado para el próximo partido</span>' : `<button class="btn y${b}" data-act="heal" data-arg="${id}">✚ Curar · ${it.cura > 0 ? 'bono (' + it.cura + ')' : '4 tokens'}</button>`);
+  if (ss && ss.why === 'Lesión') out.push((t.heal || {})[id] === key ? '<span class="small mute">✚ Ya gastaste una cura en él para esta jornada</span>' : `<button class="btn y${b}" data-act="heal" data-arg="${id}">✚ Curar · ${it.cura > 0 ? 'bono (' + it.cura + ')' : '4 tokens'}</button>`);
   if ((t.boost || {})[id] === key) out.push('<span class="qa-ok">⚡ Recargado al 100 %</span>');
   else if (!ss && c < 100) out.push(`<button class="btn y${b}" data-act="boost" data-arg="${id}">⚡ Al 100 % · ${it.forma > 0 ? 'bono (' + it.forma + ')' : '2 tokens'}</button>`);
   out.push(onAuc ? '<span class="qa-ok">🔨 Ya está en subasta</span>' : `<button class="btn${b}" data-act="auction" data-arg="${id}" ${can ? '' : 'disabled'}>🔨 Subastar</button>`);
