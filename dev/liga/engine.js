@@ -283,7 +283,10 @@
     const slots = FORMS[L.form], sq = new Set(team.squad), used = new Set(), xi = Array(11).fill(null), pool = team.squad.filter(ctx.ok);
     (L.xi || []).forEach((id, i) => { if (i < 11 && id && sq.has(id) && ctx.ok(id) && !used.has(id)) { xi[i] = id; used.add(id); } });
     const pref = (L.bench || []).filter(id => sq.has(id) && ctx.ok(id) && !used.has(id));
-    xi.forEach((id, i) => { if (!id) { const c = bestFor(slots[i], pref.filter(x => !used.has(x)).length ? pref : pool, ctx, used) || bestFor(slots[i], pool, ctx, used); if (c) { xi[i] = c; used.add(c); } } });
+    // hueco en el once: primero el banquillo, pero un portero solo para la portería y un jugador de campo solo para el campo
+    // (26 dic 2026: con el portero de baja y sin otro en el banquillo se ponía a un jugador de campo aunque hubiera otro portero en la reserva)
+    const kind = (ids, pos) => ids.filter(x => !used.has(x) && (player(x).pos === 'POR') === (pos === 'POR'));
+    xi.forEach((id, i) => { if (!id) { const c = bestFor(slots[i], kind(pref, slots[i]), ctx, used) || bestFor(slots[i], kind(pool, slots[i]), ctx, used) || bestFor(slots[i], pool, ctx, used); if (c) { xi[i] = c; used.add(c); } } });
     // rotación automática (activada salvo que el dueño la apague): un titular por debajo del 80 % de forma deja su sitio
     // al jugador más descansado que rinda más que él en ese puesto (sin sacar a nadie de su posición)
     const rot = [];

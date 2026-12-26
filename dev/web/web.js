@@ -1,7 +1,7 @@
 // Versión web: Firebase (Auth + Firestore) en lugar del almacenamiento de claude.ai.
 // Expone window.claude.use('db' | 'user') con la misma interfaz que usa app.js, pero todo dentro de ligas/<CÓDIGO>/.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
@@ -51,7 +51,14 @@ function makeDb(code) {
     async get() { const q = await getDocs(collection(fs, P + path)); const docs = q.docs.map(wrap); return { docs, size: docs.length, empty: !docs.length }; },
     onSnapshot(next, err) { return onSnapshot(collection(fs, P + path), q => { const docs = q.docs.map(wrap); next({ docs, size: docs.length, empty: !docs.length }); }, err); }
   });
-  return { doc: docApi, collection: colApi };
+  // varios documentos a la vez: se leen recién sacados del servidor y se guardan todos o ninguno (fn devuelve un parche por documento, o null para no hacer nada)
+  const tx = (paths, fn) => runTransaction(fs, async t => {
+    const cur = []; for (const p of paths) { const s = await t.get(dref(p)); cur.push(s.exists() ? dec(s.data()) : null); }
+    const out = fn(cur); if (!out) return null;
+    paths.forEach((p, i) => { if (out[i]) t.set(dref(p), enc(out[i]), { merge: true }); });
+    return out;
+  });
+  return { doc: docApi, collection: colApi, tx };
 }
 function makeUser(code, liga) {
   const uid = auth.currentUser.uid;
@@ -98,7 +105,7 @@ function loginView() {
   <form data-g="email" class="gate-form"><label class="f">Email<input type="email" id="g-email" autocomplete="email" required></label>
   <label class="f">Contraseña<input type="password" id="g-pass" autocomplete="current-password" minlength="6" required></label>
   <label class="f gate-name" ${mode === 'signup' ? '' : 'hidden'}>Tu nombre de míster<input type="text" id="g-name" maxlength="20" autocomplete="nickname"></label>
-  <div class="gate-row"><button class="btn y" type="submit">${mode === 'signup' ? 'Crear cuenta' : 'Entrar'}</button><button class="btn ghost" type="button" data-g="toggle">${mode === 'signup' ? 'Ya tengo cuenta' : 'Crear cuenta'}</button></div></form>
+  <div class="gate-row"><button class="btn y" type="submit">${mode === 'signup' ? 'Crear cuenta' : 'Entrar'}</button><button class="btn ghost" type="button" data-g="toggle">${mode === 'signup' ? 'Ya tengo cuenta' : 'Crear cuenta'}</button></div>${mode === 'signup' ? '' : '<button class="link" type="button" data-g="forgot" style="margin-top:4px">¿Has olvidado la contraseña?</button>'}</form>
   ${urlCode ? `<p class="small mute">Te han invitado a la liga <b>${esc(urlCode)}</b>. Entra y te unimos.</p>` : ''}`);
 }
 async function myLeagues() { try { const s = await getDoc(doc(fs, 'usuarios/' + auth.currentUser.uid)); return s.exists() ? (s.data().ligas || []) : []; } catch (e) { return []; } }
@@ -159,6 +166,11 @@ gate.addEventListener('click', async e => {
       try { await signInWithPopup(auth, pv); } catch (err) { if (/popup-blocked|operation-not-supported|web-storage/.test(String(err.code))) await signInWithRedirect(auth, pv); else throw err; }
     }
     if (g === 'toggle') { mode = mode === 'signup' ? 'login' : 'signup'; loginView(); }
+    if (g === 'forgot') {
+      const em = gate.querySelector('#g-email').value.trim(); if (!em) { msg = 'Escribe tu email arriba y vuelve a pulsar.'; return loginView(); }
+      auth.languageCode = 'es'; try { await sendPasswordResetEmail(auth, em); } catch (err) { if (!String(err.code).includes('user-not-found')) throw err; }
+      msg = 'Si ese email tiene cuenta con contraseña, te llegará un correo para cambiarla (mira en spam). Si entraste con Google, usa «Entrar con Google».'; loginView(); gate.querySelector('#g-email').value = em; return;
+    }
     if (g === 'logout') { await signOut(auth); }
     if (g === 'open') await enter(b.dataset.code);
     if (g === 'create') { b.disabled = true; b.textContent = 'Creando…'; const code = await createLeague(); await enter(code); }

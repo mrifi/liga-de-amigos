@@ -225,7 +225,10 @@ function tiredLines(lg, ev) {
   if (ev.k !== 'jor') return [];
   try {
     const S = lg.cfg.season, docs = Object.values(lg.jor || {}).filter(d => d && d.fin && +d.season === +S && +d.md < ev.md && Array.isArray(d.m)).sort((a, b) => a.md - b.md);
-    const teams = teamsArr(lg), state = E.deriveState(docs, E.adjOf(teams)), fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + S)[ev.md - 1] || [];
+    const teams = teamsArr(lg), inj = [], now = Date.now();
+    // lesiones de las copas: también cuentan para la liga (igual que derive() en la web)
+    if (C2on(lg)) for (const store of [lg.cup, lg.cl]) for (const id in store) { const d = store[id]; if (!d || !d.fin || !Array.isArray(d.m) || +d.season !== +S || !d.day || now < d.at + LIVE) continue; d.m.forEach(m => (m.ev || []).forEach(e => { if (e.t === 'les' && (e.s ? m.a : m.h) < lg.cfg.n) inj.push({ day: d.day, p: e.p, n: e.n }); })); }
+    const state = E.deriveState(docs, E.adjOf(teams), inj), fx = E.fixtures(lg.cfg.n, lg.cfg.seed + ':' + S)[ev.md - 1] || [];
     const out = [];
     fx.flat().filter(i => isHuman(lg, i)).forEach(i => {
       const t = teams[i]; if (!t) return;
@@ -342,7 +345,7 @@ function tick() {
 function onFinal(lg, k, id, d) {
   const code = lg.code, chat = chatOf(code); if (!chat || !lg.cfg) return;
   if (Date.now() - (d.at || 0) > 2 * DAY) return; // no repetir partidos antiguos al arrancar
-  if (k !== 'jor' && C2on(lg)) { lg._c2 = null; const st = c2lg(lg), R = st && st.rounds.find(Q => Q.id === id); if (R) return onFinal2(lg, k, id, d, R, st); }
+  if (k !== 'jor' && C2on(lg)) { lg._c2 = null; const st = c2lg(lg), R = st && st.rounds.find(Q => Q.id === id && Q.col === (k === 'cup' ? 'copa' : 'champions')); if (R) return onFinal2(lg, k, id, d, R, st); }
   if (k === 'cup') once(code + ':cuadro:' + id, () => setTimeout(() => sendCuadro(lg, chat, '📋 <b>Así queda el cuadro de la Copa</b>'), 8000));
   if (k === 'cl' && +String(id).split('-r')[1] < 3) once(code + ':grupos:' + id, () => setTimeout(() => sendGrupos(lg, chat, '⭐ <b>Así van los grupos de la Champions</b>'), 8000));
   once(code + ':fin:' + k + id, () => {
