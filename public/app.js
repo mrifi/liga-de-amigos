@@ -2416,7 +2416,7 @@ function liveOpts(col, id, doc, k) {
     const bonus = nb ? `+${Math.round(E.PRES_R * 100)}% rendimiento y +${Math.round(E.PRES_P2 * 100)}% posesión` : `+${Math.round(E.PRES_P * 100)}% posesión`;
     return `<b>${bonus}</b> mientras lo veas${nb ? ` · cada cambio real: +${Math.round(E.ORD_R * 100)}% durante ${E.ORD_MIN} min` : ''}${chips ? '<br>' + chips : (opp != null && !(S.teams['t' + opp] || {}).owner ? ' · rival de la IA' : '')}`;
   };
-  // para el visor: mi lado y mis órdenes (el chip «+6 % · 15'» y el aviso cuando el rival cambia algo)
+  // para el visor: mi lado y mis órdenes (el chip «+6 % · 15'» y el aviso cuando el rival hace una sustitución; su táctica solo si es de la IA)
   const mySide = mine ? (m.h === D.myIdx ? 0 : 1) : null, myOrders = mine ? () => ((S.orders[ordKey(col, doc, D.myIdx)] || {}).list || []) : null;
   return { live, liveNote: note, mySide, myOrders, after: v => { v.key = { col, id, k }; v.sig = null; v.liveMine = !!(live && mine); if (live && mine) presT = 0; } };
 }

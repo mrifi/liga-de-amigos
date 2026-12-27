@@ -128,7 +128,7 @@
 
     const phases = [], banners = [], comm = [], goals = [], kicks = [], netT = [], tackles = [], dives = [], shots = [];
     const nm = id => { const n = E.player(id).name.split(' '); return n.length > 1 && !/^J[úu]nior$/.test(n[n.length - 1]) ? n.slice(1).join(' ') : n[0]; };
-    const say = (t, txt, imp) => comm.push({ t, txt, imp: !!imp });
+    const say = (t, txt, imp, sec) => comm.push({ t, txt, imp: !!imp, sec }); // sec: lado cuya táctica cuenta la frase (solo la ve su mánager)
     const all = Object.values(P); all.forEach((p, i) => { p.i = i; });
     const SHORT = LIVE_S < 600, CEL = SHORT ? 3.6 : 6, KOD = SHORT ? 1.4 : 2.6;
     const LEAD0 = pl => pl.type === 'goal' || pl.type === 'miss' || pl.type === 'save' ? (pl.k === 'pen' ? 2 : pl.k === 'fal' ? 7.5 : pl.viaCor ? 12 : pl.k === 'con' ? 9 : 10.5) : pl.type === 'corner' ? (pl.afterSave ? 4.2 : 8.5) : pl.type === 'pen' ? 6 : pl.type === 'inj' ? 1.5 : pl.type === 'off' ? 5.5 : 3.4;
@@ -925,10 +925,10 @@
       BX[f] = ball.x; BY[f] = ball.y; BZ[f] = ball.z; BO[f] = ball.own; BT[f] = ball.fl ? ball.fl.to : -1; BS[f] = ball.side; BF[f] = ball.fl ? (ball.fl.shot ? 2 : 1) : ball.net ? 3 : 0;
     }
     if (!ended) { banners.push({ t: LIVE_S - .3, d: 999, type: 'end' }); say(LIVE_S - .3, 'Final del partido.', true); }
-    tacs.forEach(e => { const tx = e.form ? 'Cambia a ' + e.form : 'Táctica: ' + ({ def: 'defensiva', equ: 'equilibrada', ofe: 'ofensiva' })[e.tac.ment] + ', presión ' + ({ baj: 'baja', med: 'media', alt: 'alta' })[e.tac.press]; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: tx }); say(e.tt, tx + '.'); });
+    tacs.forEach(e => { const tx = e.form ? 'Cambia a ' + e.form : 'Táctica: ' + ({ def: 'defensiva', equ: 'equilibrada', ofe: 'ofensiva' })[e.tac.ment] + ', presión ' + ({ baj: 'baja', med: 'media', alt: 'alta' })[e.tac.press]; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: tx, sec: e.s }); say(e.tt, tx + '.', false, e.s); });
     evT.filter(e => e.t === 'cam').forEach(e => { banners.push({ t: e.tt, d: 3, type: 'sub', s: e.s, p: e.p, q: e.q }); say(e.tt, 'Cambio: entra ' + nm(e.p) + ', sale ' + nm(e.q) + '.'); });
     evT.filter(e => e.t === 'cant').forEach(e => { banners.push({ t: e.tt, d: 2.6, type: 'tac', s: e.s, txt: '📣 Cántico de la afición' }); say(e.tt, '¡La afición de casa se viene arriba con su cántico! (+6 % durante 10 minutos)', true); });
-    evT.filter(e => e.t === 'swap').forEach(e => { const tx = nm(e.p) + ' pasa a ' + e.pa + ' y ' + nm(e.q) + ' a ' + e.pb; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: 'Cambio de puestos' }); say(e.tt, 'Cambio de puestos: ' + tx + '.'); });
+    evT.filter(e => e.t === 'swap').forEach(e => { const tx = nm(e.p) + ' pasa a ' + e.pa + ' y ' + nm(e.q) + ' a ' + e.pb; banners.push({ t: e.tt, d: 2.2, type: 'tac', s: e.s, txt: 'Cambio de puestos', sec: e.s }); say(e.tt, 'Cambio de puestos: ' + tx + '.', false, e.s); });
     banners.sort((a, b) => a.t - b.t); comm.sort((a, b) => a.t - b.t); kicks.sort((a, b) => a.t - b.t);
     const windows = [...goals.map(g => g.t), ...banners.filter(b => ['miss', 'save', 'roja', 'les', 'pen', 'pal', 'seg', 'reg'].includes(b.type)).map(b => b.t)].sort((a, b) => a - b);
     return { dbgFix: () => dbgFix, log, offl, m, P, side, all, N, TR, BX, BY, BZ, BO, BT, BS, BF, kicks, netT, phases, banners, comm, goals, windows, plays, active, possT, dbgShort, tackles, dives, shots };
@@ -1611,6 +1611,9 @@
     }
     // mis órdenes: +6 % durante 15 min tras una orden real (sustitución, cambio de puesto, táctica o formación distinta)
     const mySide = MG ? MG.side : (o.mySide === 0 || o.mySide === 1 ? o.mySide : null);
+    // la táctica de un amigo (mentalidad, presión, estilo, formación y cambios de puesto) solo la ve él, ni el rival ni quien mira (Rifi, 27 dic 2026).
+    // Las sustituciones y el cántico sí se ven, como en un partido de verdad; la táctica de la IA también.
+    const secret = s2 => (s2 === 0 || s2 === 1) && s2 !== mySide && !!((s2 ? o.A : o.H) || {}).owner;
     const TAC_W = { ment: { def: 'defensiva', equ: 'equilibrada', ofe: 'ofensiva' }, press: { baj: 'presión baja', med: 'presión media', alt: 'presión alta' }, est: { pos: 'posesión', mix: 'mixto', dir: 'directo', con: 'contraataque' } };
     function changesOf(s2) {
       const out = []; let tac = { ...m.tc[s2] }, form = m.fm[s2];
@@ -1631,7 +1634,7 @@
       if (mine) for (const od of mine) { if (od.m > mn) continue; const hit = ch.find(c => c.m === od.m && (od.k === 'sub' ? c.k === 'sub' && c.p === od.in : od.k === c.k)); if (hit && (!last || od.m >= last)) last = od.m; }
       const pend = mine && o.live ? mine.filter(od => od.m > mn && od.t && Date.now() - od.t < 90000).sort((a, b) => a.m - b.m)[0] : null; // recién enviada en directo
       const left = last != null && E.ORD_R ? last + (E.ORD_MIN || 15) - mn : 0;
-      const riv = rv.filter(c => c.m <= mn && mn - c.m <= 2).pop(), rt = riv ? (mySide ? o.H : o.A) : null;
+      const riv = rv.filter(c => c.m <= mn && mn - c.m <= 2 && (c.k === 'sub' || !secret(1 - mySide))).pop(), rt = riv ? (mySide ? o.H : o.A) : null;
       const html = (pend ? `<span class="mv-och pend">⏳ Orden enviada · entra en el min ${pend.m}</span>` : '')
         + (left > 0 ? `<span class="mv-och on">⚡ +${Math.round(E.ORD_R * 100)} % · ${left}'</span>` : '')
         + (riv ? `<span class="mv-och riv">⚠️ ${esc(rt.short)} cambia: ${esc(riv.txt)} · ${riv.m}'</span>` : '');
@@ -1682,7 +1685,7 @@
     rc();
     let curBan = null;
     function banner(smp) {
-      const b = [...tl.banners].reverse().find(x => smp.r >= x.t && smp.r < x.t + x.d);
+      const b = [...tl.banners].reverse().find(x => smp.r >= x.t && smp.r < x.t + x.d && !secret(x.sec));
       if (b === curBan) return; curBan = b;
       if (!b) { el.ban.classList.remove('on'); return; }
       const team = b.s != null ? (b.s ? o.A : o.H) : null, nm = id => esc(E.player(id).name);
@@ -1719,7 +1722,7 @@
     function panel(smp) {
       const sec = Math.floor(smp.r / 2); if (sec === lastPanel) return; lastPanel = sec;
       const nm = id => esc(E.player(id).name);
-      const lines = tl.comm.filter(c => c.t <= smp.r);
+      const lines = tl.comm.filter(c => c.t <= smp.r && !secret(c.sec));
       el.comm.innerHTML = lines.slice(-1).map(c => `<div class="${c.imp ? 'imp' : ''}">${esc(c.txt)}</div>`).join('');
       if (tab === 'ges' && MG) {
         if (root.contains(document.activeElement) && el.panel.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
@@ -1746,7 +1749,7 @@
         return;
       }
       if (tab === 'nar') {
-        const key = tl.banners.filter(b => b.t <= smp.r && b.type !== 'rob' && b.type !== 'fal');
+        const key = tl.banners.filter(b => b.t <= smp.r && b.type !== 'rob' && b.type !== 'fal' && !secret(b.sec));
         el.panel.innerHTML = `<ol class="mv-feed">${key.slice().reverse().map(b => { const mn = minuteAt(b.t); const team = b.s != null ? (b.s ? o.A : o.H) : null; const t = b.type === 'goal' ? `<b>¡Gol! ${nm(b.p)}</b>${b.a ? ' (' + nm(b.a) + ')' : ''} · ${b.sc[0]}-${b.sc[1]}` : b.type === 'ama' ? `Amarilla a ${nm(b.p)}` : b.type === 'roja' ? `<b>Roja a ${nm(b.p)}</b>` : b.type === 'les' ? `Lesión de ${nm(b.p)}` : b.type === 'sub' ? `Entra ${nm(b.p)} por ${nm(b.q)}` : b.type === 'save' ? `Parada tras disparo de ${nm(b.p)}` : b.type === 'miss' ? `Disparo fuera de ${nm(b.p)}` : b.type === 'seg' ? `Segada de ${nm(b.p)}` : b.type === 'reg' ? `Regate de ${nm(b.p)}` : b.type === 'cor' ? 'Córner' : b.type === 'off' ? `Fuera de juego de ${nm(b.p)}` : b.type === 'pal' ? `<b>Al palo</b>: ${nm(b.p)}` : b.type === 'pen' ? '<b>¡Penalti!</b>' : b.type === 'tac' ? esc(b.txt) : b.type === 'half' ? 'Descanso' : 'Final'; return `<li class="${b.type}"><span class="mn">${b.type === 'end' ? '90\'' : b.type === 'half' ? '45\'' : mn + "'"}</span><span class="ico ${b.type}"></span><span>${t}${team ? ` <em>${esc(team.short)}</em>` : ''}</span></li>`; }).join('') || '<li><span class="mn">0\'</span><span></span><span>Los equipos saltan al campo.</span></li>'}</ol>`;
       } else if (tab === 'est') {
         const f = clamp(smp.r / LIVE_S, 0, 1), done = smp.r >= LIVE_S;
