@@ -32,7 +32,11 @@ for n,c in CFG.items():
     if n=='keeper':
         glove=(X>.36)&(sat<.16)&(mx>95); shirt&=~glove; shirt&=~((X>.375)&(mx<120)&(sat<.3)); shirt|=(Y>.78)&(Y<.862)&(sat<.25)&(mx>62)&(X<.12)&~skin
     shirt&=~((Y>.80)&dark)
-    shorts=(Y<=c['hem'])&(Y>c['sh'])&(X<.2)&~skin
+    # la frontera camiseta/pantalón y la del bajo del pantalón se sacan del color original, no de una altura fija
+    azul=(b>r+22)&(b>gg-4)&(((h>185)&(h<250)))
+    shorts=((Y<=c['hem'])&(Y>c['sh'])&(X<.2)&~skin)|(azul&(Y>.303)&(Y<c['hem']+.055)&(X<.2))
+    nc,lb,st_,_=cv2.connectedComponentsWithStats((shorts&ok).astype(np.uint8));chico=(st_[:,4]<2500)[lb]&(Y<c['sh']+.03);shorts&=~chico
+    verde=(gg>r+18)&(gg>b+6);shorts&=~(verde&(Y>c['hem']-.045));shirt=(shirt|(verde&(Y>c['hem']-.045)&(Y<=c['hem'])&(X<.2)))&~shorts
     socks=(Y<=c['sk'])&(Y>c['bt'])&(X<.2)&~skin&(~dark|(Y>.128))
     if n=='kicker': trim=shirt&(b>gg+15)&(((Y>.79)&(X<.056))|(X>.150))
     else: trim=np.zeros_like(shirt)
@@ -46,20 +50,22 @@ for n,c in CFG.items():
     shade(prim,green);shade(sec,blue);shade(socks,blue if n=='kicker' else (sat<.15)&(mx>190))
     kit=prim|sec|socks
     # sin restos de logotipos: la sombra de la tela solo a gran escala
+    princ=(prim&green)|((sec|socks)&(blue if n=='kicker' else ((blue)|((sat<.2)&(mx>150)))));logo=kit&ok&~princ;nl,ll,sl,_=cv2.connectedComponentsWithStats(cv2.morphologyEx(logo.astype(np.uint8),cv2.MORPH_CLOSE,np.ones((5,5))));gr=(sl[:,4]>25);gr[0]=False
+    cerca=cv2.GaussianBlur(cv2.dilate((gr[ll]).astype(np.uint8),np.ones((25,25))).astype(np.float32),(0,0),8);cerca=np.clip(cerca*1.6,0,1);Lfino=cv2.GaussianBlur(np.where(princ,np.clip(L,.86,1.10),1.).astype(np.float32),(0,0),1.5);print('zona de logotipos',round(float((cerca[kit&ok]>.5).mean()),3))
     km=(kit&ok).astype(np.float32);Lc=np.clip(L,.9,1.08)*km
-    L=cv2.GaussianBlur(Lc,(0,0),14)/np.maximum(cv2.GaussianBlur(km,(0,0),14),1e-3);L=np.where(kit,np.clip(L,.88,1.08),0)
+    L=cv2.GaussianBlur(Lc,(0,0),14)/np.maximum(cv2.GaussianBlur(km,(0,0),14),1e-3);L=np.where(kit,np.clip(L,.88,1.08)*cerca+Lfino*(1-cerca),0)
     for k in range(3): out[...,k][kit]=np.clip(L[kit]*200,0,255)
     # orilla de piel/pelo sin halo verde o azul
     left=ok&~kit&((green)|(blue))
     print('restos de tela sin clasificar',round(float(left.sum()/ok.sum()),4))
     if left.any():
         good=ok&~kit&~left;ii=distance_transform_edt(~good,return_distances=False,return_indices=True);out[left]=out[ii[0][left],ii[1][left]]
-    pier=ok&(Y>c['sk'])&(Y<=c['sh'])&(X<.2);malo=pier&~skin&~kit
+    pier=ok&(Y>c['sk'])&(Y<=c['sh'])&~shorts&(X<.2);malo=pier&(~skin|(chico&~shorts))&~kit
     if malo.any():
         malo=cv2.dilate(malo.astype(np.uint8),np.ones((9,9)))>0;malo&=pier;g2=pier&skin&~malo;ii=distance_transform_edt(~g2,return_distances=False,return_indices=True);out[malo]=out[ii[0][malo],ii[1][malo]];print('piel arreglada',malo.sum())
     bl=~kit&((b>r+14)|(gg>r+18))&(Y<.12);out[bl]=(lum[bl]*.45)[:,None]
-    M=np.stack([prim,sec,socks],-1).astype(np.uint8)*255
+    M=np.stack([prim,sec,socks],-1).astype(np.uint8)*255;np.save(n+'_tela.npy',(prim|sec).astype(np.uint8))
     Image.fromarray(out.astype(np.uint8)).resize((OUT,OUT),Image.LANCZOS).save(n+'_c.webp',quality=84,method=6)
     Image.fromarray(M).resize((1024,1024),Image.BOX).save(n+'_m.webp',quality=80,method=6)
-    nm=np.asarray(g.img(0).convert('RGB').resize((R,R),Image.LANCZOS)).astype(np.float32);nb=np.stack([cv2.GaussianBlur(nm[...,q]*km,(0,0),9)/np.maximum(cv2.GaussianBlur(km,(0,0),9),1e-3) for q in range(3)],-1);nm[kit]=nb[kit]
+    nm=np.asarray(g.img(0).convert('RGB').resize((R,R),Image.LANCZOS)).astype(np.float32);nb=np.stack([cv2.GaussianBlur(nm[...,q]*km,(0,0),9)/np.maximum(cv2.GaussianBlur(km,(0,0),9),1e-3) for q in range(3)],-1);mz=(nb*cerca[...,None]+nm*(1-cerca[...,None]));nm[kit]=mz[kit]
     Image.fromarray(np.clip(nm,0,255).astype(np.uint8)).resize((1024,1024),Image.LANCZOS).save(n+'_n.webp',quality=86,method=6)
