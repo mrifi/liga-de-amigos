@@ -164,7 +164,7 @@ const suelta = () => {
 };
 lienzo.addEventListener('pointerup', suelta); lienzo.addEventListener('pointercancel', () => { D.on = false; });
 let modo = null, mio = null; // modo: 'shoot' | 'keep' | null
-function elegido(rol, v, q) { mio = q; modo = null; vib(12); if (F.on) return F.elige(rol, v, q); parentPost({ type: 'pk-pick', role: rol, v }); }
+function elegido(rol, v, q) { mio = q; modo = null; vib(12); if (F.on) return F.elige(rol, v, q); parentPost({ type: 'pk-pick', role: rol, v, ...(rol === 's' && AN.on ? { q: AN.q(AN.v()) } : {}) }); }
 let avT = 0; function aviso(t) { const e = $('#av'); e.textContent = t; e.classList.add('on'); avT = 1.6; }
 function dibuja(dt) {
   cx.clearRect(0, 0, innerWidth, innerHeight); if (avT > 0 && (avT -= dt) <= 0) $('#av').classList.remove('on');
@@ -173,7 +173,7 @@ function dibuja(dt) {
   else if (modo === 'shoot') { const k = (reloj.t * .75) % 1.35, a = aPant(new V3(0, .11, SPOT)), b = aPant(new V3(2.3, 1.75, 0)); if (k < 1) { const e = suave(k), X = i => a[0] + (b[0] - a[0]) * i + Math.sin(i * Math.PI) * -26, Y = i => a[1] + (b[1] - a[1]) * i; cx.lineCap = 'round'; cx.lineWidth = 4; for (let i = 0; i < 16; i++) { const s0 = e * i / 16, s1 = e * (i + 1) / 16; cx.strokeStyle = `rgba(255,255,255,${.5 * i / 16 * (1 - k * .5)})`; cx.beginPath(); cx.moveTo(X(s0), Y(s0)); cx.lineTo(X(s1), Y(s1)); cx.stroke(); } cx.fillStyle = `rgba(255,255,255,${.85 * (1 - k * .6)})`; cx.beginPath(); cx.arc(X(e), Y(e), 11, 0, 7); cx.fill(); } }
   else if (modo === 'keep') { if (D.on && D.pts.length > 2) { const a = D.pts[0], b = D.pts[D.pts.length - 1]; cx.lineCap = 'round'; cx.lineWidth = 9; cx.strokeStyle = 'rgba(120,205,255,.85)'; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke(); } else { const y = innerHeight * .62, w = (reloj.t * 1.1) % 1; cx.strokeStyle = `rgba(140,215,255,${.75 * (1 - w)})`; cx.lineWidth = 6; cx.lineCap = cx.lineJoin = 'round'; for (const s of [-1, 1]) { const x = innerWidth / 2 + s * (innerWidth * .2 + w * innerWidth * .17); cx.beginPath(); cx.moveTo(x - s * 13, y - 20); cx.lineTo(x + s * 5, y); cx.lineTo(x - s * 13, y + 20); cx.stroke(); } } }
   if (mio && !D.on && !J && !F.on && mio.x != null && E.role === 'shoot') mira(mio, .9);
-  if (F.on) F.dibuja(cx, mira);
+  if (F.on) F.dibuja(cx); else if (AN.on && modo === 'shoot') { AN.t += dt; pintaAnillo(cx, AN.v()); }
 }
 function etiqueta(q) { const z = zona(q), [x, y] = aPant(new V3(q.x, q.y, 0)), t = NZ[z], r = z < 3 && z !== 1 ? 'difícil de parar, fácil de fallar' : ''; cx.font = "800 15px Barlow,system-ui,sans-serif"; cx.textAlign = 'center'; const w = Math.max(cx.measureText(t).width, r ? 192 : 0) + 20, X = cl(x, w / 2 + 8, innerWidth - w / 2 - 8), Y = y - 44 - (r ? 16 : 0); cx.fillStyle = 'rgba(5,12,8,.82)'; cx.beginPath(); cx.roundRect ? cx.roundRect(X - w / 2, Y - 14, w, r ? 42 : 26, 9) : cx.rect(X - w / 2, Y - 14, w, r ? 42 : 26); cx.fill(); cx.fillStyle = '#fff'; cx.fillText(t, X, Y + 4); if (r) { cx.font = "600 13px Barlow,system-ui,sans-serif"; cx.fillStyle = '#ffc65a'; cx.fillText(r, X, Y + 21); } }
 
@@ -181,7 +181,7 @@ function etiqueta(q) { const z = zona(q), [x, y] = aPant(new V3(q.x, q.y, 0)), t
 const E = { i: -1, visto: -1, role: '', fase: '', listo: false };
 function estado(st) {
   if (!E.listo || F.on) return; const nuevo = st.i !== E.i;
-  if (nuevo) { E.i = st.i; mio = null; rep = null; vestir(st); colocar(); corte(st.phase === 'intro' ? 'intro' : st.role === 'keep' ? 'para' : 'tiro'); $('#rp').classList.remove('on'); if (st.phase !== 'intro') son('silbato', .5); }
+  if (nuevo) { E.i = st.i; mio = null; rep = null; AN.on = !!st.anillo; AN.t = 0; AN.ph = rnd(0, 6); vestir(st); colocar(); corte(st.phase === 'intro' ? 'intro' : st.role === 'keep' ? 'para' : 'tiro'); $('#rp').classList.remove('on'); if (st.phase !== 'intro') son('silbato', .5); }
   if (E.fase === 'intro' && st.phase === 'choose') corte(st.role === 'keep' ? 'para' : 'tiro');
   if (st.phase === 'choose') E.role = st.role; E.fase = st.phase; modo = st.phase === 'choose' && !st.picked && !J ? (st.role === 'shoot' ? 'shoot' : st.role === 'keep' ? 'keep' : null) : null; if (!modo) D.on = false;
   if (st.phase === 'show' && st.kick && E.visto !== st.i) { E.visto = st.i; modo = null; const mk = E.role === 'shoot' && mio ? mio : null; lanzar(st.kick, { aim: mk, curva: mk ? mk.curva : null, ev: x => trasTiro(x, st) }); if (cam3.m === 'intro') corte('tiro'); }
@@ -200,6 +200,8 @@ F.empieza = d => { F.on = true; F.n = F.racha = F.gol = F.par = 0; F.mejor = +d.
 F.turno = rol => { F.rol = rol; F.n++; F.nivel = Math.min(1, F.racha / 10); mio = null; rep = null; const d = F.d, i = (F.n - 1 >> 1) % d.tk.length; vestir(rol === 'shoot' ? { s: 0, tk: d.tk[i], gk: d.gkR } : { s: 1, tk: d.tkR[i % d.tkR.length], gk: d.gk }); colocar(); corte(rol === 'shoot' ? 'tiro' : 'para'); F.fase = 'elige'; F.t = 0; F.ph = rnd(0, 6); modo = rol; $('#rp').classList.remove('on'); F.avisa(); son('silbato', .4); if (rol === 'keep') { modo = null; F.fase = 'espera'; F.esp = rnd(1.1, 2.0); } };
 F.avisa = (x = {}) => parentPost({ type: 'pk-free', rol: F.rol, n: F.n, racha: F.racha, mejor: F.mejor, gol: F.gol, par: F.par, fase: F.fase, ...x });
 F.anillo = () => .5 + .5 * Math.sin(F.t * (3.4 + 2.2 * F.nivel) + F.ph); // 0 = perfecto
+const AN = { on: false, t: 0, ph: 0, v: () => .5 + .5 * Math.sin(AN.t * 3.4 + AN.ph), q: a => a < .12 ? 'verde' : a < .42 ? 'amarillo' : 'malo' };
+function pintaAnillo(c, a) { const [x, y] = aPant(bola.position), [, y2] = aPant(new V3(0, .33, SPOT)), r0 = Math.max(9, (y - y2) * .62), r = r0 * (1.35 + a * 2.6); c.lineWidth = 3.5; c.strokeStyle = a < .12 ? '#36e07a' : a < .42 ? '#ffd23e' : 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(54,224,122,.8)'; c.beginPath(); c.arc(x, y, r0 * 1.35, 0, 7); c.stroke(); }
 F.elige = (rol, v, q) => {
   if (rol === 's') { const a = F.anillo(), pre = 1 - a, vel = mix(.86, 1.16, q.fuerza), riesgo = .10 + .62 * a * a + .22 * Math.max(0, q.fuerza - .8) * 2; const ang = rnd(0, 6.28), r = riesgo * Math.sqrt(Math.random()), x = q.x + Math.cos(ang) * r * 1.25, y = q.y + Math.sin(ang) * r;
     const lee = Math.random() < .40 + .22 * F.nivel, col = x < -1.22 ? 0 : x > 1.22 ? 2 : 1, d = lee ? col : [0, 1, 2, 0, 2][Math.random() * 5 | 0], z = (y > 1.22 ? 0 : 3) + col; let res = 'gol', to = new V3(x, y, 0); const ax = Math.abs(x);
@@ -214,7 +216,7 @@ F.paso = dt => { F.t += dt; if (F.rol !== 'keep') return;
   if (F.fase === 'para' && J && J.espera && !J.libre) { if (F.dive && !F.ya) { F.ya = true; modo = null; const d = F.dive.d, s = F.sk, ok = d === s.col, n = F.dive.alto ? 'high' : 'low', lado = d - 1, tarde = J.t > F.lim; const bueno = ok && !tarde && (d === 1 || F.dive.alto === s.alto || Math.abs(J.to.x) < 2.45); J.k = { z: s.z, d, res: bueno ? 'parada' : 'gol' }; J.o = { ...J.o, dAlto: F.dive.alto };
       if (lado) { const A = MG[n], tR = n === 'high' ? .86 : 1.02, q = Math.max(.16, J.tA - J.t), t0 = n === 'high' ? .30 : .46, sp = cl((tR - t0) / q, .8, 2.1), f = A.reduce((a, b) => Math.abs(b.t - tR) < Math.abs(a.t - tR) ? b : a), gx = ok ? Math.abs(J.to.x) - (bueno ? .02 : .5) : 2.3, gy = ok ? J.to.y - (bueno ? 0 : .3) : n === 'high' ? 1.7 : .5; J.port = { n, t0, sp, tR, ini: J.t + .001, dx: cl(gx, 1.1, 3.05) - f.m.x, dy: cl(gy, n === 'high' ? 1.15 : .22, n === 'high' ? 2.2 : 1.05) - f.m.y, lado, z: bueno ? .14 - f.m.z : .05 }; } } }
   if (F.fase !== 'para') F.ya = false; };
-F.dibuja = (c, mira) => { if (F.fase === 'elige' && F.rol === 'shoot') { const [x, y] = aPant(bola.position), [, y2] = aPant(new V3(0, .33, SPOT)), r0 = Math.max(9, (y - y2) * .62), a = F.anillo(), r = r0 * (1.35 + a * 2.6); c.lineWidth = 3.5; c.strokeStyle = a < .12 ? '#36e07a' : a < .42 ? '#ffd23e' : 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(54,224,122,.8)'; c.beginPath(); c.arc(x, y, r0 * 1.35, 0, 7); c.stroke(); } };
+F.dibuja = c => { if (F.fase === 'elige' && F.rol === 'shoot') pintaAnillo(c, F.anillo()); };
 
 /* ---------- bucle y arranque ---------- */
 function cuadro(dt) { reloj.t += dt; const d = dt * reloj.esc; K.paso(d); G.paso(d); if (F.on) F.paso(d); pasoJugada(d); por.paso(d); gr.paso(dt, reloj.t); pasoConfeti(dt); ponCam(dt); const b = bola.position, s = 1 + b.y * .5; sombraB.position.set(b.x + b.y * .35, .008, b.z - b.y * .5); sombraB.scale.setScalar(s); sombraB.material.opacity = Math.max(0, .34 - b.y * .16); dibuja(dt); }

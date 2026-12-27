@@ -22,4 +22,5 @@ V=$(date +%s); sed -e "s#src=\"js/data.js\"#src=\"../data.js?v=$V\"#" -e "s#src=
 grep -q '"../matchviz.js?v=' "$OUT/palco/index.html"
 if [ -n "$PENALTIS" ]; then (cd "$D/penaltis" && { [ -d node_modules ] || npm install --silent; } && npx esbuild src/main.js --bundle --minify --target=es2020 --outfile="$OUT/penaltis/main.js" --log-level=warning); fi
 sed "s#src=\"main.js\"#src=\"main.js?v=$V\"#" "$D/penaltis/index.html" > "$OUT/penaltis/index.html"
+cp "$D/penaltis/demo.html" "$OUT/penaltis/demo.html"
 echo built

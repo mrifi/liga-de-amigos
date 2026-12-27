@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#05090d"><title>Demo de penaltis · Liga de Amigos</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#fff;font-family:Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+:root{--d:'Big Shoulders Display',Impact,sans-serif}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#h{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;padding:calc(12px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));text-align:center}
+.sc{display:flex;align-items:center;gap:12px;padding:5px 14px;border-radius:14px;background:linear-gradient(180deg,rgba(16,38,26,.94),rgba(6,16,10,.94));box-shadow:0 6px 20px rgba(0,0,0,.5);font:800 19px/1 var(--d)}.sc img{width:30px;height:34px;object-fit:contain}.sc b{font:900 32px/1 var(--d);color:#ffb21e;min-width:70px}
+.dt{display:grid;gap:5px;margin-top:7px;padding:7px 12px;border-radius:10px;background:rgba(5,12,8,.66)}.dt div{display:flex;gap:6px;justify-content:center}.dt i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.4)}.dt .ok{background:#22c55e;border-color:#22c55e}.dt .ko{background:#ef4444;border-color:#ef4444}
+#r{margin-top:12px;font:900 clamp(32px,9.5vw,48px)/1 var(--d);text-shadow:0 2px 10px rgba(0,0,0,.9)}#r.s{color:#facc15}#r.k{color:#7dd3fc}#r.w,#r.l{font-size:clamp(48px,16vw,86px);animation:p .45s cubic-bezier(.2,1.6,.4,1)}#r.w{color:#4ade80}#r.l{color:#f87171}#r span{color:#fff;font-size:.8em;margin-left:8px}@keyframes p{from{transform:scale(.4);opacity:0}}
+.t{margin-top:8px;padding:8px 13px;border-radius:11px;background:rgba(5,12,8,.74);font-size:16px;line-height:1.35;max-width:440px}.t:empty{display:none}.g{color:#36e07a}.y{color:#ffd23e}.m{color:#ff9d8a}#q{margin-top:auto}
+#c{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,5,.72)}#c.on{display:flex}#c>div{width:min(420px,100%);padding:24px 20px;border-radius:20px;background:linear-gradient(180deg,#143021,#0a1810);border:1px solid #29503a;text-align:center}
+h1{font:900 38px/1 var(--d);margin:0 0 10px}#c p{margin:0 0 12px;font-size:17px;line-height:1.45;color:#dbe8df}#c ul{list-style:none;margin:0 0 16px;padding:0;text-align:left;font-size:16px;line-height:1.4}#c li{padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
+button,a.b{display:block;width:100%;min-height:52px;padding:14px;border:0;border-radius:13px;font:800 22px/1 var(--d);cursor:pointer;text-decoration:none;text-align:center}.pr{background:linear-gradient(180deg,#ffc247,#f79a12);color:#1b1300}.se{margin-top:10px;background:#24402f;color:#fff}button:disabled{opacity:.55}
+</style></head><body>
+<iframe id="f" src="index.html" title="Penaltis en 3D" allow="autoplay"></iframe>
+<div id="h"><div class="sc"><img src="../img/escudos/ancla.webp" alt=""><span>TÚ</span><b id="s">0 - 0</b><span>IA</span><img src="../img/escudos/pantera.webp" alt=""></div><div class="dt"><div id="d0"></div><div id="d1"></div></div><div id="r" aria-live="assertive"></div><div class="t" id="x"></div><div class="t" id="q"></div></div>
+<div id="c" class="on"><div id="m"><h1>Demo de penaltis</h1><p>Una tanda de 5 contra la IA. No toca nada de la liga ni da premio.</p><ul><li><b>Chutar:</b> desliza desde el balón hasta donde quieras. Suelta con el anillo en <b class="g">verde</b>.</li><li><b>Parar:</b> desliza hacia donde se tira tu portero.</li><li>Tienes 8 segundos cada vez.</li></ul><button class="pr" id="go" disabled>Preparando el estadio…</button></div></div>
+<script>
+'use strict';
+// Demo de la tanda con el anillo de momento (propuesta del 27 dic 2026, sin activar en el juego). Mismas cuentas que E.penKick de engine.js + el ajuste por golpeo de dev/test/pkq.js.
+const $ = s => document.querySelector(s), W = $('#f').contentWindow, PM = [.16, .1, .16, .08, .03, .08], AJ = { verde: [.45, -.10], amarillo: [.95, 0], malo: [1.9, .10], ia: [1, 0] }, TIR = 88, POR = 86;
+const TK = [['Costa', 9], ['Navas', 10], ['Rivas', 7], ['Duarte', 11], ['Soler', 8]], TR = [['Kovač', 9], ['Mbala', 10], ['Ferri', 7], ['Lund', 11], ['Okoro', 6]], RES = { gol: '¡GOL!', parada: '¡PARADA!', fuera: '¡FUERA!', palo: '¡AL PALO!' };
+const cl = (v, a, b) => Math.max(a, Math.min(b, v)), pesa = w => { let x = Math.random(), k = 0; while (k < w.length - 1 && (x -= w[k]) > 0) k++; return k; }, send = m => $('#f').contentWindow.postMessage(m, location.origin);
+function tiro(z, d, q, sin) { const [mf, ms] = AJ[q], u = Math.random(), v = Math.random(), col = z % 3, alto = z < 3; if (sin && u < .65) return v < .3 ? 'palo' : 'fuera'; if (!sin && u < PM[z] * mf * (1.25 - TIR / 200)) return v < .35 ? 'palo' : 'fuera'; if (d === col) return v < cl((alto ? (col === 1 ? .45 : .36) : (col === 1 ? .72 : .6)) + (POR - 75) * .006 - (TIR - 75) * .004 + ms + (sin ? .25 : 0), .1, .92) ? 'parada' : 'gol'; return 'gol'; }
+let T = null, tm = 0, listo = false;
+function pinta() { const g = s => T.k.filter(x => x.s === s); $('#s').textContent = [0, 1].map(s => g(s).filter(x => x.r === 'gol').length).join(' - '); [0, 1].forEach(s => { const a = g(s), n = Math.max(5, a.length + (T.fin ? 0 : 1)); $('#d' + s).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${a[i] ? (a[i].r === 'gol' ? 'ok' : 'ko') : ''}"></i>`).join(''); }); }
+const rol = (c, t, x = '') => { $('#r').className = c; $('#r').innerHTML = t; $('#x').innerHTML = x; };
+function base() { const s = T.i % 2, n = T.i >> 1, a = (s ? TR : TK)[n % 5]; return { type: 'pk-state', i: T.id + T.i, s, anillo: !s, tk: { n: a[0], num: a[1] }, gk: { n: s ? 'Vidal' : 'Petrov', num: 1 } }; }
+function acabada() { const c = [0, 1].map(s => T.k.filter(x => x.s === s)), g = c.map(a => a.filter(x => x.r === 'gol').length), n = c.map(a => a.length); if (T.k.length < 10) return g[0] + 5 - n[0] < g[1] || g[1] + 5 - n[1] < g[0]; return n[0] === n[1] && g[0] !== g[1]; }
+function turno() {
+  if (T.k.length && acabada()) return fin(); T.i = T.k.length; T.sel = null; pinta(); const b = base(), s = b.s; $('#q').innerHTML = (s ? 'Chuta el rival: ' : 'Chuta ') + '<b>' + b.tk.n + '</b>' + (T.i >= 10 ? ' · muerte súbita' : ` · ${(T.i >> 1) + 1} de 5`);
+  send({ ...b, phase: 'choose', role: s ? 'keep' : 'shoot', picked: false }); let left = 8; const ay = T.i < 4 ? (s ? '<b>Desliza</b> hacia donde se tira tu portero.' : 'Desliza desde el balón y suelta en <b class="g">verde</b>.') : '';
+  const p = () => rol(s ? 'k' : 's', (s ? '🧤 TE TOCA PARAR' : '⚽ TE TOCA CHUTAR') + `<span>${left}</span>`, ay); p(); clearInterval(tm); tm = setInterval(() => { if (document.hidden) return; if (--left <= 0) { clearInterval(tm); chuta(null); } else p(); }, 1000);
+}
+function chuta(e) {
+  if (!T || T.sel) return; clearInterval(tm); const b = base(), s = b.s, sin = !e; let z, d, q = 'ia'; if (s) { z = pesa([.07, .05, .07, .3, .21, .3]); d = sin ? 1 : e.v; } else { z = sin ? 4 : e.v; d = pesa([.45, .1, .45]); q = sin ? 'malo' : e.q || 'amarillo'; }
+  const r = tiro(z, d, q, !s && sin); T.sel = { s, r, q: s ? null : sin ? 'sin' : q }; rol('', '&nbsp;'); send({ ...b, phase: 'show', role: 'watch', picked: true, kick: { z, d, res: r } }); T.seg = setTimeout(llega, 2600);
+}
+function llega() {
+  if (!T || !T.sel || T.sel.v) return; clearTimeout(T.seg); const x = T.sel; x.v = 1; T.k.push(x); pinta(); const bien = (x.r === 'gol') === (x.s === 0); rol(bien ? 'w' : 'l', RES[x.r], { verde: '<b class="g">Golpeo perfecto</b>', amarillo: '<b class="y">Buen golpeo</b>', malo: '<b class="m">Golpeo malo</b>', sin: '<b class="m">Se te acabó el tiempo</b>' }[x.q] || ''); setTimeout(turno, 2500);
+}
+function fin() {
+  T.fin = 1; pinta(); const g = [0, 1].map(s => T.k.filter(x => x.s === s && x.r === 'gol').length), yo = T.k.filter(x => !x.s), c = q => yo.filter(x => x.q === q), f = (q, t, k) => c(q).length ? `<li><b class="${k}">${t}</b>: ${c(q).length} ${c(q).length > 1 ? 'tiros' : 'tiro'}, ${c(q).filter(x => x.r === 'gol').length} de gol</li>` : '', par = T.k.filter(x => x.s && x.r === 'parada').length; rol('', ''); $('#q').innerHTML = ''; send({ type: 'pk-final', s: g[0] > g[1] ? 0 : 1 });
+  setTimeout(() => { $('#m').innerHTML = `<h1>${g[0] > g[1] ? '¡Has ganado!' : 'Has perdido'} ${g[0]}-${g[1]}</h1><ul>${f('verde', 'Anillo en verde', 'g')}${f('amarillo', 'En amarillo', 'y')}${f('malo', 'Fuera de tiempo', 'm')}${f('sin', 'Sin chutar', 'm')}<li><b>Paradas tuyas</b>: ${par}</li></ul><button class="pr" id="go">Otra tanda</button><a class="b se" href="../">Volver al juego</a>`; $('#go').onclick = empieza; $('#c').classList.add('on'); }, 2200);
+}
+let ids = 0; function empieza() { $('#c').classList.remove('on'); T = { k: [], i: 0, id: (ids += 100) }; turno(); }
+addEventListener('message', e => { if (e.origin !== location.origin || e.source !== $('#f').contentWindow || !e.data) return; const d = e.data;
+  if (d.type === 'palco-ready') send({ type: 'pk-init', H: { name: 'Tu equipo', colors: ['#1d3f8f', '#f4c430'], crest: 'img/escudos/ancla.webp' }, A: { name: 'La IA', colors: ['#5a2d82', '#ffffff'], crest: 'img/escudos/pantera.webp' } });
+  else if (d.type === 'pk-ok') { const b = $('#go'); b.disabled = false; b.textContent = 'Empezar'; b.onclick = empieza; }
+  else if (d.type === 'pk-pick') chuta(d); else if (d.type === 'pk-llega') llega(); else if (d.type === 'palco-error') { $('#go').textContent = 'Este navegador no puede abrir el 3D'; } });
+</script></body></html>
