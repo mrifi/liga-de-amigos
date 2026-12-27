@@ -70,7 +70,9 @@ function makeUser(code, liga) {
       const out = {};
       await Promise.all(ids.map(async id => { try { const s = await getDoc(doc(fs, 'ligas/' + code + '/miembros/' + id)); if (s.exists()) out[id] = { name: s.data().name || '' }; } catch (e) {} }));
       return out;
-    }
+    },
+    // quién ha entrado en la liga (para la Gestión del administrador)
+    async members() { const q = await getDocs(collection(fs, 'ligas/' + code + '/miembros')); return q.docs.map(d => ({ id: d.id, name: d.data().name || '', bot: !!d.data().bot })); }
   };
 }
 

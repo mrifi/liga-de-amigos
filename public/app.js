@@ -79,7 +79,7 @@ const NAV = {
   club: DUO('<path d="M12 3 4.5 5.8v6c0 4.4 3.1 7.6 7.5 9.2 4.4-1.6 7.5-4.8 7.5-9.2v-6z" fill="currentColor" fill-opacity=".22"/><path d="M12 3v18M4.6 11h14.8"/>')
 };
 /* iconos 3D de las pestañas y secciones (generados con IA, en img/ui) */
-const SUBI = { xi: 'ui/pizarra', squad: 'ui/nav-equipo', train: 'ruleta/r9', tabla: 'ui/nav-liga', jornadas: 'ui/calendario', copas: 'comp/copa', copa: 'comp/copa', champions: 'comp/champions', muro: 'ui/megafono', goles: 'premios/bota', premios: 'premios/balon', clubes: 'ui/nav-club', subastas: 'ui/mazo', sobres: 'ui/sobre-oro', libres: 'ui/prismaticos', equipos: 'ui/nav-mercado', ofertas: 'ui/apreton', eco: 'ui/finanzas', inst: 'ui/grua', vit: 'ui/vitrina', tok: 'ruleta/r5', pen: 'ui/diana', evento: 'ui/calendario', roja: 'roja/roja', club: 'ui/nav-club' };
+const SUBI = { xi: 'ui/pizarra', squad: 'ui/nav-equipo', train: 'ruleta/r9', tabla: 'ui/nav-liga', jornadas: 'ui/calendario', copas: 'comp/copa', copa: 'comp/copa', champions: 'comp/champions', muro: 'ui/megafono', goles: 'premios/bota', premios: 'premios/balon', clubes: 'ui/nav-club', subastas: 'ui/mazo', sobres: 'ui/sobre-oro', libres: 'ui/prismaticos', equipos: 'ui/nav-mercado', ofertas: 'ui/apreton', eco: 'ui/finanzas', inst: 'ui/grua', vit: 'ui/vitrina', tok: 'ruleta/r5', pen: 'ui/diana', gest: 'ui/mazo', evento: 'ui/calendario', roja: 'roja/roja', club: 'ui/nav-club' };
 const subI = k => SUBI[k] ? `<img class="si" src="img/${SUBI[k]}.webp" alt="" aria-hidden="true">` : '';
 const hI = n => `<img class="hi" src="img/${n.includes('/') ? n : 'ui/' + n}.webp" alt="" aria-hidden="true">`;
 /* iconos propios: gema de tokens y moneda de euro, dibujados a mano */
@@ -2180,7 +2180,7 @@ function clubView() {
   if (!D.my) return pickTeamView() + adminPanel();
   const t = D.my, f = D.fin(D.myIdx), lvl = E.stLvl(t), nextL = E.STADIUM[(t.stadium || 0) + 1], tok = D.tok(D.myIdx), fans = D.fans(D.myIdx);
   const sub = S.csub || 'eco';
-  const subs = [['eco', 'Finanzas'], ['inst', 'Construir'], ['vit', 'Vitrina'], ['tok', 'Tokens'], ['club', 'Mi club']];
+  const subs = [['eco', 'Finanzas'], ['inst', 'Construir'], ['vit', 'Vitrina'], ['tok', 'Tokens'], ['club', 'Mi club'], ...(S.owner ? [['gest', 'Gestión']] : [])];
   let html = `<div class="sub i3">${subs.map(([k, l]) => `<button data-act="csub" data-arg="${k}" aria-pressed="${sub === k}">${subI(k)}${l}</button>`).join('')}</div>`;
   if (sub === 'eco') {
     const ledA = (t.ledger || []).filter(x => x.why), led = ledA.slice(S.ledAll ? -60 : -8).reverse();
@@ -2210,6 +2210,8 @@ function clubView() {
     <section class="panel"><h3>${hI('ruleta/r3')}Precio de la entrada</h3><div class="price"><input type="range" id="c-price" min="5" max="150" step="1" value="${price}" data-chg="price" aria-label="Precio de la entrada"><b>${price} €</b></div>
     <p class="small mute">Precio justo para tu estadio: <b>${fair} €</b>. Con ${price} € esperas <b>${est.att.toLocaleString('es-ES')}</b> espectadores y <b>${money(est.d.tix + est.d.bar + est.d.park)}</b> entre taquilla, bares y parking por partido en casa.</p></section></div>
     <div class="stackp"><section class="panel"><h3>${hI('grua')}Instalaciones</h3><div class="facs">${Object.entries(E.FAC).map(([k, F]) => { const l = (t.fac || {})[k] || 0, act = E.facLvl(t, k), cost = F.cost[l], wip = b && b.k === k; return `<div class="facc"><div class="im" style="background-image:url(img/inst/${k}${act >= 3 ? '' : '1'}.webp);${act ? '' : 'filter:grayscale(1) brightness(.45)'}">${wip ? `<span class="crane" style="position:absolute;top:8px;left:8px;background:var(--tape);color:var(--tape-ink);font-family:var(--disp);font-weight:900;padding:1px 8px;text-transform:uppercase">En obras</span>` : ''}</div><div class="bd"><b>${esc(F.n)}</b><span class="pips" aria-label="Nivel ${act} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= act ? 'on' : ''}"></i>`).join('')}</span><p>${esc(F.d)}</p>${facIncHTML(k, l, cost)}<div class="row2">${l < 4 ? `<span class="small mute">Nivel ${l + 1} · ${12 * (l + 1)} h</span><button class="btn sm" data-act="build" data-arg="${k}" ${b || !canAfford(cost) ? 'disabled' : ''}>${money(cost)}</button>` : '<span class="tag sus">Máximo</span>'}</div></div></div>`; }).join('')}</div></section></div></div>`;
+  } else if (sub === 'gest') {
+    html += adminPanel();
   } else if (sub === 'vit') {
     html += vitrinaHTML(D.myIdx);
   } else if (sub === 'tok') {
@@ -2224,7 +2226,7 @@ function clubView() {
     ${CRESTS.length ? `<div class="grp">Escudo</div><div class="crests"><button data-act="crestpick" data-arg="" aria-pressed="${!(S.pickCrest ?? t.crestImg)}" title="Escudo con tus colores">${crest({ ...t, crestImg: null }, 44)}</button>${CRESTS.filter(c => { const own = D.teams.find(x => x.crestImg === c); return !own || own.id === t.id; }).map(c => `<button data-act="crestpick" data-arg="${c}" aria-pressed="${(S.pickCrest ?? t.crestImg) === c}"><img src="${c}" width="44" height="49" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
     <div class="grp">Colores</div><div class="colors">${COLORS.map((c, i) => `<button data-act="color" data-arg="${i}" aria-pressed="${c[0] === t.colors[0] && c[1] === t.colors[1]}" aria-label="Colores ${i + 1}" style="background:linear-gradient(135deg,${c[0]} 55%,${c[1]} 55%)"></button>`).join('')}</div>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="saveclub">Guardar</button><button class="btn ghost" data-act="leave">Dejar el equipo a la IA</button></div></section>
-    <section class="panel"><h3>${hI('pizarra')}¿Cómo se juega?</h3><p class="small mute">Repasa en un minuto lo básico: horarios, directo, alineación, mercado y club.</p><button class="btn" data-act="tutoagain">Ver el tutorial</button></section>${webPanel()}</div><div class="stackp">${tgPanel()}${adminPanel()}</div></div>`;
+    <section class="panel"><h3>${hI('pizarra')}¿Cómo se juega?</h3><p class="small mute">Repasa en un minuto lo básico: horarios, directo, alineación, mercado y club.</p><button class="btn" data-act="tutoagain">Ver el tutorial</button></section>${webPanel()}</div><div class="stackp">${tgPanel()}${S.owner ? `<section class="panel"><h3>${hI('mazo')}Eres el administrador</h3><p class="small mute">Quién lleva cada equipo, adelantar una jornada o empezar de cero: todo está en Gestión.</p><button class="btn y" data-act="csub" data-arg="gest">Abrir Gestión</button></section>` : ''}</div></div>`;
   }
   return html;
 }
@@ -2246,14 +2248,49 @@ function tgPanel() {
   <ol class="small" style="margin:8px 0 10px 18px;line-height:1.6"><li>Crea un grupo de Telegram con tus amigos (o usa uno que ya tengáis).</li><li>Añade a <b>@${TG_BOT}</b> al grupo.</li><li>En el grupo escribe: <code>/vincular ${esc(w.code)}</code></li></ol>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn y" href="https://t.me/${TG_BOT}?startgroup=liga" target="_blank" rel="noopener">Añadir el bot a un grupo</a><button class="btn ghost" data-act="tgcopy">Copiar /vincular ${esc(w.code)}</button></div></section>`;
 }
+/* ---------- gestión del administrador (27 dic 2026): los 14 equipos, quién los lleva y cambiarlo (IA o un amigo de la liga) ---------- */
+const ctrlName = t => t.owner ? (t.owner === S.me ? 'Tú' : mgrName(t.owner)) : 'IA';
+async function loadMembers(force) {
+  if (!S.owner || !S.user || !S.user.members || S.memBusy || (S.mem && !force)) return; S.memBusy = true;
+  try { S.mem = (await S.user.members()).filter(m => !m.bot); render(); } catch (e) { console.warn(e); S.mem = S.mem || []; } finally { S.memBusy = false; }
+}
+function adminTeams() {
+  const pos = {}; D.table.forEach((r, i) => { pos[r.t] = i + 1; });
+  const rows = D.teams.slice().sort((a, b) => (b.owner ? 1 : 0) - (a.owner ? 1 : 0) || (pos[a.idx] || 99) - (pos[b.idx] || 99)), hum = rows.filter(t => t.owner).length;
+  const free = (S.mem || []).filter(m => !D.teams.some(t => t.owner === m.id));
+  return `<section class="panel"><h3>${hI('nav-club')}Quién lleva cada equipo</h3><p class="small mute">${hum} con mánager y ${D.n - hum} de la IA. Pulsa <b>Cambiar</b> para dárselo a un amigo o pasarlo a la IA.</p>
+  ${free.length ? `<p class="note">En la liga y sin equipo: <b>${free.map(m => esc(m.name || 'Sin nombre')).join(', ')}</b>.</p>` : ''}
+  <div class="teams adm">${rows.map(t => { const avg = Math.round(t.squad.reduce((a, id) => a + ovrOf(id, t), 0) / t.squad.length); return `<div class="tm">${crest(t, 40)}<div><b>${esc(t.name)}</b><div class="small mute"><span class="ctl ${t.owner ? 'hu' : 'ia'}">${esc(ctrlName(t))}</span> ${pos[t.idx] ? pos[t.idx] + 'º · ' : ''}media ${avg}</div></div><button class="btn sm ghost" data-act="seeteam" data-arg="${t.id}">Ver</button><button class="btn sm" data-act="ctrl" data-arg="${t.id}">Cambiar</button></div>`; }).join('')}</div>
+  <p class="small mute" style="margin-top:10px">Solo salen los amigos que ya han entrado en la liga con el código.</p>${WEB() ? '<button class="btn y" data-act="webshare">Invitar a un amigo</button>' : ''}</section>`;
+}
+function ctrlModal(id) {
+  const t = S.teams[id], mem = S.mem || D.teams.filter(x => x.owner).map(x => ({ id: x.owner, name: mgrName(x.owner) }));
+  const row = (uid, name, sub, on) => `<button class="ctlrow" data-act="ctrlset" data-arg="${t.id}:${uid}" ${on ? 'disabled' : ''}><b>${name}</b><small>${sub}</small>${on ? '<span class="tag sus">Ahora</span>' : ''}</button>`;
+  return `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">Ahora lo lleva: <b>${esc(ctrlName(t))}</b>. ¿Quién quieres que lo lleve?</p>
+  <div class="ctllist">${row('', 'La IA', 'Pone la alineación, la táctica y ficha sola', !t.owner)}
+  ${mem.map(m => { const cur = D.teams.find(x => x.owner === m.id); return row(m.id, esc(m.id === S.me ? 'Tú' : m.name || 'Sin nombre'), cur ? (cur.id === t.id ? 'Ya lleva este equipo' : 'Lleva ' + esc(cur.name) + ': pasaría a la IA') : 'Sin equipo', t.owner === m.id); }).join('')}</div>
+  <button class="btn ghost" data-act="seeteam" data-arg="${t.id}">Ver la plantilla</button>`;
+}
+// un equipo por persona: si el amigo ya llevaba otro, ese pasa a la IA. Los dos cambios se guardan juntos o ninguno.
+// La bienvenida (WELCOME) es la misma que al coger equipo: una vez por persona y solo si nunca ha llevado ninguno.
+async function ctrlGo(id, uid, cur0) {
+  const old = uid && D.teams.find(x => x.owner === uid && x.id !== id), ids = old ? [id, old.id] : [id];
+  const nw = uid && !old && D.Sx >= 2 && !D.teams.some(x => (x.welcomed || []).includes(uid)); let bad = false;
+  const out = await saveTeams(ids, ([t, o]) => {
+    if (!t || (t.owner || '') !== (cur0 || '') || (old && (!o || o.owner !== uid))) { bad = true; return null; }
+    const w = [...new Set([...(t.welcomed || []), t.owner, uid].filter(Boolean))];
+    return [{ owner: uid || null, lineup: null, welcomed: w, ...(nw ? { welcome: Date.now(), ledger: ledgerAdd(t, WELCOME.cash, 'Bienvenida a la liga'), tok: tokAdd(t, WELCOME.tok, 'Bienvenida a la liga') } : {}) }, ...(old ? [{ owner: null, lineup: null, welcomed: [...new Set([...(o.welcomed || []), uid])] }] : [])];
+  });
+  if (bad || !out) return toast('Ese equipo acaba de cambiar de mánager. Míralo otra vez.');
+  const nm = uid === S.me ? 'ti' : (S.mem || []).find(m => m.id === uid)?.name || 'tu amigo'; toast(S.teams[id].name + (uid ? ' es ahora de ' + nm : ' lo lleva ahora la IA'));
+}
 function adminPanel() {
   if (!S.owner || !D) return '';
-  const nextMd = D.nextMd, humans = D.teams.filter(t => t.owner);
-  return `<section class="panel"><h3>Ajustes de la liga</h3><p class="small mute">Solo lo ves tú, como creador.${WEB() ? ' Para invitar, usa el código de la liga.</p><p hidden>' : ''} Para invitar a un amigo: botón Compartir de esta página → escribe su email → acceso «puede editar» → Invitar. Necesita cuenta de Claude con ese mismo email (la gratuita vale). Al entrar, elige un equipo libre y le sale el tutorial.</p>
+  const nextMd = D.nextMd; if (!S.mem) setTimeout(loadMembers, 0);
+  return `<div class="grid">${adminTeams()}<div class="stackp"><section class="panel"><h3>${hI('calendario')}Calendario</h3><p class="small mute">Solo lo ves tú, como creador.</p>
   ${!D.done && nextMd <= D.total ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn y" data-act="force" data-arg="live">Jugar jornada ${nextMd} ya (con directo)</button><button class="btn ghost" data-act="force" data-arg="now">Jugar jornada ${nextMd} sin directo</button></div><p class="small mute">El resto del calendario se mantiene: un partido al día a las ${esc(S.cfg.hour)}.</p>` : ''}
-  ${D.done ? `<button class="btn y" data-act="newseason">Empezar temporada ${D.Sx + 1}</button><p class="small mute">Empieza mañana a las ${esc(S.cfg.hour)}. Se reparten los premios y los jugadores cumplen un año.</p>` : ''}
-  ${humans.length ? `<div class="grp">Mánagers</div><ul class="ledger">${humans.map(t => `<li><span>${esc(t.name)} · ${esc(t.owner === S.me ? 'Tú' : mgrName(t.owner))}</span>${t.owner !== S.me ? `<button class="btn sm ghost" data-act="kick" data-arg="${t.id}">Pasar a IA</button>` : ''}</li>`).join('')}</ul>` : ''}
-  <div style="margin-top:14px"><button class="btn red" data-act="askwipe">Borrar liga y empezar de cero</button></div></section>`;
+  ${D.done ? `<button class="btn y" data-act="newseason">Empezar temporada ${D.Sx + 1}</button><p class="small mute">Empieza mañana a las ${esc(S.cfg.hour)}. Se reparten los premios y los jugadores cumplen un año.</p>` : ''}</section>
+  <section class="panel"><h3>Zona peligrosa</h3><p class="small mute">Borra equipos, resultados y ofertas de todos. No se puede deshacer.</p><button class="btn red" data-act="askwipe">Borrar liga y empezar de cero</button></section></div></div>`;
 }
 
 /* ---------- modales ---------- */
@@ -2305,7 +2342,8 @@ function modal() {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" data-act="auctiongo" data-arg="${m.id}">Poner en subasta</button><button class="btn ghost" data-act="close">Cancelar</button></div>`; }
   if (m.type === 'noticia') { const x = (S.noticias || {})[m.id]; inner = !x ? '<p class="mute">Esta noticia ya no está disponible.</p>' : x.img ? `<h2 style="margin-right:48px">${esc(x.caption || 'Noticia')}</h2><img class="noticia-big" src="${esc(x.img)}" alt="${esc(x.caption || 'Noticia')}"><p class="mute small">${agoTxt(x.t)}</p>` : `<h2 style="margin-right:48px">${esc(x.caption || 'Crónica')}</h2><p style="white-space:pre-line;line-height:1.55">${esc(x.text || '')}</p><p class="mute small">${agoTxt(x.t)}</p>`; }
   if (m.type === 'confirm') inner = `<h2>${esc(m.title)}</h2><p>${esc(m.text)}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${m.danger ? 'red' : 'y'}" data-act="confirm">${esc(m.ok || 'Confirmar')}</button><button class="btn ghost" data-act="close">Cancelar</button></div>`;
-  if (m.type === 'team') { const t = S.teams[m.id]; inner = `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">${t.owner ? esc(mgrName(t.owner)) : 'Equipo de la IA'} · ${esc(E.STADIUM[E.stLvl(t)].n).toLowerCase()} de ${E.STADIUM[E.stLvl(t)].cap.toLocaleString('es-ES')} asientos</p>${squadList(t)}`; }
+  if (m.type === 'team') { const t = S.teams[m.id]; inner = `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">${t.owner ? esc(mgrName(t.owner)) : 'Equipo de la IA'} · ${esc(E.STADIUM[E.stLvl(t)].n).toLowerCase()} de ${E.STADIUM[E.stLvl(t)].cap.toLocaleString('es-ES')} asientos</p>${S.owner ? `<button class="btn sm" style="margin:0 0 12px" data-act="ctrl" data-arg="${t.id}">Cambiar quién lo lleva</button>` : ''}${squadList(t)}`; }
+  if (m.type === 'ctrl') inner = ctrlModal(m.id);
   if (m.type === 'offer') { const p = E.player(m.id); inner = `<h2>Oferta por ${esc(p.name)}</h2><p class="mute">Valor de mercado ${money(m.val)}. Tienes ${money(D.fin(D.myIdx).cash)}.</p><label class="f">Tu oferta (M€)<input type="number" id="o-price" min="0.1" step="0.1" value="${m.val}"></label><div style="display:flex;gap:8px;margin-top:12px"><button class="btn y" data-act="sendoffer" data-arg="${m.id}">Enviar oferta</button><button class="btn ghost" data-act="close">Cancelar</button></div>`; }
   if (m.type === 'friendly') {
     inner = `<h2>Partido amistoso</h2><p class="mute">Se simula al momento con tu alineación y tu táctica guardadas. No cuenta para la liga, no cansa ni lesiona a nadie, y no lo ve nadie más.</p>
@@ -2461,11 +2499,11 @@ function pkOpen(o) {
   <div class="pk-dots"><div class="pk-d0"></div><div class="pk-d1"></div></div>
   <div class="pk-role" aria-live="assertive"></div>
   <div class="pk-stage"><div class="pk-goal">${[0, 1, 2, 3, 4, 5].map(z => `<button class="pk-z" data-z="${z}" aria-label="Chutar ${z < 3 ? 'arriba' : 'abajo'} ${['a la izquierda', 'al centro', 'a la derecha'][z % 3]}" disabled></button>`).join('')}<div class="pk-gk"><i class="pk-arm l"></i><i class="pk-arm r"></i></div><div class="pk-ball"></div></div>
-    ${use3d ? '<iframe class="pk-3d" src="palco/index.html?embed=1&pk=1" title="Tanda de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load">Cargando el 3D…</div>' : ''}</div>
+    ${use3d ? '<iframe class="pk-3d" src="penaltis/index.html" title="Tanda de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load"><i></i>Preparando el estadio…</div>' : ''}</div>
   <div class="pk-who"></div><div class="pk-ctl"></div><div class="pk-msg" aria-live="polite"></div>
   <div class="pk-foot">${use3d ? '<button class="pk-vt" data-pkv="2d">Vista simple</button>' : (() => { try { return localStorage.getItem('pk-3d') === '0' ? '<button class="pk-vt" data-pkv="3d">Ver en 3D (la próxima tanda)</button>' : ''; } catch (e) { return ''; } })()}</div></div>`;
   document.body.appendChild(el);
-  PK = { ...o, el, mine: {}, last: -1, sent: '', fr: el.querySelector('.pk-3d') };
+  PK = { ...o, el, mine: {}, last: -1, sent: '', llega: -1, fr: el.querySelector('.pk-3d') }; el.classList.toggle('wait3d', !!PK.fr);
   el.querySelector('.pk-x').addEventListener('click', pkClose);
   el.querySelectorAll('.pk-z').forEach(b => b.addEventListener('click', () => pkPick('s', +b.dataset.z)));
   el.querySelector('.pk-ctl').addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) pkPick('d', +b.dataset.dv); });
@@ -2474,9 +2512,10 @@ function pkOpen(o) {
     const fr = PK.fr;
     PK.onMsg = e => {
       if (!PK || e.source !== fr.contentWindow || e.origin !== location.origin || !e.data) return; const t = e.data.type;
-      if (t === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: { name: H.name, colors: H.colors }, A: { name: A.name, colors: A.colors } }, location.origin);
-      else if (t === 'pk-ok') { clearTimeout(PK.to3d); PK.sent = ''; el.classList.add('is3d'); pkRender(); }
-      else if (t === 'pk-pick') pkPick('s', +e.data.v);
+      if (t === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: pkKit(H), A: pkKit(A) }, location.origin);
+      else if (t === 'pk-ok') { clearTimeout(PK.to3d); PK.sent = ''; el.classList.remove('wait3d'); el.classList.add('is3d'); pkRender(); }
+      else if (t === 'pk-pick') pkPick(e.data.role === 'd' ? 'd' : 's', +e.data.v);
+      else if (t === 'pk-llega') { PK.llega = +e.data.i; pkRender(); }
       else if (t === 'palco-error') pkDrop3d();
     };
     addEventListener('message', PK.onMsg);
@@ -2484,8 +2523,11 @@ function pkOpen(o) {
   }
   PK.timer = setInterval(pkRender, 200); pkRender();
 }
+// lo que necesita la escena 3D de cada equipo y de cada jugador (apellido y dorsal para la espalda)
+const pkKit = t => ({ name: t.short && t.name.length > 16 ? t.short : t.name, colors: t.colors, crest: t.crestImg || null });
+const pkTk = (id, t) => { try { return { n: shortSur(E.player(id).name), num: dorsalOf(id, t) }; } catch (e) { return { n: '', num: '' }; } };
 // si el 3D falla o tarda, se sigue con la vista simple sin cortar la tanda
-function pkDrop3d() { if (!PK || !PK.fr) return; clearTimeout(PK.to3d); PK.el.classList.remove('is3d'); PK.fr.remove(); PK.el.querySelector('.pk-load')?.remove(); PK.fr = null; if (PK.onMsg) removeEventListener('message', PK.onMsg); }
+function pkDrop3d() { if (!PK || !PK.fr) return; clearTimeout(PK.to3d); PK.el.classList.remove('is3d', 'wait3d'); PK.fr.remove(); PK.el.querySelector('.pk-load')?.remove(); PK.fr = null; if (PK.onMsg) removeEventListener('message', PK.onMsg); }
 function pkClose() { if (!PK) return; clearInterval(PK.timer); clearTimeout(PK.to3d); if (PK.onMsg) removeEventListener('message', PK.onMsg); PK.el.remove(); PK = null; }
 function pkPhase(now) {
   const t = now - PK.at0 - E.PK_INTRO; if (t < 0) return { intro: true, left: Math.ceil(-t / 1000) };
@@ -2506,7 +2548,11 @@ function pkRender() {
   if (!PK) return; const now = Date.now(), el = PK.el;
   const st = PK.mode === 'local' ? { res: E.shootout(PK.pre, PK.m, PK.seed, PK.local, PK.here) } : pkLiveState(PK); if (!st) return;
   const K = st.res.kicks, ph = pkPhase(now), H = PK.H, A = PK.A, nm = id => esc(E.player(id).name.split(' ').slice(-1)[0]);
-  const shown = ph.intro ? 0 : ph.cur >= E.PK_LIVE ? K.length : Math.min(K.length, ph.cur + (ph.choosing ? 0 : 1));
+  // en 3D el resultado no se enseña hasta que el balón llega a la portería (avisa la escena; por si acaso, como mucho 1,9 s)
+  const cae = !ph.intro && !ph.choosing && (!el.classList.contains('is3d') || PK.llega === ph.cur || now - PK.at0 - E.PK_INTRO - ph.cur * E.PK_MS > E.PK_CHOOSE + 1900);
+  const shown = ph.intro ? 0 : ph.cur >= E.PK_LIVE ? K.length : Math.min(K.length, ph.cur + (cae ? 1 : 0));
+  const xt = k => ({ tk: pkTk(k.p, k.s ? A : H), gk: pkTk(k.g, k.s ? H : A) }), v3 = el.classList.contains('is3d');
+  if (!ph.intro && el.classList.contains('wait3d')) el.classList.remove('wait3d'); // aún cargando y ya toca elegir: vista simple
   // la tanda se da por acabada cuando ya se ha visto el último lanzamiento entero (antes saltaba al resultado justo cuando
   // empezaba a verse el último tiro y no se veía: arreglado el 15 dic 2026)
   const sc = shown ? K[shown - 1].sc : [0, 0], done = !ph.intro && ph.cur >= Math.min(K.length, E.PK_LIVE);
@@ -2518,14 +2564,14 @@ function pkRender() {
   const setRole = (cls, big, small) => { role.className = 'pk-role ' + cls; role.innerHTML = `<b>${big}</b>${small ? `<small>${small}</small>` : ''}`; };
   if (done) {
     const w = sc[0] > sc[1] ? H : A, iWon = side >= 0 && (sc[0] > sc[1] ? 0 : 1) === side; setZ(false); ctl.innerHTML = '';
-    setRole(side < 0 ? 'watch' : iWon ? 'win' : 'lose', side < 0 ? 'Final de la tanda' : iWon ? '¡HABÉIS GANADO!' : 'Habéis perdido', `${esc(w.name)} gana ${Math.max(...sc)}-${Math.min(...sc)} en los penaltis`);
+    setRole(side < 0 ? 'watch' : iWon ? 'win' : 'lose', side < 0 ? 'Final de la tanda' : iWon ? '¡HABÉIS GANADO!' : 'Habéis perdido', `${esc(w.name)} gana ${Math.max(...sc)}-${Math.min(...sc)} en los penaltis`); pkSend({ type: 'pk-final', s: w === H ? 0 : 1 });
     who.innerHTML = ''; msg.innerHTML = ''; el.querySelector('.pk-load')?.remove(); return;
   }
   if (ph.intro) {
     setZ(false); ctl.innerHTML = ''; gk.className = 'pk-gk'; ball.className = 'pk-ball';
-    setRole('intro', `¡A PENALTIS EN ${ph.left}!`, side >= 0 ? 'Cuando chuta tu equipo, <b>tocas la portería</b> donde quieres tirar. Cuando chuta el rival, <b>eliges hacia dónde se tira tu portero</b>. Tienes 8 segundos cada vez.' : 'Empate: se decide en los penaltis.');
+    setRole('intro', `¡A PENALTIS EN ${ph.left}!`, side >= 0 ? 'Cuando chuta tu equipo, <b>desliza el dedo desde el balón</b> hasta donde quieres tirar. Cuando chuta el rival, <b>desliza hacia donde se tira tu portero</b>. Tienes 8 segundos cada vez.' : 'Empate: se decide en los penaltis.');
     const k0 = K[0]; who.innerHTML = k0 ? `Empieza ${tname(k0.s ? A : H)}: chuta <b>${nm(k0.p)}</b>` : ''; msg.innerHTML = '';
-    if (k0) pkSend({ type: 'pk-state', i: 0, phase: 'intro', role: 'watch', picked: false, p: k0.p, g: k0.g, s: k0.s, kick: null });
+    if (k0) pkSend({ type: 'pk-state', i: 0, phase: 'intro', role: 'watch', picked: false, p: k0.p, g: k0.g, s: k0.s, ...xt(k0), kick: null });
     return;
   }
   const i = Math.min(ph.cur, K.length - 1), k = K[i], s = k.s, shoot = side === s, keep = side === 1 - s, T = s ? A : H;
@@ -2535,18 +2581,18 @@ function pkRender() {
   if (ph.choosing) {
     gk.className = 'pk-gk'; ball.className = 'pk-ball'; msg.textContent = '';
     const cd = `<span class="pk-cd">${ph.left}</span>`;
-    if (shoot) { setZ(picked.s == null); setRole('shoot', `⚽ TE TOCA CHUTAR ${picked.s == null ? cd : ''}`, picked.s == null ? 'Toca en la portería dónde quieres tirar. Si no eliges, chutas mal.' : 'Elegido ✓ Esperando al portero…'); ctl.innerHTML = ''; }
-    else if (keep) { setZ(false); setRole('keep', `🧤 TE TOCA PARAR ${picked.d == null ? cd : ''}`, picked.d == null ? 'Elige hacia dónde se tira tu portero.' : 'Elegido ✓ Esperando el disparo…'); ctl.innerHTML = picked.d == null ? `<div class="pk-dv"><button class="btn" data-dv="0">← Izq.</button><button class="btn" data-dv="1">Centro</button><button class="btn" data-dv="2">Der. →</button></div>` : ''; }
+    if (shoot) { setZ(picked.s == null); setRole('shoot', `⚽ TE TOCA CHUTAR ${picked.s == null ? cd : ''}`, picked.s == null ? v3 ? (i < 4 ? '<b>Desliza desde el balón</b> hasta donde quieres tirar. Si no eliges, chutas mal.' : '') : 'Toca en la portería dónde quieres tirar. Si no eliges, chutas mal.' : 'Elegido ✓ Esperando al portero…'); ctl.innerHTML = ''; }
+    else if (keep) { setZ(false); setRole('keep', `🧤 TE TOCA PARAR ${picked.d == null ? cd : ''}`, picked.d == null ? v3 ? (i < 4 ? '<b>Desliza</b> hacia donde se tira tu portero, o pulsa un botón.' : '') : 'Elige hacia dónde se tira tu portero.' : 'Elegido ✓ Esperando el disparo…'); ctl.innerHTML = picked.d == null ? `<div class="pk-dv"><button class="btn" data-dv="${v3 ? 2 : 0}">← Izq.</button><button class="btn" data-dv="1">Centro</button><button class="btn" data-dv="${v3 ? 0 : 2}">Der. →</button></div>` : ''; } // en 3D se ve desde detrás del portero: su izquierda es la derecha del lanzador
     else { setZ(false); setRole('watch', `Chuta ${tname(T)} ${cd}`, ''); ctl.innerHTML = ''; }
-    pkSend({ type: 'pk-state', i, phase: 'choose', role: shoot ? 'shoot' : keep ? 'keep' : 'watch', picked: shoot ? picked.s != null : keep ? picked.d != null : false, p: k.p, g: k.g, s, kick: null });
+    pkSend({ type: 'pk-state', i, phase: 'choose', role: shoot ? 'shoot' : keep ? 'keep' : 'watch', picked: shoot ? picked.s != null : keep ? picked.d != null : false, p: k.p, g: k.g, s, ...xt(k), kick: null });
   } else {
     setZ(false); ctl.innerHTML = '';
     gk.className = 'pk-gk d' + k.d; ball.className = 'pk-ball z' + k.z + ' ' + k.res;
     const good = side < 0 ? null : (s === side) === (k.res === 'gol');
-    setRole(good == null ? 'watch' : good ? 'win' : 'lose', PK_RES[k.res], `${nm(k.p)} (${tname(T)})${k.bad ? ' · tiro sin elegir' : ''}`);
+    if (cae) setRole(good == null ? 'watch' : good ? 'win' : 'lose', PK_RES[k.res], `${nm(k.p)} (${tname(T)})${k.bad ? ' · tiro sin elegir' : ''}`); else setRole('watch', '&nbsp;', '');
     msg.innerHTML = '';
-    pkSend({ type: 'pk-state', i, phase: 'show', role: 'watch', picked: true, p: k.p, g: k.g, s, kick: { z: k.z, d: k.d, res: k.res } });
-    if (PK.last !== i) { PK.last = i; try { navigator.vibrate && navigator.vibrate(k.res === 'gol' ? 60 : [40, 40, 40]); } catch (e) { } }
+    pkSend({ type: 'pk-state', i, phase: 'show', role: 'watch', picked: true, p: k.p, g: k.g, s, ...xt(k), kick: { z: k.z, d: k.d, res: k.res } });
+    if (cae && PK.last !== i) { PK.last = i; try { navigator.vibrate && navigator.vibrate(k.res === 'gol' ? 60 : [40, 40, 40]); } catch (e) { } }
   }
 }
 // abre la tanda en cuanto acaba un partido empatado tuyo (o el que estás viendo). Un partido con datos raros no bloquea a los demás.
@@ -2814,24 +2860,26 @@ function retoOpen() {
   const takers = retoTakers(t), use3d = pk3dOk(), AI = { name: 'Portero IA', short: 'IA', colors: ['#1f2937', '#facc15'] };
   const el = document.createElement('div'); el.className = 'pk-ov reto'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Reto de penaltis');
   el.innerHTML = `<div class="pk-box"><button class="pk-x" aria-label="Cerrar">${IC.x}</button>
-  <div class="pk-head"><div class="pk-t">${crest(t, 34)}<b>${esc(t.short || t.name)}</b></div><div class="pk-sc">0 / 5</div><div class="pk-t r"><b>Portero IA</b><span class="reto-gk">🧤</span></div></div>
+  <div class="pk-head"><div class="pk-t">${crest(t, 34)}<b>${esc(t.short || t.name)}</b></div><div class="pk-sc">0 / 5</div><div class="pk-t r"><b>IA</b><span class="reto-gk">🧤</span></div></div>
   <div class="pk-dots"><div class="pk-d0"></div></div>
   <div class="pk-role" aria-live="assertive"></div>
   <div class="pk-stage"><div class="pk-goal">${[0, 1, 2, 3, 4, 5].map(z => `<button class="pk-z" data-z="${z}" aria-label="Chutar ${z < 3 ? 'arriba' : 'abajo'} ${['a la izquierda', 'al centro', 'a la derecha'][z % 3]}"></button>`).join('')}<div class="pk-gk"><i class="pk-arm l"></i><i class="pk-arm r"></i></div><div class="pk-ball"></div></div>
-    ${use3d ? '<iframe class="pk-3d" src="palco/index.html?embed=1&pk=1" title="Reto de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load">Cargando el 3D…</div>' : ''}</div>
+    ${use3d ? '<iframe class="pk-3d" src="penaltis/index.html" title="Reto de penaltis en 3D" allow="autoplay"></iframe><div class="pk-load"><i></i>Preparando el estadio…</div>' : ''}</div>
   <div class="pk-who"></div><div class="pk-msg" aria-live="polite"></div>
   <div class="pk-foot small mute">5 tiros contra el portero de la IA. +1 token al marcar el 4.º gol y +1 al 5.º. Los goles cuentan para la tabla de la semana.</div></div>`;
   document.body.appendChild(el);
-  RETO = { el, t, takers, r: r0 ? JSON.parse(JSON.stringify(r0)) : { d: today(), k: [], g: 0 }, busy: false, fr: el.querySelector('.pk-3d'), sent: '' };
+  RETO = { el, t, takers, r: r0 ? JSON.parse(JSON.stringify(r0)) : { d: today(), k: [], g: 0 }, busy: false, fr: el.querySelector('.pk-3d'), sent: '' }; el.classList.toggle('wait3d', !!RETO.fr);
   el.querySelector('.pk-x').addEventListener('click', retoClose);
   el.querySelectorAll('.pk-z').forEach(b => b.addEventListener('click', () => retoShoot(+b.dataset.z)));
   if (RETO.fr) {
     const fr = RETO.fr;
     RETO.onMsg = e => {
       if (!RETO || e.source !== fr.contentWindow || e.origin !== location.origin || !e.data) return; const ty = e.data.type;
-      if (ty === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: { name: t.name, colors: t.colors }, A: { name: AI.name, colors: AI.colors } }, location.origin);
-      else if (ty === 'pk-ok') { clearTimeout(RETO.to3d); RETO.sent = ''; el.classList.add('is3d'); retoDraw(); }
+      if (ty === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: pkKit(t), A: { name: AI.name, colors: AI.colors } }, location.origin);
+      else if (ty === 'pk-ok') { clearTimeout(RETO.to3d); RETO.sent = ''; el.classList.remove('wait3d'); el.classList.add('is3d'); retoDraw(); }
       else if (ty === 'pk-pick') retoShoot(+e.data.v);
+      else if (ty === 'pk-llega') { if (RETO.busy) retoDraw(true); }
+      else if (ty === 'pk-done') { if (RETO.busy) retoSigue(); }
       else if (ty === 'palco-error') retoDrop3d();
     };
     addEventListener('message', RETO.onMsg);
@@ -2839,9 +2887,12 @@ function retoOpen() {
   }
   retoDraw();
 }
-function retoDrop3d() { if (!RETO || !RETO.fr) return; clearTimeout(RETO.to3d); RETO.el.classList.remove('is3d'); RETO.fr.remove(); RETO.el.querySelector('.pk-load')?.remove(); RETO.fr = null; if (RETO.onMsg) removeEventListener('message', RETO.onMsg); }
-function retoClose() { if (!RETO) return; clearTimeout(RETO.to3d); clearTimeout(RETO.nx); if (RETO.onMsg) removeEventListener('message', RETO.onMsg); RETO.el.remove(); RETO = null; render(); }
+function retoDrop3d() { if (!RETO || !RETO.fr) return; clearTimeout(RETO.to3d); RETO.el.classList.remove('is3d', 'wait3d'); RETO.fr.remove(); RETO.el.querySelector('.pk-load')?.remove(); RETO.fr = null; if (RETO.onMsg) removeEventListener('message', RETO.onMsg); }
+function retoClose() { if (!RETO) return; clearTimeout(RETO.to3d); clearTimeout(RETO.nx); clearTimeout(RETO.ny); if (RETO.onMsg) removeEventListener('message', RETO.onMsg); RETO.el.remove(); RETO = null; render(); }
 function retoSend(msg) { if (!RETO || !RETO.fr || !RETO.fr.contentWindow) return; const j = JSON.stringify(msg); if (j === RETO.sent) return; RETO.sent = j; try { RETO.fr.contentWindow.postMessage(msg, location.origin); } catch (e) { } }
+function retoSigue() { if (!RETO) return; clearTimeout(RETO.nx); clearTimeout(RETO.ny); RETO.busy = false; retoDraw(); }
+// lo que se manda a la escena: `lento` = con primer plano y repetición a cámara lenta
+function retoTiro() { const { r, takers, t } = RETO, j = r.k.length - 1, k = r.k[j], tk = takers[j] || takers[0]; retoSend({ type: 'pk-state', i: j, phase: 'show', role: 'watch', picked: true, s: 0, tk: pkTk(tk.id, t), gk: { n: '', num: 1 }, lento: true, kick: { z: k.z, d: k.d, res: k.res } }); }
 function retoDraw(show) {
   if (!RETO) return; const { el, r, takers } = RETO, i = r.k.length, done = i >= 5, tk = takers[Math.min(i, 4)] || takers[0];
   el.querySelector('.pk-sc').textContent = r.g + ' / 5';
@@ -2851,10 +2902,10 @@ function retoDraw(show) {
   if (show) { const k = r.k[r.k.length - 1]; role.className = 'pk-role ' + (k.res === 'gol' ? 'win' : 'lose'); role.innerHTML = `<b>${PK_RES[k.res] || k.res}</b><span>${r.g} de ${r.k.length}</span>`; }
   else if (done) { role.className = 'pk-role ' + (r.g >= 4 ? 'win' : 'watch'); role.innerHTML = `<b>${r.g} de 5</b><span>${r.g === 5 ? '¡Pleno!' : r.g >= 4 ? '¡Muy bien!' : 'Mañana más'}</span>`; }
   else { role.className = 'pk-role shoot'; role.innerHTML = `<b>⚽ TE TOCA CHUTAR</b><span>Tiro ${i + 1} de 5</span>`; }
-  who.textContent = done ? '' : tk ? 'Chuta ' + E.player(tk.id).name + ' · para el portero de la IA' : '';
+  const qs = show ? takers[i - 1] || takers[0] : tk; who.textContent = done && !show ? '' : tk ? (show ? 'Ha chutado ' : 'Chuta ') + E.player(qs.id).name : '';
   if (done) { const wk = wkOf(Date.now()), rows = retoWeek(wk), mine = rows.find(x => x.i === D.myIdx); msg.innerHTML = `Esta semana llevas <b>${mine ? mine.v : r.g}</b> goles. ${RETO.tokMsg || ''}<br><button class="btn sm" data-reto="x">Cerrar</button>`; const b = msg.querySelector('[data-reto]'); b && b.addEventListener('click', retoClose); }
-  else msg.textContent = RETO.busy ? '' : 'Toca la portería (o la zona en 3D) para chutar.';
-  if (RETO.fr && tk) { const k = r.k[r.k.length - 1]; retoSend(show && k ? { type: 'pk-state', i: r.k.length - 1, phase: 'show', role: 'watch', picked: true, p: (takers[r.k.length - 1] || tk).id, g: 'ia-gk', s: 0, kick: { z: k.z, d: k.d, res: k.res } } : { type: 'pk-state', i, phase: done ? 'show' : 'choose', role: done ? 'watch' : 'shoot', picked: false, p: tk.id, g: 'ia-gk', s: 0, kick: null }); }
+  else msg.textContent = RETO.busy ? '' : el.classList.contains('is3d') ? 'Desliza desde el balón hasta donde quieres tirar.' : 'Toca la portería para chutar.';
+  if (RETO.fr && tk && !show) retoSend({ type: 'pk-state', i, phase: done ? 'show' : 'choose', role: done ? 'watch' : 'shoot', picked: false, s: 0, tk: pkTk(tk.id, RETO.t), gk: { n: '', num: 1 }, kick: null });
 }
 async function retoShoot(z) {
   if (!RETO || RETO.busy) return; const { r, takers, t } = RETO, i = r.k.length; if (i >= 5) return;
@@ -2869,9 +2920,43 @@ async function retoShoot(z) {
   try { await saveTeam(cur.id, patch); } catch (e) { RETO && (RETO.busy = false); toast('No se ha podido guardar el tiro'); return; }
   if (!RETO) return;
   RETO.r = nr; if (gain) RETO.tokMsg = (RETO.tokMsg ? '' : '') + `+${nr.g === 5 ? 2 : 1} token${nr.g === 5 ? 's' : ''} hoy.`;
-  retoDraw(true);
-  RETO.nx = setTimeout(() => { if (!RETO) return; RETO.busy = false; retoDraw(); }, RETO.fr ? 3200 : 1600);
+  if (RETO.fr && RETO.el.classList.contains('is3d')) { // el resultado sale cuando el balón llega; se sigue al acabar la repetición (o tras unos segundos, si algo falla)
+    const role = RETO.el.querySelector('.pk-role'); role.className = 'pk-role watch'; role.innerHTML = '<b>&nbsp;</b>'; RETO.el.querySelector('.pk-msg').textContent = ''; retoTiro();
+    RETO.ny = setTimeout(() => { if (RETO && RETO.busy) retoDraw(true); }, 2600); RETO.nx = setTimeout(retoSigue, 11000);
+  } else { retoDraw(true); RETO.nx = setTimeout(retoSigue, 1600); }
 }
+
+/* ---- entrenamiento de penaltis: sin límite y sin premio. Tiras y paras por turnos; cuentan la puntería, el efecto, la fuerza y el momento ---- */
+let LIBRE = null;
+function libreClose() { if (!LIBRE) return; clearTimeout(LIBRE.to); removeEventListener('message', LIBRE.onMsg); LIBRE.el.remove(); LIBRE = null; }
+function libreOpen() {
+  const t = D.my; if (!t) return; if (!pk3dOk()) return toast('El entrenamiento necesita la vista 3D, y este navegador no la tiene activada'); if (LIBRE) libreClose();
+  const riv = D.teams.filter(x => x.id !== t.id && x.owner), o = (riv.length ? riv : D.teams.filter(x => x.id !== t.id))[rndInt(riv.length || D.teams.length - 1)], gkOf = x => x.squad.filter(id => E.player(id).pos === 'POR').sort((a, b) => ovrOf(b, x) - ovrOf(a, x))[0];
+  let mejor = 0; try { mejor = +localStorage.getItem('pk-mejor') || 0; } catch (e) { }
+  const el = document.createElement('div'); el.className = 'pk-ov reto libre wait3d'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Entrenar penaltis');
+  el.innerHTML = `<div class="pk-box"><button class="pk-x" aria-label="Cerrar">${IC.x}</button>
+  <div class="pk-head"><div class="pk-t">${crest(t, 34)}<b>Racha</b></div><div class="pk-sc">0</div><div class="pk-t r"><b class="lib-m">Mejor ${mejor}</b></div></div>
+  <div class="pk-role" aria-live="assertive"></div><div class="pk-stage"><iframe class="pk-3d" src="penaltis/index.html" title="Entrenar penaltis en 3D" allow="autoplay"></iframe><div class="pk-load"><i></i>Preparando el estadio…</div></div>
+  <div class="pk-who"></div><div class="pk-msg" aria-live="polite"></div></div>`;
+  document.body.appendChild(el); const fr = el.querySelector('.pk-3d'), q = c => el.querySelector(c); el.querySelector('.pk-x').addEventListener('click', libreClose);
+  const onMsg = e => {
+    if (!LIBRE || e.source !== fr.contentWindow || e.origin !== location.origin || !e.data) return; const d = e.data;
+    if (d.type === 'palco-ready') fr.contentWindow.postMessage({ type: 'pk-init', H: pkKit(t), A: pkKit(o) }, location.origin);
+    else if (d.type === 'pk-ok') { clearTimeout(LIBRE.to); el.classList.remove('wait3d'); el.classList.add('is3d'); fr.contentWindow.postMessage({ type: 'pk-free', mejor, tk: retoTakers(t).map(x => pkTk(x.id, t)), tkR: retoTakers(o).map(x => pkTk(x.id, o)), gk: pkTk(gkOf(t), t), gkR: pkTk(gkOf(o), o) }, location.origin); }
+    else if (d.type === 'palco-error') { libreClose(); toast('No se ha podido cargar el estadio en 3D'); }
+    else if (d.type === 'pk-free') {
+      q('.pk-sc').textContent = d.racha; q('.lib-m').textContent = 'Mejor ' + d.mejor; if (d.mejor > mejor) { mejor = d.mejor; try { localStorage.setItem('pk-mejor', mejor); } catch (x) { } }
+      const role = q('.pk-role'), tiro = d.rol === 'shoot', set = (c, b, m) => { role.className = 'pk-role ' + c; role.innerHTML = `<b>${b}</b>`; q('.pk-msg').innerHTML = m; };
+      if (d.res) set(d.bien ? 'win' : 'lose', PK_RES[d.res], LIBRE.txt || ''); else if (d.fase === 'tiro') { LIBRE.txt = d.txt || ''; set('watch', '&nbsp;', ''); }
+      else { LIBRE.txt = ''; if (tiro) set('shoot', '⚽ TE TOCA CHUTAR', '<b>Desliza desde el balón</b> y suelta cuando el anillo esté verde. Si arqueas el trazo, coge efecto.'); else set('keep', d.fase === 'para' ? '🧤 ¡AHORA!' : '🧤 TE TOCA PARAR', 'Mira el balón y <b>desliza hacia donde va</b>, arriba o abajo.'); }
+    }
+  };
+  LIBRE = { el, onMsg, txt: '' }; addEventListener('message', onMsg); LIBRE.to = setTimeout(() => { if (LIBRE && !el.classList.contains('is3d')) { libreClose(); toast('El estadio 3D está tardando demasiado. Prueba con mejor conexión.'); } }, 45000);
+}
+// se descarga la escena de penaltis antes de que haga falta (último minuto de un partido tuyo), para que la tanda empiece ya en 3D
+let pkPre = 0;
+async function pkPrecarga() { if (pkPre) return; pkPre = 1; try { const h = await (await fetch('penaltis/index.html')).text(), v = (h.match(/main\.js\?v=(\w+)/) || [])[1]; if (!v) return; const f = ['main.js', ...['lanzador', 'portero'].flatMap(n => ['.glb', '_c.webp', '_m.webp', '_n.webp'].map(x => n + x))]; await Promise.all(f.map(x => fetch('penaltis/' + x + '?v=' + v))); } catch (e) { pkPre = 0; } }
+setInterval(() => { if (pkPre || !D) return; const L = myLiveMatch(Date.now()); if (L && L.d && Date.now() > L.d.at + E.MATCH_MS - 75000 && pk3dOk()) pkPrecarga(); }, 7000);
 
 /* ---- evento semanal ---- */
 const EV_POOL = [
@@ -3067,6 +3152,7 @@ function miniPen() {
   return `<section class="panel"><div class="ph"><h3>${hI('diana')}Reto de penaltis diario</h3></div><p class="small mute">5 tiros contra el portero de la IA, una vez al día. Tiran tus 5 mejores rematadores. El portero se tira a cualquier lado, así que todas las zonas valen lo mismo (~75 % de gol). <b>+1 token al 4.º gol y +1 al 5.º.</b></p>
     ${r ? `<p><b>Hoy:</b> ${r.g} de ${r.k.length} ${r.k.length >= 5 ? '· vuelve mañana' : ''}</p>` : ''}
     <div class="acts"><button class="btn y" data-act="retoopen" ${r && r.k.length >= 5 ? 'disabled' : ''}>${r && r.k.length >= 5 ? 'Hecho por hoy' : r && r.k.length ? 'Seguir tirando' : 'Tirar penaltis'}</button></div></section>
+  <section class="panel"><div class="ph"><h3>${hI('ruleta/r9')}Entrenar penaltis</h3></div><p class="small mute">Tira y para por turnos, sin límite. No da premio: es para jugar y mejorar tu racha. Aquí manda tu pulso: puntería, efecto, fuerza y soltar en el momento justo.</p><div class="acts"><button class="btn" data-act="libreopen">Entrenar</button></div></section>
   <section class="panel"><div class="ph"><h3>${hI('nav-liga')}Tabla de la semana</h3></div><p class="small mute">Goles de lunes a domingo. Premio al acabar la semana: 1.º 6 tokens, 2.º 3, 3.º 1 (los empatados se llevan lo mismo).</p>
     <table class="tbl"><tbody>${rows.map((x, k) => `<tr class="${x.i === D.myIdx ? 'me' : ''}"><td>${k + 1}</td><td><span class="tn">${crest(D.teams[x.i], 22)}<span>${esc(D.teams[x.i].name)}</span></span></td><td class="r"><b>${x.v}</b></td><td class="r small mute">${pr[x.i] ? '+' + pr[x.i].p : ''}</td></tr>`).join('')}</tbody></table>
     ${Object.keys(lp).length ? `<p class="small mute">Semana pasada: ${Object.entries(lp).map(([i, x]) => esc(D.teams[i].short || D.teams[i].name) + ' +' + x.p).join(' · ')}</p>` : ''}</section>`;
@@ -3083,7 +3169,7 @@ function miniEvento() {
 function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, text, ok, fn, danger }; render(); }
 const ACT = {
   mini: k => { S.view = 'mini'; S.mini = k || 'pen'; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
-  retoopen: () => retoOpen(),
+  retoopen: () => retoOpen(), libreopen: () => libreOpen(),
   rojastart: () => rojaStart(), rojapick: k => rojaPick(+k), rojacash: () => rojaCash(), rojapay: () => rojaPay(), rojaquit: () => rojaQuit(),
   rojainfo: () => { S.rojaInfo = !S.rojaInfo; render(); },
   evclaim: k => evClaim(k).catch(e => { console.warn(e); toast('No se ha podido cobrar'); }),
@@ -3167,7 +3253,12 @@ const ACT = {
   saveclub: async () => { const t = D.my, name = $('#c-name').value.trim().slice(0, 24) || t.name, short = ($('#c-short').value.trim().slice(0, 3) || t.short).toUpperCase(); const colors = S.pickColor != null ? COLORS[S.pickColor] : t.colors, ci = S.pickCrest !== undefined ? (S.pickCrest || null) : (t.crestImg || null); if (ci && D.teams.some(x => x.id !== t.id && x.crestImg === ci)) return toast('Ese escudo ya lo tiene otro equipo'); await saveTeam(t.id, { name, short, colors, crestImg: ci }); S.pickCrest = undefined; toast('Club guardado'); },
   crestpick: c => { S.pickCrest = c || ''; document.querySelectorAll('.crests button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.arg || '') === (c || ''))); },
   leave: () => ask('Dejar el equipo', 'La IA pasará a llevarlo. Podrás coger otro equipo libre.', 'Dejar', () => saveTeam(D.my.id, { owner: null, lineup: null }), true),
-  kick: id => ask('Pasar a la IA', 'Ese amigo dejará de llevar el equipo.', 'Pasar a IA', () => saveTeam(id, { owner: null, lineup: null }), true),
+  ctrl: id => { if (!S.owner) return; S.modal = { type: 'ctrl', id }; render(); loadMembers(true); },
+  ctrlset: a => {
+    if (!S.owner) return; const [id, uid] = a.split(':'), t = S.teams[id], cur = t.owner || '', old = uid && D.teams.find(x => x.owner === uid && x.id !== id), nm = uid === S.me ? 'Tú' : (S.mem || []).find(m => m.id === uid)?.name || mgrName(uid);
+    const tx = [uid ? `${uid === S.me ? 'Pasas a llevar' : nm + ' pasa a llevar'} ${t.name}, con su plantilla, su dinero y su puesto en la tabla.` : `La IA pasa a llevar ${t.name}: alineación, táctica y fichajes.`, cur ? `${ctrlName(t)} ${cur === S.me ? 'dejas' : 'deja'} de llevarlo.` : '', old ? `${old.name}, el equipo que ${uid === S.me ? 'llevas' : 'lleva'} ahora, pasa a la IA.` : '', 'Puedes volver a cambiarlo cuando quieras; la alineación guardada se pierde.'].filter(Boolean).join(' ');
+    ask(uid ? 'Dar el equipo' : 'Pasar a la IA', tx, uid ? 'Dar el equipo' : 'Pasar a la IA', () => ctrlGo(id, uid, cur), !!cur);
+  },
   force: mode => ask('Jugar la jornada ' + D.nextMd + ' ya', 'Afecta a todos: se juega ahora en vez de a su hora (' + fmtKick(kickAt(D.nextMd)) + ') y no se puede deshacer.', 'Jugar ya', () => ACT.forcego(mode), true),
   forcego: mode => { const md = D.nextMd, at = mode === 'now' ? Date.now() - LIVE - 1000 : Date.now(); write('liga/config', () => S.db.doc('liga/config').update({ forcedAt: { ...(S.cfg.forcedAt || {}), [md]: at } })).then(() => setTimeout(tick, 300)); },
   newseason: () => ask('Nueva temporada', `Empieza la temporada ${D.Sx + 1} mañana a las ${S.cfg.hour}.`, 'Empezar', async () => { const d = new Date(Date.now() + DAY), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const fk = new Date(ds + 'T' + S.cfg.hour).getTime(); await write('liga/config', () => S.db.doc('liga/config').update({ season: D.Sx + 1, firstKick: fk, forcedAt: {} })); S.mdSel = null; toast('¡Arranca la temporada ' + (D.Sx + 1) + '!'); }),
@@ -3175,7 +3266,7 @@ const ACT = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const fn = ACT[b.dataset.act]; if (fn) { if (b.dataset.act !== 'ovclose') e.stopPropagation(); fn(b.dataset.arg, b, e); } });
 document.addEventListener('submit', e => { if (e.target.id === 'newleague') createLeague(e); });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (VW) closeViewer(); else if (S.modal) ACT.close(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (LIBRE) libreClose(); else if (VW) closeViewer(); else if (S.modal) ACT.close(); });
 document.addEventListener('change', e => {
   const k = e.target.dataset.chg; if (!k) return; const v = e.target.value;
   if (k === 'form') return changeForm(v);

@@ -1,0 +1,7 @@
+// Simulación: ¿qué pasaría si el momento del golpeo (anillo) contara en la tanda y en el reto? No está activado: es para la propuesta.
+global.window = global; const fs = require('fs'), path = require('path'), D = path.join(__dirname, '../liga'); let s = fs.readFileSync(D + '/data.js', 'utf8') + '\n' + fs.readFileSync(D + '/engine.js', 'utf8');
+(0, eval)(s); const E = global.ENG, N = 60000, Q = { normal: [1, 0], verde: [.45, -.10], amarillo: [.95, 0], malo: [1.9, .10] };
+const PM = [.16, .1, .16, .08, .03, .08], cl = (v, a, b) => Math.max(a, Math.min(b, v));
+function kick(q, tir, por, z, d) { const [mf, ms] = Q[q], u = Math.random(), v = Math.random(), col = z % 3, hi = z < 3; if (u < PM[z] * mf * (1.25 - tir / 200)) return 0; if (d === col) { const sp = cl((hi ? (col === 1 ? .45 : .36) : (col === 1 ? .72 : .6)) + (por - 75) * .006 - (tir - 75) * .004 + ms, .1, .92); return v < sp ? 0 : 1; } return 1; }
+const pct = (q, tir, por, dist) => { let g = 0; for (let i = 0; i < N; i++) { const z = [0, 2, 3, 5][i % 4], x = Math.random(); g += kick(q, tir, por, z, x < dist[0] ? 0 : x < dist[0] + dist[1] ? 1 : 2); } return (100 * g / N).toFixed(1); };
+for (const [n, t, p, d] of [['reto (tirador 88, portero 82, 1/3 a cada lado)', 88, 82, [1 / 3, 1 / 3]], ['tanda contra portero 88 (45/10/45)', 88, 88, [.45, .1]]]) console.log(n, Object.keys(Q).map(q => q + ' ' + pct(q, t, p, d) + '%').join(' | '));

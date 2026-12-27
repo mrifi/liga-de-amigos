@@ -1,6 +1,7 @@
 #!/bin/sh
 # Construye public/ a partir de dev/ (fuentes). Uso, desde la raíz del repo:  sh dev/build.sh
 #   PALCO=1 sh dev/build.sh   -> además recompila el Palco 3D (dev/ciudad, necesita npm install la primera vez)
+#   PENALTIS=1 sh dev/build.sh -> además recompila la escena de penaltis (dev/penaltis, npm install la primera vez)
 # public/img, public/lib y public/palco/{img,snd} viven solo en public/ (no se borran).
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd); D="$R/dev"; OUT="$R/public"
@@ -19,4 +20,6 @@ PY
 if [ -n "$PALCO" ]; then (cd "$D/ciudad" && [ -d node_modules ] || npm install --silent; cd "$D/ciudad" && npx esbuild src/main.js --bundle --minify --outfile="$OUT/palco/main.js"); fi
 V=$(date +%s); sed -e "s#src=\"js/data.js\"#src=\"../data.js?v=$V\"#" -e "s#src=\"js/engine.js\"#src=\"../engine.js?v=$V\"#" -e "s#src=\"js/matchviz.js\"#src=\"../matchviz.js?v=$V\"#" -e "s#src=\"main.js\"#src=\"main.js?v=$V\"#" -e 's#<title>[^<]*</title>#<title>Palco VIP · Liga de Amigos</title>#' "$D/ciudad/index.html" > "$OUT/palco/index.html"
 grep -q '"../matchviz.js?v=' "$OUT/palco/index.html"
+if [ -n "$PENALTIS" ]; then (cd "$D/penaltis" && { [ -d node_modules ] || npm install --silent; } && npx esbuild src/main.js --bundle --minify --target=es2020 --outfile="$OUT/penaltis/main.js" --log-level=warning); fi
+sed "s#src=\"main.js\"#src=\"main.js?v=$V\"#" "$D/penaltis/index.html" > "$OUT/penaltis/index.html"
 echo built
