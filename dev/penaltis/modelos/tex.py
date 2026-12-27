@@ -1,8 +1,8 @@
 from lib import *
 import cv2
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt,gaussian_filter,map_coordinates
 OUT=1536;R=2048
-CFG={'kicker':dict(hem=.500,sh=.350,sk=.292,bt=.078,nk=.848,arm=.196),'keeper':dict(hem=.462,sh=.330,sk=.300,bt=.086,nk=.850,arm=.40)}
+CFG={'kicker':dict(hem=.500,sh=.350,sk=.292,bt=.078,nk=.848,arm=.196),'keeper':dict(hem=.462,sh=.330,sk=.300,bt=.086,nk=.850,arm=.384)}
 for n,c in CFG.items():
     g=G(n+'.glb');p=g.d['meshes'][0]['primitives'][0];a=p['attributes']
     P=g.acc(a['POSITION']).astype(np.float64);UV=g.acc(a['TEXCOORD_0']).astype(np.float64);I=g.acc(p['indices']).reshape(-1,3)
@@ -41,6 +41,10 @@ for n,c in CFG.items():
     if n=='kicker': trim=shirt&(b>gg+15)&(((Y>.79)&(X<.056))|(X>.150))
     else: trim=np.zeros_like(shirt)
     prim=shirt&~trim;sec=shorts|trim
+    # bordes limpios: cada punto toma la clase que manda a su alrededor en 3D (los trozos de textura están troceados, en 2D no se ve)
+    lab=np.zeros((R,R),np.int8);lab[prim]=1;lab[sec]=2;lab[socks]=3;k3=(1.82 if n=='kicker' else 1.91)/H;q=pos[ok]*k3;vx=.004;o=q.min(0)-.03;ij=((q-o)/vx).astype(int);sh=ij.max(0)+10;l0=lab[ok];vt=np.zeros((4,len(q)),np.float32)
+    for k in range(4): v=np.zeros(sh,np.float32);np.add.at(v,tuple(ij.T),(l0==k).astype(np.float32));vt[k]=map_coordinates(gaussian_filter(v,1.5),((q-o)/vx-.5).T,order=1)
+    vt[l0,np.arange(len(q))]*=1.12;l1=vt.argmax(0);print('puntos reasignados',round(float((l0!=l1).mean()),4));era=np.zeros((R,R),bool);era[ok]=(l0>0)&(l1==0);lab[ok]=l1;prim=(lab==1);sec=(lab==2);socks=(lab==3);trim=sec&(Y>c['hem']+.06);shorts=sec&~trim
     out=img.copy();L=np.zeros((R,R),np.float32)
     def shade(mask,main):
         if not mask.any(): return
@@ -56,7 +60,7 @@ for n,c in CFG.items():
     L=cv2.GaussianBlur(Lc,(0,0),14)/np.maximum(cv2.GaussianBlur(km,(0,0),14),1e-3);L=np.where(kit,np.clip(L,.88,1.08)*cerca+Lfino*(1-cerca),0)
     for k in range(3): out[...,k][kit]=np.clip(L[kit]*200,0,255)
     # orilla de piel/pelo sin halo verde o azul
-    left=ok&~kit&((green)|(blue))
+    left=ok&~kit&((green)|(blue)|era)
     print('restos de tela sin clasificar',round(float(left.sum()/ok.sum()),4))
     if left.any():
         good=ok&~kit&~left;ii=distance_transform_edt(~good,return_distances=False,return_indices=True);out[left]=out[ii[0][left],ii[1][left]]
