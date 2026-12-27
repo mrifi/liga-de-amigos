@@ -10,6 +10,11 @@
 			header_up Host {upstream_hostport}
 		}
 	}
+	# Chapas caóticas: otro juego, en su propio contenedor
+	redir /chapas /chapas/
+	handle_path /chapas/* {
+		reverse_proxy chapas:8080
+	}
 	handle_path /noticias/* {
 		root * /srv-news
 		header Cache-Control "public, max-age=604800"

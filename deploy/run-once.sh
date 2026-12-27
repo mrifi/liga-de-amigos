@@ -1,3 +1,3 @@
 #!/bin/bash
-# Borra el diagnóstico del 26 dic (auditoría)
-rm -f /var/www/liga/public/diag-aud-5c1e7b.json
+# Primer arranque de Chapas caóticas (27 dic). Después ya lo relanza auto.sh cuando cambia chapas/
+bash /var/www/liga/chapas/deploy.sh
