@@ -170,7 +170,7 @@ const CARDS={
 };
 /* ---------- Sonido ---------- */
 let ac,mute=false,nb;
-const au=()=>{if(!ac){try{ac=new(window.AudioContext||webkitAudioContext)();nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch{}}if(ac&&ac.state==='suspended')ac.resume()};
+const au=()=>{if(!ac){try{ac=new(window.AudioContext||webkitAudioContext)();nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch{}}if(ac&&ac.state!=='running')ac.resume().catch(()=>{})};
 function tone(f,t,v,type='sine',to=f,at=0){if(!ac||mute||M.demo)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+t);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0001,n+t);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+t)}
 function noise(t,v,f,q=1,up=.005){if(!ac||mute||M.demo)return;const s=ac.createBufferSource(),b=ac.createBiquadFilter(),g=ac.createGain(),n=ac.currentTime;s.buffer=nb;s.loop=true;b.type='bandpass';b.frequency.value=f;b.Q.value=q;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(v,n+up);g.gain.exponentialRampToValueAtTime(.0001,n+t);s.connect(b).connect(g).connect(ac.destination);s.start(n);s.stop(n+t)}
 const snd={cap(v){const k=clamp(v/150,.05,1);tone(rnd(2700,2100),.09,.16*k,'triangle',1500);noise(.05,.35*k,3400,2)},ball(v){const k=clamp(v/150,.08,1);tone(260,.13,.5*k,'sine',90);noise(.04,.25*k,1200)},wall(v){noise(.06,.2*clamp(v/150,.05,1),700)},
@@ -216,7 +216,7 @@ function sprite(p,team,ouch,px){const k=p.id+'|'+team+'|'+ouch+'|'+px;let s=spri
 
 /* ---------- Estado ---------- */
 const WEB=/^http/.test(location.protocol)&&!window.claude&&!/claude/.test(location.hostname);
-let cfg={n:1,lvl:1,ppl:[0,1,2,3,4,5].map(i=>({name:i?'Amigo '+i:WEB?'':'Rifi',face:i,team:i%2,photo:''})),played:false,mute:false,mode:'libre',size:2,push:0,playedL:false};
+let cfg={n:1,lvl:1,ppl:[0,1,2,3,4,5].map(i=>({name:i?'Amigo '+i:WEB?'':'Rifi',face:i,team:i%2,photo:''})),played:false,mute:false,q:0,mode:'libre',size:2,push:0,playedL:false};
 try{const o=JSON.parse(localStorage.getItem('chapas')||'null');if(o&&o.ppl&&o.ppl.length===6)cfg={...cfg,...o}}catch{}
 const save=()=>{try{localStorage.setItem('chapas',JSON.stringify(cfg))}catch{}};
 mute=cfg.mute;
@@ -351,7 +351,7 @@ const cv=$('cv'),X=cv.getContext('2d');let cw=0,ch=0,dpr=1,sc=1,ox=0,oy=0,ground
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 function resize(){
   const b=$('stage').getBoundingClientRect();if(!b.width||!b.height)return;
-  cw=b.width;ch=b.height;dpr=Math.min(2.5,devicePixelRatio||1);cv.width=cw*dpr;cv.height=ch*dpr;
+  cw=b.width;ch=b.height;dpr=Math.min([2.5,1.75,1.25][cfg.q]||2.5,devicePixelRatio||1);cv.width=cw*dpr;cv.height=ch*dpr;
   sc=Math.min(cw/105,ch/173);ox=cw/2-50*sc;oy=ch/2-75*sc;sprites.clear();
   ground=document.createElement('canvas');ground.width=cv.width;ground.height=cv.height;
   const c=ground.getContext('2d');c.setTransform(dpr*sc,0,0,dpr*sc,ox*dpr,oy*dpr);
@@ -370,7 +370,7 @@ function resize(){
   c.restore();c.strokeStyle='#fff';c.lineWidth=1.5;rr(c,0,0,W,H,CR);c.stroke();
   // público
   const old=spect;spect=[];
-  for(let y=6;y<H;y+=11)for(let k=0;k<5;k++)for(const s of[-1,1]){const x=s<0?-11-k*11:111+k*11;if(x<x0-4||x>x1+4||x<x0+3||x>x1-3)continue;spect.push({x:x+Math.sin(y*7+k)*1.2,y:y+(k%2)*5,t:y>75?0:1,f:(y*3+k*5+(s>0?2:0))%8|0,j:0,h:0})}
+  for(let y=6;y<H;y+=11)for(let k=0;k<5;k++)for(const s of[-1,1]){const x=s<0?-11-k*11:111+k*11;if(cfg.q>1||x<x0-4||x>x1+4||x<x0+3||x>x1-3)continue;spect.push({x:x+Math.sin(y*7+k)*1.2,y:y+(k%2)*5,t:y>75?0:1,f:(y*3+k*5+(s>0?2:0))%8|0,j:0,h:0})}
   void old}
 new ResizeObserver(resize).observe($('stage'));
 
@@ -385,7 +385,16 @@ function events(){
   M.S.ev.length=0}
 const recF=()=>({b:M.S.b.map(o=>[o.x,o.y,o.rot]),g:M.S.g.map(g=>g.c),o:M.P.map(p=>p.ouch>0),x:M.S.boom});
 let last=0,acc=0,lastTick=0;
+// Si el móvil no llega a dibujar fluido, bajo la resolución. Si no mejora (p. ej. ahorro de batería), la devuelvo.
+const perf={n:0,t:0,fps:60,bad:0,prev:0,lock:false};
+function watch(ms){
+  if(ms>250||document.hidden){perf.n=perf.t=0;return}
+  perf.n++;perf.t+=ms;if(perf.t<1000)return;const f=perf.fps=1000*perf.n/perf.t;perf.n=perf.t=0;
+  if(M.demo||perf.lock)return;
+  if(perf.prev){if(++perf.bad<2)return;if(f<perf.prev*1.12){cfg.q--;perf.lock=true;save();resize()}perf.prev=0;perf.bad=0;return}
+  if(f<48){if(++perf.bad>=2&&cfg.q<2){perf.prev=f;perf.bad=0;cfg.q++;save();resize()}}else perf.bad=0}
 function tick(now){
+  watch(now-last);
   requestAnimationFrame(tick);const dt=Math.min(.05,(now-last)/1000||0);last=now;if(!M.S||!cw)return;frame(dt)}
 function frame(dt){
   const S=M.S;if(!M.live)M.pt+=dt;
@@ -420,7 +429,10 @@ function arrow(o,a,p,col,k=1){
   const L=(9+p*30)*k,r=o.r+1.4,c=Math.cos(a),s=Math.sin(a);X.save();X.translate(o.x+c*r,o.y+s*r);X.rotate(a);
   X.fillStyle='#0004';shape(1,1.4);X.fillStyle=col;shape(0,0);X.restore();
   function shape(dx,dy){X.beginPath();X.moveTo(dx,dy-1);X.lineTo(dx+L-5,dy-1.9);X.lineTo(dx+L-5,dy-4.4);X.lineTo(dx+L+1,dy);X.lineTo(dx+L-5,dy+4.4);X.lineTo(dx+L-5,dy+1.9);X.lineTo(dx,dy+1);X.closePath();X.fill()}}
-function trace(i,q){ // hasta el primer choque
+let trC=null;
+function trace(i,q){ // hasta el primer choque; en móviles justos se recalcula 1 de cada 3 fotogramas
+  if(cfg.q&&trC&&trC.i===i&&trC.n++<2)return trC.r;const r=trace0(i,q);trC={i,n:0,r};return r}
+function trace0(i,q){
   const S=cloneS(M.S);S.bomb=false;const v=speedOf(M.S,i,q.p),o=S.b[i],n=S.b.length-1,ball=S.b[n];o.vx=Math.cos(q.a)*v;o.vy=Math.sin(q.a)*v;const pts=[];
   for(let k=0;k<110;k++){step(S,1/60);if(S.b.some((z,j)=>j!==i&&(z.vx||z.vy)))return{pts,hit:[o.x,o.y],bv:ball.vx||ball.vy?[ball.x,ball.y,Math.atan2(ball.vy,ball.vx)]:null};pts.push([o.x,o.y]);if(Math.hypot(o.vx,o.vy)<3)break}
   return{pts,hit:null}}
@@ -491,7 +503,7 @@ cv.addEventListener('keydown',e=>{if(M.phase!=='aim')return;const k=e.key,a=M.ai
    El servidor manda. Cada móvil simula por delante para que tu tiro salga al instante, y cuando llega
    la foto del servidor rehace la jugada desde ahí y disimula la diferencia (ex, ey). */
 let invite=WEB?(new URLSearchParams(location.search).get('sala')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4):'';
-const net={ws:null,room:null,rtt:60,off:null,win:[],sim:0,last:0,frac:0,pend:[],id:0,tries:0,seen:0,on:false};
+const net={ws:null,room:null,rtt:60,off:null,win:[],sim:0,last:0,frac:0,pend:[],id:0,tries:0,seen:0,on:false,buf:null,at:0,gaps:0,worst:0};
 let pid='';try{pid=sessionStorage.getItem('chapas_pid')||''}catch{}
 if(!pid){pid=Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>b.toString(36)).join('');try{sessionStorage.setItem('chapas_pid',pid)}catch{}}
 const send=o=>{if(net.ws&&net.ws.readyState===1)net.ws.send(JSON.stringify(o))};
@@ -506,15 +518,19 @@ function connect(code){
     if(M.online&&M.phase!=='end')toast('Reconectando…','',true);
     setTimeout(()=>{if(net.on&&ws===net.ws)connect(net.room?net.room.code:code)},Math.min(3000,300*net.tries))}}
 setInterval(()=>send({k:'p',t:performance.now()}),1000);
+const OS=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Android/.test(navigator.userAgent)?'Android':'PC';
+setInterval(()=>{if(!M.online||M.phase==='end'||document.hidden)return;const c=navigator.connection||{};send({k:'q',o:OS,t:c.type&&c.type!=='unknown'?c.type:c.effectiveType||'',r:net.rtt,x:net.worst,f:perf.fps,d:cfg.q,g:net.gaps});net.worst=0},5000);
 function leaveNet(){net.on=false;const w=net.ws;net.ws=null;net.room=null;if(w)w.close();if(WEB&&!invite&&location.search)history.replaceState(null,'',location.pathname)}
 function enter(){au();const p=cfg.ppl[0];if(!p.name.trim()){const i=$('name0');i.focus();i.style.outline='3px solid #ffd02e';return}save();const c=invite;$('tag').textContent='Entrando…';connect(c)}
 $('bNet').onclick=()=>{const c=invite;invite='';enter();invite=c};
 function onMsg(m){
-  if(m.k==='p'){const d=performance.now()-m.t;net.rtt+=(d-net.rtt)*(d<net.rtt?.5:.15);const e=$('ping');e.textContent=Math.round(net.rtt)+' ms';e.className='ping'+(net.rtt>120?' bad':'')}
+  if(m.k==='p'){const d=performance.now()-m.t;net.rtt+=(d-net.rtt)*(d<net.rtt?.5:.15);const e=$('ping');net.worst=Math.max(net.worst,d);const slow=perf.fps<40;e.textContent=Math.round(net.rtt)+' ms, '+Math.round(perf.fps)+' fps'+(net.rtt>150||d>400?'. Va floja tu conexión':slow?'. Le cuesta a tu móvil':'');e.className='ping'+(net.rtt>150||d>400||slow?' bad':'')}
   else if(m.k==='no'){net.on=false;invite='';goHome();$('tag').textContent=m.m}
   else if(m.k==='room'){net.room=m;invite='';history.replaceState(null,'','?sala='+m.code);if(!m.playing||!M.online)lobby();else if(M.phase==='end')waitTxt()}
   else if(m.k==='start')netStart(m);
-  else if(m.k==='s'&&M.online)onSnap(m)}
+  else if(m.k==='s'&&M.online){const g=performance.now()-net.at;if(net.at&&g>250)net.gaps++;net.at=performance.now();
+    if(net.buf)m.v=net.buf.v.concat(m.v);net.buf=m; // si llegan varias juntas, solo cuenta la última
+    if(document.hidden){net.buf=null;onSnap(m)}}}
 const link=()=>location.origin+location.pathname+'?sala='+net.room.code;
 function lobby(){
   const m=net.room,me=m.pl.find(p=>p.id===m.you),host=m.host===m.you;
@@ -539,7 +555,7 @@ function netStart(m){
   cfg.mode='libre';$('home').hidden=true;screen(false);$('ping').hidden=false;sprites.clear();
   const P=m.P.map((p,i)=>newP(i,f(p.team),p.slot,{human:p.human,name:p.name,face:p.face,photo:p.photo})),me=P[m.you];
   M={...newLive(P,m.ts,1,false),online:true,flip,me,order:[me],cards:[[],[]],giga:[-1,-1],turn:0,aims:{},rec:[],fx:[],shake:0,flash:0,think:[],first:false,key:''};
-  net.pend=[];net.off=null;net.win=[];net.sim=0;M.phase='count';liveKickoff(M);names();hud();
+  net.pend=[];net.off=null;net.win=[];net.sim=0;net.buf=null;net.at=0;net.gaps=0;M.phase='count';liveKickoff(M);names();hud();
   if(!m.mid)snd.whistle()}
 const mirror=(o,f)=>f?{x:W-o.x,y:H-o.y}:{x:o.x,y:o.y};
 function onSnap(s){
@@ -571,8 +587,9 @@ function netTick(t){ // un paso de 1/60 igual que el del servidor, sin bots ni r
   if(M.phase==='live'){for(const p of M.P)p.cd=Math.max(0,p.cd-1/60);for(const q of net.pend)if(q.tick===t)shoot(M,M.me.id,q);step(S,1/120);step(S,1/120)}
   else if(M.phase==='goal'){step(S,.0075)}else if(M.phase==='count'){S.clock+=1/60;moveGoals(S)}}
 function netStep(dt){
+  if(net.buf){const m=net.buf;net.buf=null;onSnap(m);if(M.phase==='end')return;send({k:'a',n:m.n})}
   M.pt+=dt;const S=M.S;if(net.off===null||M.phase==='end')return;
-  const target=Math.min(T60()+net.off+net.rtt*.06+1,net.last+30);let c=0;
+  const target=Math.min(T60()+net.off+Math.min(net.rtt,300)*.06+1,net.last+30);let c=0;
   if(net.sim<target-20)net.sim=Math.floor(target);
   while(net.sim+1<=target&&c++<20){
     const me=M.me;if(M.phase==='live'&&me.q&&me.cd<=1/60){const q={...me.q,id:++net.id,tick:net.sim};me.q=null;net.pend.push(q);send({k:'t',id:q.id,a:M.flip?q.a+Math.PI:q.a,p:q.p});shotFx(me.id)}
@@ -591,7 +608,7 @@ function boot(d){
   if(d&&d.m&&d.m.P&&Math.max(...d.m.score)<3){screen(false);newMatch(false);Object.assign(M,d.m);M.order=d.m.order.map(i=>M.P[i]);M.me=M.P.find(p=>p.human)||null;sprites.clear();kickoff()}else goHome();
   requestAnimationFrame(tick)}
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
-window.__chapas={get M(){return M},frame,play,cfg,step,botAim,net};
+window.__chapas={get M(){return M},frame,play,cfg,step,botAim,net,perf};
 }
 </script>
 </body>
