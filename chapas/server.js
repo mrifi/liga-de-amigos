@@ -8,7 +8,7 @@ for(const[u,f,t]of[['/','index.html','text/html; charset=utf-8'],['/engine.js','
 const rooms=new Map();
 const server=http.createServer((q,r)=>{
   const u=q.url.split('?')[0];
-  if(u==='/salud'){r.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});return r.end(JSON.stringify({ok:true,commit:COMMIT,salas:rooms.size,jugadores:[...rooms.values()].reduce((a,x)=>a+x.pl.length,0),servidor_ms:{p50:r1(loopD.percentile(50)/1e6-10),p99:r1(loopD.percentile(99)/1e6-10),max:r1(loopD.max/1e6-10)},medidas:med}))}
+  if(u==='/salud'){r.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});return r.end(JSON.stringify({ok:true,commit:COMMIT,salas:rooms.size,jugadores:[...rooms.values()].reduce((a,x)=>a+x.pl.length,0),servidor_ms:{p50:r1(loopD.percentile(50)/1e6-10),p99:r1(loopD.percentile(99)/1e6-10),max:r1(loopD.max/1e6-10),por_minuto:parones,freno_cpu:freno()},medidas:med}))}
   const f=files[u];if(!f||q.method!=='GET'&&q.method!=='HEAD'){r.writeHead(404);return r.end('No encontrado')}
   const h={'content-type':f.t,'cache-control':'no-cache',etag:f.tag,'x-content-type-options':'nosniff'};
   if(q.headers['if-none-match']===f.tag){r.writeHead(304,h);return r.end()}
@@ -22,6 +22,8 @@ const out=(c,s)=>{if(c.ws.readyState!==1||c.ws.bufferedAmount>2e5)return;if(LAG)
 const r3=v=>Math.round(v*1000)/1000,r2=v=>Math.round(v*100)/100,r1=v=>Math.round(v*10)/10;
 // Medidas para saber por qué a alguien le va mal. Sin nombres ni IP: solo números y tipo de móvil. Se borran al reiniciar.
 const med=[],loopD=require('perf_hooks').monitorEventLoopDelay({resolution:10});loopD.enable();
+const parones=[];setInterval(()=>{parones.push([r1(loopD.percentile(99)/1e6-10),r1(loopD.max/1e6-10)]);if(parones.length>15)parones.shift();loopD.reset()},60000).unref(); // [p99,max] por minuto
+const freno=()=>{try{const t=fs.readFileSync('/sys/fs/cgroup/cpu.stat','utf8'),g=k=>+(t.match(new RegExp(k+' (\\d+)'))||[])[1]||0;return{veces:g('nr_throttled'),ms:Math.round(g('throttled_usec')/1000)}}catch{return null}}; // solo este contenedor
 class Room{
   constructor(code){this.code=code;this.num=++Room.n;this.pl=[];this.size=1;this.lvl=1;this.M=null;this.tick=0;this.ev=[];this.empty=Date.now();rooms.set(code,this)}
   get playing(){return!!this.M&&this.M.phase!=='end'}
