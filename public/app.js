@@ -3198,7 +3198,7 @@ function duCorto(t) { const w = String(t.name || '').trim().split(/\s+/); let s 
 /* cuándo se puede: nunca encima de un partido oficial ni de otro duelo de cualquiera de los dos, y como mucho 2 al día por persona */
 function duOficiales() {
   const out = []; for (let md = 1; md <= D.total; md++) out.push([kickAt(md), 'la liga']);
-  try { if (C2()) { const st = c2(); if (st) for (const R of st.rounds) if (R.at) out.push([R.at, E.C2_NAME[R.comp]]); } else { for (const st of [cupState(), clState()]) if (st) st.rounds.forEach(R => R.at && out.push([R.at, 'copa'])); } } catch (e) { console.warn('duelo', e); }
+  try { if (C2()) { const st = c2(); if (st) for (const R of st.rounds) if (R.at) out.push([R.at, 'la ' + E.C2_NAME[R.comp]]); } else { for (const st of [cupState(), clState()]) if (st) st.rounds.forEach(R => R.at && out.push([R.at, 'copa'])); } } catch (e) { console.warn('duelo', e); }
   return out;
 }
 const duChoque = at => duOficiales().find(([o]) => at < o + LIVE + 60000 && at + DU_DUR > o) || null;
