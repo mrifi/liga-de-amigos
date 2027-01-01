@@ -23,5 +23,5 @@ grep -q '"../matchviz.js?v=' "$OUT/palco/index.html"
 if [ -n "$PENALTIS" ]; then (cd "$D/penaltis" && { [ -d node_modules ] || npm install --silent; } && npx esbuild src/main.js --bundle --minify --target=es2020 --outfile="$OUT/penaltis/main.js" --log-level=warning); fi
 sed "s#src=\"main.js\"#src=\"main.js?v=$V\"#" "$D/penaltis/index.html" > "$OUT/penaltis/index.html"
 cp "$D/penaltis/demo.html" "$OUT/penaltis/demo.html"
-mkdir -p "$OUT/jugadon"; cp "$D/jugadon/reglas.js" "$OUT/jugadon/reglas.js"; sed "s#src=\"reglas.js\"#src=\"reglas.js?v=$V\"#" "$D/jugadon/demo.html" > "$OUT/jugadon/demo.html"
+mkdir -p "$OUT/dado"; cp "$D/dado/reglas.js" "$OUT/dado/reglas.js"; sed "s#src=\"reglas.js\"#src=\"reglas.js?v=$V\"#" "$D/dado/demo.html" > "$OUT/dado/demo.html"
 echo built
