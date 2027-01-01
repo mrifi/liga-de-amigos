@@ -529,7 +529,7 @@
       if (m % 5 === 0 || (CT && T.some(t => t.cu === m))) reRate(m);
       const est = t => ({ pos: .05, dir: -.04, con: -.08 })[t.tac.est] || 0;
       let ph = Math.pow(R[0].crea, 3) / (Math.pow(R[0].crea, 3) + Math.pow(R[1].crea, 3)) + est(T[0]) - est(T[1]);
-      ph += HOME_P + (NEW ? PRES_P2 : PRES_P) * (pres[0] - pres[1]);
+      ph += (pre.neu ? 0 : HOME_P) + (NEW ? PRES_P2 : PRES_P) * (pres[0] - pres[1]);
       ph = clamp(ph, .22, .78); poss[0] += ph; poss[1] += 1 - ph;
       const a = r() < ph ? 0 : 1, A = T[a], D = T[1 - a];
       if (A.on.length && D.on.length) {
@@ -858,7 +858,7 @@
     const formOf = () => ({ mor: 1, fill: .6 }), m = [], pens = [], pres = [], o = opts || {}, meta = { ...(o.leg ? { leg: o.leg } : {}), ...(o.agg ? { agg: o.agg } : {}) };
     pairs.forEach(([h, a], k) => {
       const pre = buildPre(cfg, teams, h, a, S, 999, state, formOf, cfg.seed + ':copa:' + S + ':' + round + ':' + k, []);
-      pre.side.forEach(sd => { sd.eco = { ...sd.eco, pm: 0, pw: 0, tie: 0, bar: 0, park: 0 }; sd.wage = 0; sd.eco.mant = 0; });
+      pre.side.forEach(sd => { sd.eco = { ...sd.eco, pm: 0, pw: 0, tie: 0, bar: 0, park: 0 }; sd.wage = 0; sd.eco.mant = 0; }); if (o.neu) pre.neu = 1; // campo neutral (duelos entre amigos)
       const res = resultFromPre(pre, [], lv); m.push(res); pres.push(pre);
       pens.push(lv ? null : pensNeeded(meta, k, res) ? penaltyShootout(pre.seed) : null);
     });

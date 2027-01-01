@@ -114,10 +114,10 @@ function manageFor(col, doc, k) {
   const m = doc.m[k]; if (!(doc.pre && doc.pre[k] && D.my && S.canWrite && (m.h === D.myIdx || m.a === D.myIdx) && Date.now() < doc.at + LIVE)) return null;
   const side = m.h === D.myIdx ? 0 : 1, okey = ordKey(col, doc, D.myIdx);
   const manage = { side, bench: doc.pre[k].side[side].bench, onOrder: o => {
-    if (Date.now() > doc.at + LIVE) return toast('El partido ya ha terminado');
+    if (Date.now() > doc.at + (col === 'due' ? E.MATCH_MS - 3000 : LIVE)) return toast('El partido ya ha terminado');
     const cur = S.orders[okey]?.list || [], nowMin = E.minAt(Date.now() - doc.at), ord = { ...o, m: Math.max(o.m, nowMin), t: Date.now() };
     write('ordenes/' + okey, () => S.db.doc('ordenes/' + okey).set({ season: doc.season, md: doc.md ?? null, round: doc.round ?? null, col, team: D.myIdx, list: [...cur, ord] })).then(() => toast((o.k === 'sub' ? 'Cambio hecho' : o.k === 'swap' ? 'Cambio de puesto hecho' : o.k === 'cant' ? '📣 Cántico lanzado: +6 % 10 minutos' : 'Táctica cambiada') + ' · entra en el min ' + o.m));
-  }, openPanel: info => openTacPanel(info, manage, okey) };
+  }, openPanel: info => openTacPanel(col === 'due' ? { ...info, full: true } : info, manage, okey) };
   // cántico de la afición (fase 2, 16 dic 2026): solo liga, solo el de casa, una vez por partido
   manage.cantOk = () => col === 'jor' && side === 0 && !!doc.pre[k].ct && Date.now() < doc.at + LIVE && !(S.orders[okey]?.list || []).some(x => x.k === 'cant');
   manage.cant = () => { if (manage.cantOk()) manage.onOrder({ k: 'cant', m: E.minAt(Date.now() - doc.at) }); };
@@ -198,7 +198,7 @@ function resolveDoc(doc, col) {
   if (lv && (col !== 'jor' || (doc.at || 0) >= E.PENS_FROM)) out.pens = m.map((x, k) => E.pensNeeded(doc, k, x) ? ((doc.at || 0) >= E.PENS_FROM ? E.shootout(doc.pre[k], x, pkSeed(doc, k, lv), pkPicksOf(doc, k), pkHere(doc, k, lv)).score : E.penaltyShootout(doc.pre[k].seed + ':' + lv.sl[MAXSEG])) : null);
   return out;
 }
-const liveDocs = () => [...Object.entries(S.jor).map(([id, d]) => ['jornadas', id, withVivo('jornadas', id, d)]), ...Object.entries(S.cupRaw).map(([id, d]) => ['copa', id, withVivo('copa', id, d)]), ...Object.entries(S.clRaw).map(([id, d]) => ['champions', id, withVivo('champions', id, d)])];
+const liveDocs = () => [...Object.entries(S.jor).map(([id, d]) => ['jornadas', id, withVivo('jornadas', id, d)]), ...Object.entries(S.cupRaw).map(([id, d]) => ['copa', id, withVivo('copa', id, d)]), ...Object.entries(S.clRaw).map(([id, d]) => ['champions', id, withVivo('champions', id, d)]), ...Object.entries(S.dup || {}).map(([id, d]) => ['duelosp', id, withVivo('duelosp', id, d)])];
 let liveBusy = false;
 async function liveTick() {
   if (liveBusy || !S.db || !S.canWrite) return;
@@ -218,11 +218,11 @@ setInterval(liveTick, 2500);
 let presT = 0;
 function myLiveMatch(now) {
   if (!D || D.myIdx < 0) return null;
-  for (const [col, id, d] of liveDocs()) { if (!d.pre || now < d.at - 120000 || now >= d.at + LIVE) continue; const k = d.pre.findIndex(p => p.h === D.myIdx || p.a === D.myIdx); if (k >= 0) return { col, id, d, k }; }
+  for (const [col, id, d] of liveDocs()) { if (!d.pre || (col === 'duelosp' && d.fin) || now < d.at - 120000 || now >= d.at + LIVE) continue; const k = d.pre.findIndex(p => p.h === D.myIdx || p.a === D.myIdx); if (k >= 0) return { col, id, d, k }; }
   if (!D.done && D.nextMd <= D.total) { const at = kickAt(D.nextMd); if (now >= at - 120000 && now < at + LIVE) return { col: 'jornadas', id: null, d: { at }, k: -1 }; }
   return null;
 }
-function presenceOn() { return !!(VW && VW.key && VW.liveMine) || (document.visibilityState === 'visible' && !!myLiveMatch(Date.now()) && S.view === 'inicio'); }
+function presenceOn() { return !!(VW && VW.key && VW.liveMine) || !!(DU && DU.mio && !DU.rep && DU.V && !DU.fin) || (document.visibilityState === 'visible' && !!myLiveMatch(Date.now()) && S.view === 'inicio'); }
 setInterval(() => {
   if (!S.db || !S.canWrite || !D || D.myIdx < 0 || !presenceOn()) return;
   const now = Date.now(); if (now - presT < 15000) return; presT = now;
@@ -238,9 +238,9 @@ document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.data
 let verT = 0, lastAct = Date.now();
 ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
 // ¿se puede recargar sin molestar? (sin partido abierto, sin panel ni ventana, sin escribir, y sin tocar la pantalla en 15 s)
-const updBusy = () => !!(VW || PK || S.modal || document.querySelector('.tacov,.pk-ov,.palco-ov,.mvov') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
+const updBusy = () => !!(VW || PK || DU || S.modal || document.querySelector('.tacov,.pk-ov,.palco-ov,.mvov') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
 // ¿empieza pronto o se está jugando un partido mío? (desde 3 min antes): entonces hay que jugar con el código nuevo sí o sí
-const myMatchSoon = () => { try { const now = Date.now(); if (!D || D.myIdx < 0) return false; if (myLiveMatch(now + 60000)) return true; return upcoming().some(u => u.at - now < 3 * 60000 && u.at + LIVE > now); } catch (e) { return false; } };
+const myMatchSoon = () => { try { const now = Date.now(); if (!D || D.myIdx < 0) return false; if (myLiveMatch(now + 60000) || duList().some(d => duMio(d) && duEst(d, now) === 'ok' && d.at - now < 180000)) return true; return upcoming().some(u => u.at - now < 3 * 60000 && u.at + LIVE > now); } catch (e) { return false; } };
 /* versión nueva (15 dic 2026: más insistente, para que nadie juegue con código viejo):
    - se mira cada 45 s, al volver a la app y al cambiar de pestaña;
    - si la app está tranquila (sin partido abierto ni ventanas, 15 s sin tocar) o queda poco para un partido tuyo, se recarga sola;
@@ -294,7 +294,7 @@ function derive() {
   D = { n, teams, Sx, total, all, cur, revealed, live, nextMd, inj, state: E.deriveState(cur, E.adjOf(teams), inj), stats: E.deriveState(revealed), table: E.table(n, revealed), fx: E.fixtures(n, c.seed + ':' + Sx), owned, myIdx, my: myIdx >= 0 ? teams[myIdx] : null, done: revealed.length >= total };
   const done = all.filter(d => now >= d.at + LIVE);
   D.fin = i => { const f = E.finances(i, teams[i], done, n), c = cupMoney(i) + clMoney(i) + objPrizes(i).c + c2Money(i).c + awards(i).c; return c ? { ...f, prizes: E.r1(f.prizes + c), cash: E.r1(f.cash + c) } : f; };
-  D.tok = i => E.tokens(i, teams[i], done, n) + clTokens(i) + objPrizes(i).t + c2Money(i).t + awards(i).t;
+  D.tok = i => E.tokens(i, teams[i], done, n) + clTokens(i) + objPrizes(i).t + c2Money(i).t + awards(i).t + duelTok(i);
   D.fans = i => E.fansOf(i, teams[i], done);
   D.ctx = t => E.makeCtx(t, Sx, D.state, Math.min(D.nextMd, total));
 }
@@ -310,7 +310,7 @@ function liveMinute(doc) { const now = Date.now(); if (S.rp && S.rp.key === doc.
 function scoreAt(m, min) { let h = 0, a = 0; m.ev.forEach(e => { if (e.t === 'gol' && e.m <= min) e.s ? a++ : h++; }); return [h, a]; }
 
 /* ---------- simulación perezosa: el primero que abre tras el pitido juega la jornada ---------- */
-const needFin = now => liveDocs().find(([, , d]) => d.pre && !d.fin && now > d.at + LIVE + 3000);
+const needFin = now => liveDocs().find(([col, , d]) => col !== 'duelosp' && d.pre && !d.fin && now > d.at + LIVE + 3000);
 async function finalize() {
   const now = Date.now(), hit = needFin(now);
   if (!hit) return false;
@@ -1541,14 +1541,14 @@ function render() {
   if (aid) { const el = document.getElementById(aid); if (el) { if (val != null && el.tagName === 'INPUT') el.value = val; el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   const sb = document.querySelector('main .sub [aria-pressed=true]'); if (sb && sb.parentElement.scrollWidth > sb.parentElement.clientWidth) { const P = sb.parentElement; P.scrollLeft = Math.max(0, sb.offsetLeft - (P.clientWidth - sb.offsetWidth) / 2); }
   const sh = document.querySelector('.sheet');
-  if (sh) { sh.onkeydown = e => trapTab(e, sh); if (!sh.contains(document.activeElement)) { const f = sh.querySelector('select,input,.btn,button:not(.x)') || sh.querySelector('.x'); f && f.focus({ preventScroll: true }); } }
+  if (sh) { sh.onkeydown = e => trapTab(e, sh); if (!sh.contains(document.activeElement)) { const f = sh.querySelector('[data-foco]') || sh.querySelector('select,input,.btn,button:not(.x)') || sh.querySelector('.x'); f && f.focus({ preventScroll: true }); } }
 }
 function header() {
   const my = D?.my, cash = my ? D.fin(D.myIdx).cash : null;
   const title = my ? `<span>${crest(my, 38)}</span><span><b>${esc(my.name)}</b><small>Jornada ${Math.min(D.revealed.length + (D.live.length ? 1 : 0), D.total)} de ${D.total}</small></span>` : `<span><b>${esc(S.cfg?.name || 'Liga de Amigos')}</b><small>${D ? 'Temporada ' + D.Sx + ' · ' + D.n + ' equipos' : 'Fútbol manager entre amigos'}</small></span>`;
   const vales = D && D.my ? Object.values((D.my.packs || {}).vale || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0) : 0, nRul = D && D.my && rulState(D.my).freeOk ? 1 : 0;
-  const nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
-  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily ? `<span class="nbadge" aria-label="${nDaily} recompensas de hoy sin recoger">${nDaily}</span>` : ''}</button>`).join('')}</nav>` : '';
+  const nDu = duIn().length, nDaily = D && D.my ? dailyList(D.my).filter(x => !x.done).length : 0;
+  const nAuc = newAuctions() + vales + (D && D.my && packState(D.my).freeOk ? 1 : 0), tabs = D ? `<nav class="tabs">${[['inicio', 'Inicio'], ['equipo', 'Equipo'], ['liga', 'Liga'], ['mercado', 'Mercado'], ['club', 'Club']].map(([k, l]) => `<button data-act="view" data-arg="${k}" aria-current="${S.view === k}"><img class="nv" src="img/ui/nav-${k}.webp" alt="" aria-hidden="true">${l}${k === 'mercado' && nAuc ? `<span class="nbadge" aria-label="${nAuc} subastas nuevas">${nAuc}</span>` : ''}${k === 'inicio' && nDaily + nDu ? `<span class="nbadge" aria-label="${nDu ? nDu + ' retos sin contestar y ' : ''}${nDaily} recompensas de hoy sin recoger">${nDaily + nDu}</span>` : ''}</button>`).join('')}</nav>` : '';
   const upd = S.newVer ? `<div class="updbar" role="status"><span>🔄 Hay una versión nueva del juego.</span><button class="btn y sm" data-act="appupd">Actualizar</button></div>` : '';
   const err = S.snapErr ? `<div class="updbar err" role="alert"><span>⚠️ No llegan todos los datos de la liga (${esc(S.snapErr)}). Lo que ves puede no estar al día.</span><button class="btn y sm" data-act="reload">Recargar</button></div>` : '';
   return `${upd}${err}<header class="top"><div class="row"><div class="club">${title}</div>${cash != null ? `<button class="tokchip" data-act="go" data-arg="club:tok" aria-label="Tokens: ${D.tok(D.myIdx)}">${IC.gem}${D.tok(D.myIdx)}</button><div class="cash ${cash < 0 ? 'neg' : ''}" aria-label="Caja">${IC.coin}${money(cash)}</div>` : ''}</div>${tabs}</header>`;
@@ -1558,7 +1558,7 @@ function body() {
   if (!S.cfgOk) return `<div class="boot">Cargando la liga…</div>`;
   if (!S.cfg || !S.cfg.started) return setupView();
   if (!D) return `<div class="boot">Cargando equipos…</div>`;
-  return ({ inicio: homeView, equipo: teamView, liga: leagueView, mercado: marketView, club: clubView, mini: () => D.my ? miniView() : homeView() }[S.view] || homeView)();
+  return ({ inicio: homeView, equipo: teamView, liga: leagueView, mercado: marketView, club: clubView, mini: () => D.my ? miniView() : homeView(), due: () => D.my && duOn() ? dueView() : homeView() }[S.view] || homeView)();
 }
 
 /* ---------- crear liga ---------- */
@@ -1595,8 +1595,8 @@ async function createLeague(e) {
   } catch (err) { console.warn(err); toast('No se pudo crear la liga'); }
 }
 async function wipe() {
-  for (const col of ['jornadas', 'ofertas', 'equipos', 'copa', 'champions', 'subastas', 'muro', 'ordenes', 'vivo', 'presencia']) { const q = await S.db.collection(col).get(); for (const d of q.docs) await S.db.doc(col + '/' + d.id).delete(); }
-  S.jor = {}; S.offers = {}; S.teams = {};
+  for (const col of ['jornadas', 'ofertas', 'equipos', 'copa', 'champions', 'subastas', 'muro', 'ordenes', 'vivo', 'presencia', 'duelos', 'duelosp']) { const q = await S.db.collection(col).get(); for (const d of q.docs) await S.db.doc(col + '/' + d.id).delete(); }
+  S.jor = {}; S.offers = {}; S.teams = {}; S.duelos = {};
 }
 
 /* ---------- inicio ---------- */
@@ -1647,7 +1647,7 @@ function homeView() {
   else main += `<section class="hero"><div class="meta"><span>Temporada ${D.Sx}</span></div><h2 style="margin-top:40px">Temporada terminada</h2>${frOk() ? '<div class="acts"><button class="btn y" data-act="friendly">Jugar amistoso</button></div>' : ''}</section>`;
   const rows = D.table, myPos = rows.findIndex(r => r.t === D.myIdx);
   const show = rows.filter((r, k) => k < 4 || Math.abs(k - myPos) <= 1);
-  return `<div class="grid"><div class="stackp">${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${dailyHTML()}${miniCard()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>${hI('periodico')}Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
+  return `<div class="grid"><div class="stackp">${duHome()}${espClaimHTML()}${liveCompHTML()}${firstCompHTML(nx)}${main}${duBanner()}${dailyHTML()}${miniCard()}${prepHTML(nx)}${last ? `<section class="panel"><div class="ph"><h3>${hI('periodico')}Último partido · J${lastDoc.md}</h3><button class="btn sm" data-act="match" data-arg="${lastDoc.season}-${lastDoc.md}-${lastDoc.m.indexOf(last)}">${IC.play}Ver partido</button></div>${matchRow(last, lastDoc, lastDoc.m.indexOf(last))}</section>` : ''}</div>
   <div class="stackp"><section class="panel"><div class="ph"><h3>${hI('nav-liga')}Clasificación</h3><button class="btn sm ghost" data-act="go" data-arg="liga:tabla">Completa</button></div>${tableHTML(show, true)}</section></div></div>`;
 }
 // avisos que piden hacer algo (antes en «Avisos del míster»): van dentro de «Tu día»
@@ -2217,7 +2217,7 @@ function clubView() {
   } else if (sub === 'tok') {
     const d = t.daily || {}, todayK = today(), claimed = d.d === todayK, streak = d.d === yesterday() ? (d.streak || 0) + 1 : 1;
     const shop = [['Forma al 100%', '2 ' + IC.gem, 'En la ficha del jugador'], ['Curar una lesión', '4 ' + IC.gem, 'En la ficha del jugador'], ['Entreno extra', '2 ' + IC.gem, 'En Equipo · Entreno'], ['Ojeador premium', '3 ' + IC.gem, 'En Club · Mi club'], ['Terminar obras', '2 ' + IC.gem + ' / 12 h', 'En Club · Construir']];
-    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+3 por victoria (+6 en un derbi)</li><li>+30 por ganar la liga</li><li>Token diario: +2, y el 7.º día seguido +10 y un Sobre Oro gratis</li></ul>
+    html += `<div class="grid"><section class="panel"><div class="ph"><h3>${hI('cofre')}Tus tokens</h3><span class="big">${tok}</span></div><ul class="facts"><li>+3 por victoria (+6 en un derbi)</li><li>+30 por ganar la liga</li>${duOn() ? `<li>Duelos contra amigos: de 1 a 5 tokens${duelTok(D.myIdx, true) ? `. Llevas ${duelTok(D.myIdx, true) > 0 ? '+' : '−'}${Math.abs(duelTok(D.myIdx, true))}` : ''}</li>` : ''}<li>Token diario: +2, y el 7.º día seguido +10 y un Sobre Oro gratis</li></ul>
     <button class="btn y" data-act="daily" ${claimed ? 'disabled' : ''}>${claimed ? 'Premio de hoy recogido' : `Recoger premio diario · +${dailyTok(streak)}`}</button><p class="small mute">${streakTxt(streak, claimed)}</p></section>
     <div class="stackp">${rulCard()}<section class="panel"><h3>${hI('ruleta/r6')}En qué gastarlos</h3><ul class="ledger">${shop.map(([a, b2, c]) => `<li><span><b>${a}</b><br><span class="small mute">${c}</span></span><b class="tk">${b2}</b></li>`).join('')}</ul></section></div></div>`;
   } else {
@@ -2342,7 +2342,8 @@ function modal() {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" data-act="auctiongo" data-arg="${m.id}">Poner en subasta</button><button class="btn ghost" data-act="close">Cancelar</button></div>`; }
   if (m.type === 'noticia') { const x = (S.noticias || {})[m.id]; inner = !x ? '<p class="mute">Esta noticia ya no está disponible.</p>' : x.img ? `<h2 style="margin-right:48px">${esc(x.caption || 'Noticia')}</h2><img class="noticia-big" src="${esc(x.img)}" alt="${esc(x.caption || 'Noticia')}"><p class="mute small">${agoTxt(x.t)}</p>` : `<h2 style="margin-right:48px">${esc(x.caption || 'Crónica')}</h2><p style="white-space:pre-line;line-height:1.55">${esc(x.text || '')}</p><p class="mute small">${agoTxt(x.t)}</p>`; }
   if (m.type === 'confirm') inner = `<h2>${esc(m.title)}</h2><p>${esc(m.text)}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${m.danger ? 'red' : 'y'}" data-act="confirm">${esc(m.ok || 'Confirmar')}</button><button class="btn ghost" data-act="close">Cancelar</button></div>`;
-  if (m.type === 'team') { const t = S.teams[m.id]; inner = `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">${t.owner ? esc(mgrName(t.owner)) : 'Equipo de la IA'} · ${esc(E.STADIUM[E.stLvl(t)].n).toLowerCase()} de ${E.STADIUM[E.stLvl(t)].cap.toLocaleString('es-ES')} asientos</p>${S.owner ? `<button class="btn sm" style="margin:0 0 12px" data-act="ctrl" data-arg="${t.id}">Cambiar quién lo lleva</button>` : ''}${squadList(t)}`; }
+  if (m.type === 'team') { const t = S.teams[m.id]; inner = `<div class="ph" style="margin-right:48px"><h2>${esc(t.name)}</h2>${crest(t, 48)}</div><p class="mute small">${t.owner ? esc(mgrName(t.owner)) : 'Equipo de la IA'} · ${esc(E.STADIUM[E.stLvl(t)].n).toLowerCase()} de ${E.STADIUM[E.stLvl(t)].cap.toLocaleString('es-ES')} asientos</p>${S.owner ? `<button class="btn sm" style="margin:0 0 12px" data-act="ctrl" data-arg="${t.id}">Cambiar quién lo lleva</button>` : ''}${duOn() && D && D.my && t.owner && t.id !== D.my.id ? `<button class="btn y sm" style="margin:0 0 12px" data-act="duelos" data-arg="${+t.id.slice(1)}">Retar a un duelo</button>` : ''}${squadList(t)}`; }
+  if (m.type === 'duelo') inner = duelModal(m.id);
   if (m.type === 'ctrl') inner = ctrlModal(m.id);
   if (m.type === 'offer') { const p = E.player(m.id); inner = `<h2>Oferta por ${esc(p.name)}</h2><p class="mute">Valor de mercado ${money(m.val)}. Tienes ${money(D.fin(D.myIdx).cash)}.</p><label class="f">Tu oferta (M€)<input type="number" id="o-price" min="0.1" step="0.1" value="${m.val}"></label><div style="display:flex;gap:8px;margin-top:12px"><button class="btn y" data-act="sendoffer" data-arg="${m.id}">Enviar oferta</button><button class="btn ghost" data-act="close">Cancelar</button></div>`; }
   if (m.type === 'friendly') {
@@ -2632,7 +2633,7 @@ function openTacPanel(info, mg, okey) {
   const ov = document.createElement('div'); ov.className = 'tacov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Tácticas y cambios');
   document.body.appendChild(ov);
   const outIds = () => new Set(pend.map(x => x.out)), inIds = () => new Set(pend.map(x => x.in));
-  const energy = p => Math.max(5, Math.round(cond(p.id) - 22 * Math.max(0, info.mnow - p.min0) / 90));
+  const energy = p => Math.max(5, Math.round((info.full ? 100 : cond(p.id)) - 22 * Math.max(0, info.mnow - p.min0) / 90));
   const tokB = (p, cls, style, key) => {
     const pl = E.player(p.id), gk = p.pos === 'POR', en = energy(p), sel = st.sel === p.id || st.bsel === p.id || st.swp === p.id;
     return `<button class="tok tt ${cls} ${sel ? 'sel' : ''}" style="${style}" data-tp="${key}:${p.id}" aria-label="${esc(pl.name)}, ${p.pos || pl.pos}">
@@ -2956,7 +2957,7 @@ function libreOpen() {
 // se descarga la escena de penaltis antes de que haga falta (último minuto de un partido tuyo), para que la tanda empiece ya en 3D
 let pkPre = 0;
 async function pkPrecarga() { if (pkPre) return; pkPre = 1; try { const h = await (await fetch('penaltis/index.html')).text(), v = (h.match(/main\.js\?v=(\w+)/) || [])[1]; if (!v) return; const f = ['main.js', ...['lanzador', 'portero'].flatMap(n => ['.glb', '_c.webp', '_m.webp', '_n.webp'].map(x => n + x))]; await Promise.all(f.map(x => fetch('penaltis/' + x + '?v=' + v))); } catch (e) { pkPre = 0; } }
-setInterval(() => { if (pkPre || !D) return; const L = myLiveMatch(Date.now()); if (L && L.d && Date.now() > L.d.at + E.MATCH_MS - 75000 && pk3dOk()) pkPrecarga(); }, 7000);
+setInterval(() => { if (pkPre || !D) return; const L = myLiveMatch(Date.now()); if (L && L.d && L.col !== 'duelosp' && Date.now() > L.d.at + E.MATCH_MS - 75000 && pk3dOk()) pkPrecarga(); }, 7000);
 
 /* ---- evento semanal ---- */
 const EV_POOL = [
@@ -3167,7 +3168,256 @@ function miniEvento() {
 
 /* ---------- acciones ---------- */
 function ask(title, text, ok, fn, danger) { S.modal = { type: 'confirm', title, text, ok, fn, danger }; render(); }
+/* ---------- Duelos (sí de Rifi, 1 ene 2027): amistoso con apuesta de tokens entre dos amigos y boxeadores 3D que se pegan según va el partido ----------
+   - duelos/<id>: ficha ligera { t, de, a, ap, hora|null, st: pend|ok|no|can, ta, at, ini, res: [de, a], fin }. La leen todos.
+   - duelosp/<id>: el partido entero (como una ronda de copa de un solo partido: col 'due', ida, campo neutral). Solo se escucha mientras se juega.
+   - Los tokens NO se guardan en el equipo: salen de las fichas (duelTok), así es imposible cobrar o pagar dos veces.
+   - Lo que caduca no se escribe: sale de la hora (duEst). Aceptar, empezar y cerrar van en transacción: aunque lo hagan dos móviles a la vez, solo cuenta uno. */
+const DU_MAX = 5, DU_DIA = 2, DU_ESPERA = 60 * 60000, DU_TARDE = 15 * 60000, DU_PRE = 45000, DU_FIN = 4000, DU_DUR = E.MATCH_MS + 90000;
+S.duelos = {}; S.dup = {}; S.due = { riv: null, ap: 1, hora: 'ya' };
+const duOn = () => !(S.flags && S.flags.duelo === false), duTks = n => n + (n === 1 ? ' token' : ' tokens');
+const duDia = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }), duVence = d => d.hora || d.t + DU_ESPERA;
+function duEst(d, now = Date.now()) {
+  if (d.st === 'no' || d.st === 'can') return d.st;
+  if (d.st === 'pend') return now < duVence(d) ? 'pend' : 'cad';
+  if (d.res) return 'fin'; if (d.ini) return now < d.ini + E.MATCH_MS ? 'vivo' : 'cierra';
+  return now < d.at + DU_TARDE ? 'ok' : 'anu';
+}
+const duList = () => Object.values(S.duelos), duMio = d => !!D && D.myIdx >= 0 && (d.de === D.myIdx || d.a === D.myIdx), duRiv = d => d.de === D.myIdx ? d.a : d.de;
+const duIn = () => D && D.my && duOn() ? duList().filter(d => d.a === D.myIdx && duEst(d) === 'pend').sort((a, b) => b.t - a.t) : [];
+// tokens de los duelos de un equipo: lo apostado queda apartado hasta que se sabe quién gana
+function duelTok(i, soloFin) {
+  let n = 0; const now = Date.now();
+  for (const d of duList()) { if (d.de !== i && d.a !== i) continue; const e = duEst(d, now);
+    if (e === 'fin') { const k = d.de === i ? 0 : 1, x = d.res[k] - d.res[1 - k]; n += x > 0 ? d.ap : x < 0 ? -d.ap : 0; }
+    else if (!soloFin && ((e === 'pend' && d.de === i) || e === 'ok' || e === 'vivo' || e === 'cierra')) n -= d.ap; }
+  return n;
+}
+// nombre corto para el ring: palabras enteras hasta 14 letras, sin dejar una partícula colgando
+function duCorto(t) { const w = String(t.name || '').trim().split(/\s+/); let s = w[0] || ''; for (let i = 1; i < w.length && (s + ' ' + w[i]).length <= 14; i++) s += ' ' + w[i]; return s.replace(/(\s+(de|del|la|las|el|los|y|f\.?c\.?))+$/i, '').slice(0, 14); }
+/* cuándo se puede: nunca encima de un partido oficial ni de otro duelo de cualquiera de los dos, y como mucho 2 al día por persona */
+function duOficiales() {
+  const out = []; for (let md = 1; md <= D.total; md++) out.push([kickAt(md), 'la liga']);
+  try { if (C2()) { const st = c2(); if (st) for (const R of st.rounds) if (R.at) out.push([R.at, E.C2_NAME[R.comp]]); } else { for (const st of [cupState(), clState()]) if (st) st.rounds.forEach(R => R.at && out.push([R.at, 'copa'])); } } catch (e) { console.warn('duelo', e); }
+  return out;
+}
+const duChoque = at => duOficiales().find(([o]) => at < o + LIVE + 60000 && at + DU_DUR > o) || null;
+function duNo(i, at, menos) {
+  const now = Date.now(), nom = i === D.myIdx ? 'Ya tienes' : duCorto(D.teams[i]) + ' ya tiene'; let n = 0;
+  for (const d of duList()) { if (d.id === menos || (d.de !== i && d.a !== i)) continue; const e = duEst(d, now); if (e === 'pend' ? d.de !== i : !['ok', 'vivo', 'cierra', 'fin'].includes(e)) continue;
+    const t = d.ini || d.at || d.hora || now + DU_PRE; if (duDia(t) === duDia(at)) n++; if (e !== 'fin' && Math.abs(t - at) < DU_DUR + 60000) return nom + (e === 'pend' ? ' otro reto para esa hora' : ' otro duelo a esa hora'); }
+  return n >= DU_DIA ? `${nom} ${DU_DIA} duelos ese día` : '';
+}
+const duPega = at => { const c = duChoque(at); return c ? `A las ${hhmm(c[0])} se juega ${c[1]}. Elige otra hora` : ''; };
+// la hora elegida: 'ya' o 'HH:MM' (si ya ha pasado hoy, es mañana)
+function duHora(h) { if (h === 'ya') return null; const [a, b] = h.split(':').map(Number), d = new Date(); d.setHours(a, b, 0, 0); if (d.getTime() < Date.now() + 120000) d.setDate(d.getDate() + 1); return d.getTime(); }
+const duCuando = t => (duDia(t) === duDia(Date.now()) ? 'hoy' : duDia(t) === duDia(Date.now() + DAY) ? 'mañana' : 'el ' + new Date(t).toLocaleDateString('es-ES', { weekday: 'long' })) + ' a las ' + hhmm(t);
+function duHuecos() { const out = []; let t = Math.ceil((Date.now() + 30 * 60000) / 1800000) * 1800000; for (let k = 0; k < 40 && out.length < 2; k++, t += 1800000) { const h = new Date(t).getHours(); if (h < 10 || duChoque(t) || duNo(D.myIdx, t)) continue; out.push(hhmm(t)); t += 5400000; } return out; }
+const duRivales = () => humansIdx().filter(i => i !== D.myIdx);
+let duBusy = false, duReloj = false;
+async function duReta() {
+  const f = S.due, now = Date.now(), my = D.myIdx, riv = D.teams[f.riv]; if (duBusy || !D.my || !S.canWrite || !riv || !riv.owner || f.riv === my) return;
+  const hora = duHora(f.hora), at = hora || now + DU_PRE, no = duPega(at) || duNo(my, at) || duNo(f.riv, at); if (no) return toast(no);
+  if (!(f.ap >= 1 && f.ap <= DU_MAX) || D.tok(my) < f.ap) return toast('No tienes tokens suficientes');
+  if (duList().some(d => duEst(d) === 'pend' && ((d.de === my && d.a === f.riv) || (d.a === my && d.de === f.riv)))) return toast('Ya hay un reto sin contestar entre vosotros');
+  const id = now.toString(36) + Math.random().toString(36).slice(2, 6), ficha = { t: now, de: my, a: f.riv, ap: f.ap, hora, st: 'pend', by: S.me || '' }; duBusy = true;
+  try { await S.db.tx(['duelos/' + id], ([x]) => x ? null : [ficha]); S.duelos[id] = { ...ficha, id }; render(); window.scrollTo(0, 0); toast(`Reto enviado a ${duCorto(riv)}`); } catch (e) { console.warn(e); toast('No se ha podido enviar el reto. Prueba otra vez'); } finally { duBusy = false; }
+}
+async function duContesta(id, si) {
+  const d = S.duelos[id], now = Date.now(); if (duBusy || !d || !D.my || d.a !== D.myIdx) return; if (d.st === 'ok') return; if (duEst(d) !== 'pend') { S.modal = null; render(); return toast('Ese reto ya no está disponible'); }
+  const at = d.hora || Math.ceil((now + DU_PRE) / 1000) * 1000;
+  if (si) { const no = duPega(at) || duNo(d.a, at, id) || duNo(d.de, at, id); if (no) return toast(no); if (D.tok(D.myIdx) < d.ap) return toast(`Te hacen falta ${duTks(d.ap)} para aceptar`); }
+  duBusy = true; let ok = null;
+  try { ok = await S.db.tx(['duelos/' + id], ([x]) => !x || x.st !== 'pend' || Date.now() >= duVence(x) ? null : [si ? { st: 'ok', ta: now, at } : { st: 'no', ta: now }]); } catch (e) { console.warn(e); duBusy = false; return toast('No se ha podido contestar. Prueba otra vez'); }
+  duBusy = false; S.modal = null; if (!ok) { render(); return toast('Ese reto ya no está disponible'); }
+  S.duelos[id] = { ...d, ...ok[0] }; render(); if (!si) return toast('Le has dicho que no'); if (d.hora) return toast(`Aceptado. Duelo ${duCuando(at)}`); duVisto('ya:' + id); openDuelo(id);
+}
+async function duCancela(id) {
+  const d = S.duelos[id]; if (duBusy || !d || d.de !== D.myIdx) return; duBusy = true;
+  try { const ok = await S.db.tx(['duelos/' + id], ([x]) => !x || x.st !== 'pend' ? null : [{ st: 'can', ta: Date.now() }]); if (ok) { S.duelos[id] = { ...d, ...ok[0] }; toast('Reto retirado. Tus tokens han vuelto'); } else toast('Demasiado tarde: ya ha contestado'); } catch (e) { toast('No se ha podido retirar'); } finally { duBusy = false; } render();
+}
+/* el partido: lo monta el primer móvil abierto a la hora (o uno de los dos hasta 15 min después) y lo cierra cualquiera al acabar */
+async function duEmpieza(d) {
+  const t = Date.now(), ini = t - d.at < 20000 ? d.at : Math.ceil((t + 4000) / 1000) * 1000; if (duChoque(ini)) return;
+  const st = {}; for (const p in D.state) { const x = D.state[p]; if (x.why === 'Lesión' && x.out >= D.nextMd) st[p] = { cond: 100, out: 1e9 }; } // todos al 100 %; los lesionados no juegan
+  const doc = E.simulateCupRound(S.cfg, D.teams, [[d.de, d.a]], D.Sx, d.id, ini, st, moreSalts({ at: ini }, Math.max(0, segNeed({ at: ini }, t)), t), { leg: 1, neu: 1 });
+  await S.db.tx(['duelos/' + d.id, 'duelosp/' + d.id], ([x, p]) => !x || x.st !== 'ok' || x.ini || x.res || p ? null : [{ ini }, doc]);
+}
+async function duCierra(d) {
+  const p0 = S.dup[d.id] || (await S.db.doc('duelosp/' + d.id).get()).data(); if (!p0 || !p0.pre) return;
+  await S.db.tx(['duelos/' + d.id, 'duelosp/' + d.id, 'vivo/duelosp_' + d.id, ...[d.de, d.a].map(i => 'ordenes/' + ordKey('due', p0, i))], ([x, p, v, oh, oa]) => {
+    if (!x || x.res || !x.ini || !p || !p.pre) return null;
+    const doc = { ...p, sl: { ...(p.sl || {}), ...((v && v.sl) || {}) }, pr: { ...(p.pr || {}), ...((v && v.pr) || {}) } }, lv = lvOf(doc, Math.max(Date.now(), p.at + E.MATCH_MS)), ords = [];
+    [oh, oa].forEach((o, s) => { if (o && o.list) o.list.forEach(z => ords.push({ ...z, s, m: ordMin(doc, z) })); });
+    const m = E.resultFromPre(p.pre[0], ords, lv); return [{ res: [m.hg, m.ag], fin: Date.now() }, { m: [m], sl: lv.sl, pr: lv.pr, fin: true }, null, null, null];
+  });
+}
+async function duTick() {
+  if (duReloj || !S.db || !S.db.tx || !S.canWrite || !D || !duOn()) return; duReloj = true;
+  try { for (const d of duList()) { const now = Date.now(), e = duEst(d, now), mio = duMio(d); if (e === 'ok' && now >= d.at && (mio || now < d.at + 15000)) await duEmpieza(d); else if (e === 'cierra' && now >= d.ini + E.MATCH_MS + DU_FIN + (mio ? 0 : 15000)) await duCierra(d); } } catch (e) { console.warn('duelo', e); } finally { duReloj = false; }
+}
+setInterval(duTick, 2000);
+// el partido pesa: solo se escucha mientras se juega o mientras se está viendo
+const duSub = {};
+function duSync() {
+  if (!S.db) return;
+  for (const d of duList()) { const quiero = !!(d.ini && !d.res) || !!(DU && !DU.rep && DU.id === d.id && d.ini); if (quiero && !duSub[d.id]) { duSub[d.id] = S.db.doc('duelosp/' + d.id).onSnapshot(s => { if (!duSub[d.id] || !s.exists) return; S.dup[d.id] = s.data(); changed(); }, e => console.warn('duelosp', e)) || (() => {}); } else if (!quiero && duSub[d.id]) { duSub[d.id](); delete duSub[d.id]; delete S.dup[d.id]; } }
+}
+const duDoc = id => { const p = S.dup[id]; return p && p.pre ? resolveDoc(withVivo('duelosp', id, p), 'due') : null; };
+// llegan las fichas: avisa a quien retó de lo que le han contestado
+function duLlega(o) {
+  const antes = S.duelos, lis = S.dueOk; S.duelos = o; S.dueOk = true; duSync(); if (!lis || !D || D.myIdx < 0) return;
+  for (const id in o) { const d = o[id], a = antes[id]; if (!a || d.de !== D.myIdx || a.st !== 'pend' || a.st === d.st) continue; const n = duCorto(D.teams[d.a]); if (d.st === 'no') toast(`${n} ha dicho que no. Tus tokens han vuelto`); else if (d.st === 'ok' && d.hora) toast(`${n} ha aceptado: duelo ${duCuando(d.at)}`); }
+}
+/* avisos dentro del juego: salta una ventana cuando te retan y otra cuando empieza tu duelo (una vez cada uno) */
+const duVistos = () => { try { return JSON.parse(localStorage.getItem('duelos-vistos:' + S.me) || '[]'); } catch (e) { return S.duVis || []; } };
+function duVisto(k) { const v = duVistos().filter(x => x !== k).slice(-40); v.push(k); S.duVis = v; try { localStorage.setItem('duelos-vistos:' + S.me, JSON.stringify(v)); } catch (e) {} }
+function duPop() {
+  if (S.modal && S.modal.type === 'duelo') { const d = S.duelos[S.modal.id]; if (!d || !['pend', 'ok', 'vivo'].includes(duEst(d))) { S.modal = null; render(); toast('Ese reto ya no está disponible'); } return; }
+  if (!D || !D.my || !S.dueOk || !duOn() || S.modal || S.toast || VW || PK || DU || document.querySelector('.tacov,.pk-ov,.palco-ov,.mvov,.tuto-ov') || document.visibilityState !== 'visible') return;
+  if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const v = duVistos(), now = Date.now(), L = duList().filter(duMio), ya = L.find(d => { const e = duEst(d, now); return (e === 'vivo' || (e === 'ok' && d.at - now < 60000)) && !v.includes('ya:' + d.id); }), pe = ya || L.find(d => d.a === D.myIdx && duEst(d, now) === 'pend' && !v.includes(d.id));
+  if (!pe) return; duVisto((ya ? 'ya:' : '') + pe.id); S.modal = { type: 'duelo', id: pe.id }; render();
+}
+function duelModal(id) {
+  const d = S.duelos[id], e = d && duEst(d); if (!d || !['pend', 'ok', 'vivo'].includes(e)) return `<h2>Ese duelo ya no está disponible</h2><button class="btn y" data-act="close">Vale</button>`;
+  const r = D.teams[duRiv(d)], n = esc(duCorto(r));
+  if (e === 'pend') return `<img class="du-foto" src="img/duelo/cara.webp" alt=""><div class="du-av">${crest(r, 54)}<div><h2>${n} te reta a un duelo</h2><p>${d.hora ? cap1(duCuando(d.hora)) : 'Ahora mismo'}. Os jugáis <b>${duTks(d.ap)}</b> cada uno y el que gane se lleva los ${d.ap * 2}.</p></div></div>${duSiNo(d)}`;
+  return `<img class="du-foto" src="img/duelo/golpe.webp" alt=""><h2>${e === 'vivo' ? '¡Tu duelo ha empezado!' : '¡Al ring!'}</h2><p>Contra <b>${n}</b>, por ${duTks(d.ap)}. ${e === 'vivo' ? 'Entra ya: mientras lo ves tu equipo rinde más y puedes hacer cambios.' : `Empieza <b data-cs="${d.at}" style="white-space:nowrap">${duSeg(d.at)}</b>.`}</p><button class="btn y du-big" data-act="duver" data-arg="${id}">Entrar al ring</button>`;
+}
+const duSeg = t => { const s = Math.ceil((t - Date.now()) / 1000); return s <= 0 ? 'ya' : s < 100 ? 'en ' + s + ' s' : cdText(t); };
+const duSiNo = d => `<div class="du-dos"><button class="btn ghost" data-act="duno" data-arg="${d.id}">Paso</button><button class="btn y" data-foco data-act="dusi" data-arg="${d.id}">Aceptar${d.ap ? ` · ${d.ap} ${IC.gem}` : ''}</button></div>`;
+// la tarjeta de un duelo vivo: reto recibido, reto enviado, con hora, en directo
+function duCard(d) {
+  const e = duEst(d), H = D.teams[d.de], A = D.teams[d.a], mio = duMio(d), r = mio ? D.teams[duRiv(d)] : null, n = r ? esc(duCorto(r)) : '', who = t => t.owner === S.me ? 'Tú' : esc(mgrName(t.owner)); let tit = '', led = '', sub = '', act = '';
+  if (e === 'pend') { const yo = d.a === D.myIdx; tit = yo ? `${n} te reta` : `Esperando a ${n}`; led = d.hora ? hhmm(d.hora) : 'Ahora'; sub = yo ? `caduca <span data-cd="${duVence(d)}">${cdText(duVence(d))}</span>` : `caduca <span data-cd="${duVence(d)}">${cdText(duVence(d))}</span>`; act = yo ? duSiNo(d) : `<button class="btn ghost" data-act="ducan" data-arg="${d.id}">Retirar el reto</button>`; }
+  else if (e === 'ok') { const ya = d.at - Date.now(); tit = ya > 0 ? 'Duelo ' + duCuando(d.at) : 'Empieza ya'; led = hhmm(d.at); sub = `<span data-cs="${d.at}">${duSeg(d.at)}</span>`; act = `<button class="btn y" data-act="duver" data-arg="${d.id}">${ya < 180000 ? 'Entrar al ring' : 'Ver el ring'}</button>${mio && ya > 180000 ? '<button class="btn ghost" data-act="go" data-arg="equipo:xi">Alineación</button>' : ''}`; }
+  else if (e === 'vivo') { const doc = duDoc(d.id), mn = doc ? liveMinute(doc) : 0, sc = doc ? scoreAt(doc.m[0], mn) : [0, 0]; tit = '<span class="lvdot"></span>Duelo en directo'; led = sc[0] + '-' + sc[1]; sub = Date.now() < d.ini ? 'empieza ya' : Math.min(mn, 90) + "'"; act = `<button class="btn y" data-act="duver" data-arg="${d.id}">${IC.play}${mio ? 'Entrar al ring' : 'Ver el combate'}</button>`; }
+  else { tit = 'Contando los tokens…'; led = 'Final'; sub = 'un segundo'; }
+  return `<section class="hero hx du-c ${e === 'pend' && d.a === D.myIdx ? 'yo' : ''}" style="${focos(H, A)}"><div class="meta"><span class="hm"><img class="du-cin" src="img/duelo/cinturon.webp" alt=""><span>${tit}<small>${duTks(d.ap)} cada uno, el ganador se lleva ${d.ap * 2}</small></span></span></div>${vsHTML(H, A, who, `<b class="led">${led}</b><span>${sub}</span>`)}${act ? `<div class="acts">${act}</div>` : ''}</section>`;
+}
+const DU_ORD = { vivo: 0, cierra: 1, pend: 2, ok: 3 }, duVivos = todos => duOn() ? duList().filter(d => { const e = duEst(d); return e in DU_ORD && (duMio(d) || (todos ? e !== 'pend' : e === 'vivo')); }).sort((a, b) => DU_ORD[duEst(a)] - DU_ORD[duEst(b)] || (a.at || a.t) - (b.at || b.t)) : [];
+/* quién manda en el ring */
+function duTabla() {
+  const f = duList().filter(d => duEst(d) === 'fin').sort((a, b) => a.fin - b.fin);
+  return humansIdx().map(i => { const r = { i, v: 0, e: 0, d: 0, net: duelTok(i, true), rac: 0, yo: [0, 0], ult: 0 };
+    for (const d of f) { if (d.de !== i && d.a !== i) continue; const k = d.de === i ? 0 : 1, x = Math.sign(d.res[k] - d.res[1 - k]), o = k ? d.de : d.a; r.ult = d.fin; if (x > 0) { r.v++; r.rac = Math.max(0, r.rac) + 1; } else if (x < 0) { r.d++; r.rac = Math.min(0, r.rac) - 1; } else { r.e++; r.rac = 0; } if (o === D.myIdx) { if (x > 0) r.yo[1]++; else if (x < 0) r.yo[0]++; } }
+    r.n = r.v + r.e + r.d; return r; }).sort((a, b) => b.v - a.v || a.d - b.d || b.net - a.net || a.i - b.i);
+}
+function duGrafico() {
+  const T = duTabla(), mx = Math.max(1, ...T.map(r => r.n)), rey = T[0] && T[0].v ? T[0] : null;
+  const seg = (c, n, l) => n ? `<i class="${c}" style="flex:${n}" title="${n} ${l}">${n}</i>` : '';
+  return `<section class="panel du-g"><div class="ph"><h3>Quién manda en el ring</h3></div>${rey ? `<div class="du-rey"><img src="img/duelo/cinturon.webp" alt=""><p><b>${esc(duCorto(D.teams[rey.i]))}</b> tiene el cinturón con ${rey.v} ${rey.v === 1 ? 'victoria' : 'victorias'}${rey.rac > 1 ? ` y lleva ${rey.rac} seguidas` : ''}.</p></div>` : '<p class="mute">El cinturón está libre. Se lo lleva el primero que gane un duelo.</p>'}
+  <div class="du-leg"><span><i class="g"></i>Ganados</span><span><i class="e"></i>Empates</span><span><i class="p"></i>Perdidos</span></div>
+  <ol class="du-bar">${T.map(r => { const t = D.teams[r.i], yo = r.i === D.myIdx, txt = `${t.name}: ${r.v} ganados, ${r.e} empates, ${r.d} perdidos, ${r.net} tokens`; return `<li class="${yo ? 'yo' : ''}" aria-label="${esc(txt)}">${crest(t, 42)}<div><p><b>${esc(duCorto(t))}</b><span class="du-net">${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}${Math.abs(r.net)} ${IC.gem}</span></p><div class="du-b">${r.n ? `<div style="width:${Math.max(10, r.n / mx * 100)}%">${seg('g', r.v, 'ganados')}${seg('e', r.e, 'empates')}${seg('p', r.d, 'perdidos')}</div>` : '<em>Aún no ha peleado</em>'}</div>${!yo && (r.yo[0] || r.yo[1]) ? `<small>Contra ti: le has ganado ${r.yo[0]} y te ha ganado ${r.yo[1]}</small>` : ''}</div></li>`; }).join('')}</ol></section>`;
+}
+function duHist() {
+  const now = Date.now(), L = duList().filter(d => { const e = duEst(d, now); return e === 'fin' || (duMio(d) && ['no', 'cad', 'anu'].includes(e) && now - (d.ta || d.t) < DAY); }).sort((a, b) => (b.fin || b.ta || b.t) - (a.fin || a.ta || a.t)).slice(0, 8); if (!L.length) return '';
+  return `<section class="panel"><h3>Últimos combates</h3><ul class="du-h">${L.map(d => { const e = duEst(d, now), H = D.teams[d.de], A = D.teams[d.a]; if (e !== 'fin') return `<li class="x"><span>${esc(duCorto(H))} retó a ${esc(duCorto(A))}: ${e === 'no' ? 'dijo que no' : e === 'cad' ? 'no contestó a tiempo' : 'no apareció nadie, anulado'}.</span></li>`;
+    const g = Math.sign(d.res[0] - d.res[1]); return `<li><span class="du-hn ${g > 0 ? 'w' : ''}">${crest(H, 30)}<b>${esc(duCorto(H))}</b></span><strong>${d.res[0]}-${d.res[1]}</strong><span class="du-hn r ${g < 0 ? 'w' : ''}"><b>${esc(duCorto(A))}</b>${crest(A, 30)}</span><small>${g ? `${esc(duCorto(g > 0 ? H : A))} ganó ${duTks(d.ap)}` : 'Doble K.O.'} · <span style="white-space:nowrap">${agoTxt(d.fin)}</span></small><button class="btn sm ghost" data-act="durep" data-arg="${d.id}">${IC.play}Ver</button></li>`; }).join('')}</ul></section>`;
+}
+function duForm() {
+  const f = S.due, L = duRivales(), tok = D.tok(D.myIdx); if (!L.length) return '<section class="panel"><h3>Retar a un amigo</h3><p class="mute">Todavía no hay más amigos con equipo en la liga.</p></section>';
+  if (!L.includes(f.riv)) f.riv = L[0]; const max = Math.max(0, Math.min(DU_MAX, tok)); if (f.ap > max) f.ap = Math.max(1, max); const hs = duHuecos(), otra = f.hora !== 'ya' && !hs.includes(f.hora), at = duHora(f.hora) || Date.now() + DU_PRE, r = D.teams[f.riv], no = tok < 1 ? 'No te quedan tokens para apostar' : duPega(at) || duNo(D.myIdx, at) || duNo(f.riv, at);
+  const b = (k, v, t, o = '') => `<button data-act="due" data-arg="${k}|${v}" aria-pressed="${String(f[k]) === String(v)}" ${o}>${t}</button>`;
+  return `<section class="panel du-f" id="du-f"><h3>¿A quién retas?</h3><div class="du-o riv">${L.map(i => b('riv', i, `${crest(D.teams[i], 50)}<span>${esc(duCorto(D.teams[i]))}</span>`)).join('')}</div>
+  <h4>Tokens que os jugáis cada uno</h4><div class="du-o">${[1, 2, 3, 4, 5].map(n => b('ap', n, n, n > max ? 'disabled' : '')).join('')}</div>
+  <h4>¿A qué hora?</h4><div class="du-o ho">${b('hora', 'ya', 'Ahora')}${hs.map(h => b('hora', h, h)).join('')}<label class="${otra ? 'on' : ''}"><span>${otra ? f.hora : 'Otra'}</span><input type="time" id="du-hora" data-chg="duehora" aria-label="Otra hora" value="${otra ? f.hora : ''}"></label></div>
+  ${no ? `<p class="du-no">${esc(no)}.</p>` : `<p class="small mute du-ok">${f.hora === 'ya' ? `${esc(duCorto(r))} tiene una hora para aceptar y empieza en cuanto acepte.` : `Sería ${duCuando(at)}. Tiene que aceptar antes.`}</p>`}
+  <button class="btn y du-big" data-act="dureta" ${no ? 'disabled' : ''}>Retar a ${esc(duCorto(r))}</button></section>`;
+}
+const DU_REGLAS = ['Es un partido normal de unos 9 minutos, en campo neutral, con tu alineación y tu táctica. Puedes hacer cambios en directo.', 'Cada uno pone de 1 a 5 tokens y el que gana se lo lleva todo. Si empatáis, doble K.O. y cada uno recupera lo suyo.', 'Máximo 2 duelos al día por persona, y nunca encima de un partido oficial.', 'No cansa, no lesiona y no cuenta para la liga. Los lesionados no juegan.', 'Si no aceptan a tiempo, o si nadie aparece en 15 minutos, se anula y los tokens vuelven.'];
+function dueView() {
+  const act = duVivos(true).map(duCard).join(''), form = duForm(), g = duGrafico() + duHist();
+  return `<div class="stackp"><div class="ph"><h2 style="margin:0">Duelos</h2><button class="btn sm ghost" data-act="view" data-arg="inicio">← Inicio</button></div><div class="grid"><div class="stackp">${S.dueTop ? g + act : act + form}</div><div class="stackp">${S.dueTop ? form : g}<section class="panel"><h3>Cómo funciona</h3><ul class="facts">${DU_REGLAS.map(x => `<li>${x}</li>`).join('')}</ul></section></div></div></div>`;
+}
+// al mover la hora no se repinta la pantalla entera (en el iPhone se cerraría la ruedecita): solo lo que depende de ella
+function duCambiaHora(v) {
+  if (!/^\d\d:\d\d$/.test(v)) return; S.due.hora = v; const a = document.getElementById('du-f'); if (!a) return; const t = document.createElement('template'); t.innerHTML = duForm(); const b = t.content.firstElementChild;
+  ['.du-ok,.du-no', '.du-big', '.ho label span'].forEach(c => { const x = a.querySelector(c), y = b.querySelector(c); if (x && y) x.replaceWith(y); }); a.querySelectorAll('.ho button').forEach(x => x.setAttribute('aria-pressed', x.dataset.arg === 'hora|' + v)); a.querySelector('.ho label').className = b.querySelector('.ho label').className;
+}
+// en Inicio: lo que está pendiente arriba del todo, y el cartel para retar
+const duHome = () => duVivos(false).map(duCard).join('');
+function duBanner() {
+  if (!duOn() || !duRivales().length) return ''; const T = duTabla()[0], rey = T && T.v ? T : null;
+  return `<button class="du-ban" data-act="duelos"><img src="img/duelo/golpe.webp" alt=""><span><b>Reta a un amigo</b><small>${rey ? `El cinturón lo tiene ${rey.i === D.myIdx ? 'tu equipo' : esc(duCorto(D.teams[rey.i]))}.` : 'El cinturón está libre.'} Duelo de boxeo por 1 a 5 tokens.</small></span></button>`;
+}
+/* ---------- el ring a pantalla completa ---------- */
+let DU = null, duJs = null;
+function duCarga() { // el 3D se baja la primera vez que alguien entra en un ring
+  if (window.DUELO && window.DUELO.pelea) return Promise.resolve(); if (duJs) return duJs;
+  duJs = new Promise((ok, no) => { const v = ((document.querySelector('script[src*="app.js"]') || {}).src || '').match(/v=(\d+)/), s = document.createElement('script'); s.src = 'duelo/main.js' + (v ? '?v=' + v[1] : ''); s.onload = ok; s.onerror = () => { duJs = null; s.remove(); no(new Error('duelo/main.js')); }; document.head.appendChild(s); }); return duJs;
+}
+const duMudo = () => { try { return (JSON.parse(localStorage.getItem('mv-snd') || '{}')).on === false; } catch (e) { return false; } };
+const DU_SND = m => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/>${m ? '<path d="m16 9.5 5 5m0-5-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'}</svg>`;
+async function openDuelo(id, rep) {
+  const d = S.duelos[id]; if (!d || !D || DU) return; closeViewer(true); S.modal = null; render(); rep = !!rep || duEst(d) === 'fin';
+  const H = D.teams[d.de], A = D.teams[d.a], el = document.createElement('div'); el.className = 'du-ov espera'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Duelo');
+  el.innerHTML = `<div class="du-top"><button class="du-ib" data-act="dusnd" aria-label="Sonido">${DU_SND(duMudo())}</button><span class="du-bote">${IC.gem}<b>${d.ap * 2}</b> en juego</span><button class="du-ib" data-act="ducierra" aria-label="Cerrar">${IC.x}</button></div>
+  <div class="du-mar"><div>${crest(H, 40)}<span>${esc(duCorto(H))}</span></div><p><b class="du-sc">0-0</b><i class="du-min">${rep ? 'Repetición' : 'Por empezar'}</i></p><div class="r"><span>${esc(duCorto(A))}</span>${crest(A, 40)}</div></div>
+  <div class="du-cue"><div class="du-campo"></div><div class="du-ring"><div class="du-esp">Preparando el ring…</div></div><div class="du-pan"></div></div><div class="du-pie"></div><canvas class="du-cf" aria-hidden="true"></canvas>`;
+  document.body.appendChild(el); document.body.style.overflow = 'hidden'; const me = DU = { id, rep, d, el, H, A, mio: duMio(d), V: null, P: null, m: null, sig: '', pie: null, fin: false, q: c => el.querySelector(c) };
+  el.addEventListener('keydown', e => trapTab(e, el)); me.q('[data-act=ducierra]').focus(); me.ro = new ResizeObserver(() => duEncaja(me)); me.ro.observe(me.q('.du-campo')); duSync(); if (me.mio && !rep) presT = 0;
+  if (rep) try { const p = (await S.db.doc('duelosp/' + id).get()).data(); if (DU !== me) return; if (!p || !p.m) throw new Error('sin partido'); me.doc = p; } catch (e) { console.warn(e); if (DU === me) { closeDuelo(true); toast('No se ha podido cargar ese combate'); } return; }
+  me.iv = setInterval(() => { if (DU === me) try { duPaso(me); } catch (e) { if (!me.err) { me.err = 1; console.warn('duelo', e); } } }, 250);
+  const rgb = h => { const n = parseInt(String(h).slice(1, 7), 16) || 0; return [n >> 16, n >> 8 & 255, n & 255]; }, iguales = Math.hypot(...rgb(H.colors[0]).map((v, i) => v - rgb(A.colors[0])[i])) < 90, lado = (t, rev) => ({ name: t.name, corto: duCorto(t), colors: rev ? [t.colors[1], t.colors[0]] : t.colors, luz: luzDe(t) }); // si visten igual, el segundo sale con los colores al revés
+  try {
+    await Promise.race([duCarga(), new Promise((o, no) => setTimeout(() => no(new Error('lento')), 25000))]); if (DU !== me) return;
+    const P = await window.DUELO.pelea(me.q('.du-ring'), { base: 'duelo/', img: 'img/', A: lado(H), B: lado(A, iguales), mudo: duMudo, antes: () => duAntes(me), alFin: () => duFinal(me) });
+    if (DU !== me) return P.destruye(); me.P = P; const w = document.createElement('div'); w.className = 'du-esp'; me.q('.du-ring').appendChild(w);
+  } catch (e) { console.warn('ring', e); if (DU !== me) return; me.sin3d = true; el.classList.add('sin3d'); me.q('.du-ring').innerHTML = '<div class="du-esp">Este móvil no puede abrir el ring en 3D. El partido y la apuesta siguen igual.</div>'; }
+  duPaso(me);
+}
+// el campo entero y tumbado también en el móvil: el visor se dibuja a 700 px de ancho y se encoge
+function duEncaja(me) { const h = me.q('.du-campo'), r = h && h.querySelector('.mv-r2'); if (!r || !h.clientWidth) return; const w = h.clientWidth, k = Math.min(1, w / 700), t = 36 - 86 * k - (k < 1 ? 14 : 0); r.style.width = w / k + 'px'; r.style.height = (h.clientHeight - t + (k < 1 ? 14 : 0)) / k + 'px'; r.style.transform = `translateY(${t}px) scale(${k})`; }
+function duArranca(me, doc) {
+  const m = doc.m[0], lo = me.rep ? { live: null, mySide: null } : liveOpts('due', me.id, doc, 0), V = window.MV.mount(me.q('.du-campo'), { match: m, H: me.H, A: me.A, ...lo, manage: me.rep ? null : manageFor('due', doc, 0), stad: 3, fill: .9, dors: { ...dorsals(me.H), ...dorsals(me.A) }, view: '2d', crest, esc, speed: 4, league: S.cfg.name });
+  me.V = V; me.m = m; me.at = doc.at; me.sig = duFirma(m); if (duMudo()) V.sonido(false); me.el.classList.remove('espera'); duEncaja(me); const w = me.q('.du-esp'); if (w && !me.sin3d) w.remove();
+  if (me.P) me.P.empieza({ r: () => V.r, tl: () => V.tl, vivo: !me.rep, listo: () => me.m.part == null, res: () => [me.m.hg, me.m.ag], hold: s => V.hold(s), seek: t => V.seek(t) });
+}
+const duFirma = m => m.ev.length + ':' + m.hg + m.ag + ':' + (m.part ?? 'f') + ':' + E.hash(JSON.stringify(m.ev));
+function duPaso(me) {
+  const d = S.duelos[me.id] || me.d, now = Date.now(), e = duEst(d, now); me.d = d;
+  if (!me.V) {
+    const doc = me.rep ? me.doc : duDoc(me.id), w = me.q('.du-esp');
+    if (doc && doc.m && (me.rep || now >= doc.at) && (me.P || me.sin3d)) return duArranca(me, doc);
+    if (w && (me.P || me.sin3d)) { const t = d.ini || d.at, h = e === 'anu' ? 'No ha aparecido nadie a tiempo. Duelo anulado: cada uno recupera sus tokens.' : t > now ? `<small>Empieza en</small><b>${t - now < 100000 ? Math.ceil((t - now) / 1000) : cdText(t).replace('en ', '')}</b>` : '<small>Subiendo al ring…</small>'; if (w.innerHTML !== h) w.innerHTML = h; }
+    const pie = me.mio && e === 'ok' && d.at - now > 60000 ? '<button class="btn ghost" data-act="dualin">Preparar mi alineación</button>' : ''; if (pie !== me.pie) me.q('.du-pie').innerHTML = me.pie = pie; return;
+  }
+  if (me.fin) return; const V = me.V;
+  if (!me.rep) { const doc = duDoc(me.id); if (doc && doc.m[0]) { const s = duFirma(doc.m[0]); if (s !== me.sig) { me.sig = s; me.m = doc.m[0]; V.update(me.m); duEncaja(me); } } }
+  const r = V.r, tl = V.tl, half = tl.banners.find(b => b.type === 'half'), end = tl.banners.find(b => b.type === 'end'), HT = E.HT_MS / 1000, des = half && r >= half.t && r < half.t + HT - 1, mn = window.MV.minuteAt(r), sc = [0, 0]; tl.goals.forEach(g => { if (g.t <= r) sc[g.s]++; });
+  const acaba = end && r >= end.t && me.m.part == null, tx = (c, t) => { const q = me.q(c); if (q.textContent !== t) q.textContent = t; }; tx('.du-sc', acaba ? me.m.hg + '-' + me.m.ag : sc.join('-')); tx('.du-min', acaba ? 'Final' : des ? 'Descanso' : mn > 90 ? '90+' + (mn - 90) + "'" : mn + "'");
+  const pie = acaba ? '' : me.rep ? `<div class="du-vel" role="group" aria-label="Velocidad">${[1, 4, 10].map(v => `<button data-act="duvel" data-arg="${v}" aria-pressed="${(me.vel || 4) === v}">x${v}</button>`).join('')}</div><button class="btn ghost" data-act="dusalta">${me.P && me.P.enDescanso ? 'Saltar descanso' : 'Ir al final'}</button>` : me.mio && V.tl && r < window.MV.LIVE_S - 4 ? `<button class="btn ${des ? 'y' : 'ghost'}" data-act="dutac">${des ? 'Prepara la segunda parte' : 'Cambios y táctica'}</button>` : ''; if (pie !== me.pie) me.q('.du-pie').innerHTML = me.pie = pie;
+  if (me.sin3d && acaba && r >= end.t + 1.5) { duAntes(me); duFinal(me); }
+}
+function duAntes(me) { if (DU !== me) return; document.querySelector('.tacov')?.remove(); me.el.classList.add('fin'); me.q('.du-pie').innerHTML = me.pie = ''; }
+function duFinal(me) {
+  if (DU !== me || me.fin) return; me.fin = true; const d = me.d, sc = d.res || [me.m.hg, me.m.ag], g = Math.sign(sc[0] - sc[1]), W = g > 0 ? me.H : me.A, L = g > 0 ? me.A : me.H, yo = me.mio && g ? (W.owner === S.me ? 1 : -1) : 0, n = esc(duCorto(yo > 0 ? L : W)), al = a => a[Math.random() * a.length | 0];
+  me.q('.du-sc').textContent = sc.join('-'); me.q('.du-min').textContent = 'Final';
+  const h = !g ? `<h2>¡Doble K.O.!</h2><p>Empate a ${sc[0]}. Cada uno recupera sus ${duTks(d.ap)}.</p>` : yo > 0 ? `<h2>¡Campeón!</h2><p class="du-pr w">+${d.ap} ${IC.gem}</p><p>${al([`<b>${n}</b> te los paga desde el suelo.`, `<b>${n}</b> pide hielo y una ambulancia.`, `A <b>${n}</b> no lo levanta ni su madre.`])}</p>` : yo < 0 ? `<h2>K.O.: a la lona</h2><p class="du-pr l">−${d.ap} ${IC.gem}</p><p>${al([`<b>${n}</b> baila encima de ti con tu dinero.`, `<b>${n}</b> se lleva el cinturón. Tú, el ojo morado.`, `<b>${n}</b> ya está presumiendo en el grupo.`])}</p>` : `<h2>Gana ${n}</h2><p>Se lleva ${duTks(d.ap)} de ${esc(duCorto(L))}.</p>`;
+  me.q('.du-pan').innerHTML = `${h}<div class="du-dos">${me.mio ? '<button class="btn ghost" data-act="durev">Revancha</button>' : ''}<button class="btn y" data-act="ducierra">Ver quién manda</button></div>`; if (g) duConfeti(me, [...W.colors, '#ffc247', '#ffffff']); me.q('.du-pan .btn.y').focus({ preventScroll: true });
+}
+function duConfeti(me, col) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; const C = me.q('.du-cf'), x = C.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), R = Math.random; C.width = innerWidth * k; C.height = innerHeight * k;
+  let p = [...Array(140)].map((_, i) => ({ x: R() * C.width, y: -R() * C.height * .6, vx: (R() - .5) * 3 * k, vy: (2 + R() * 3.5) * k, r: R() * 6, w: (5 + R() * 6) * k, c: col[i % col.length] }));
+  const f = () => { if (DU !== me) return; x.clearRect(0, 0, C.width, C.height); p = p.filter(q => q.y < C.height + 20); for (const q of p) { q.x += q.vx + Math.sin(q.r) * .8; q.y += q.vy; q.r += .11; x.save(); x.translate(q.x, q.y); x.rotate(q.r); x.fillStyle = q.c; x.fillRect(-q.w / 2, -q.w / 4, q.w, q.w / 2 * Math.abs(Math.cos(q.r * 1.4)) + 1); x.restore(); } if (p.length) requestAnimationFrame(f); }; requestAnimationFrame(f);
+}
+// al cerrar un duelo acabado se ve la clasificación del ring; si sigue en juego, se vuelve a donde se estaba
+function closeDuelo(quieto) {
+  const me = DU; if (!me) return; DU = null; clearInterval(me.iv); me.ro && me.ro.disconnect(); document.querySelector('.tacov')?.remove(); try { me.P && me.P.destruye(); } catch (e) { console.warn(e); } try { me.V && me.V.destroy(); } catch (e) { console.warn(e); } me.el.remove(); document.body.style.overflow = ''; duSync();
+  if (me.fin && quieto !== true) { S.view = 'due'; S.dueTop = true; render(); window.scrollTo(0, 0); } else render();
+}
 const ACT = {
+  duelos: a => { S.view = 'due'; S.dueTop = false; S.sel = null; S.modal = null; if (a) S.due.riv = +a; render(); if (a) document.getElementById('du-f')?.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0); },
+  due: a => { const [k, v] = a.split('|'); S.due[k] = k === 'hora' ? v : +v; render(); }, dureta: () => duReta(), dusi: id => duContesta(id, true), duno: id => duContesta(id, false),
+  ducan: id => { const d = S.duelos[id]; if (d) ask('¿Retirar el reto?', `${duCorto(D.teams[d.a])} ya no podrá aceptarlo y recuperas tus ${duTks(d.ap)}.`, 'Retirar', () => duCancela(id)); },
+  duver: id => openDuelo(id), durep: id => openDuelo(id, true), ducierra: () => closeDuelo(),
+  dusnd: (a, b) => { const m = !duMudo(); if (DU && DU.V) DU.V.sonido(!m); let o = {}; try { o = JSON.parse(localStorage.getItem('mv-snd') || '{}'); localStorage.setItem('mv-snd', JSON.stringify({ vol: .6, ...o, on: !m })); } catch (e) {} b.innerHTML = DU_SND(duMudo()); },
+  duvel: v => { if (DU && DU.V) { DU.vel = +v; DU.V.speed(+v); } }, dutac: () => { const b = DU && DU.q('.du-campo [data-act2=tacs]'); if (b) b.click(); },
+  dusalta: () => { const me = DU; if (!me || !me.V || !me.rep || (me.P && me.P.salta())) return; const e = me.V.tl.banners.find(b => b.type === 'end'); me.V.seek(Math.max(me.V.r, (e ? e.t : window.MV.LIVE_S) - 1)); },
+  dualin: () => { closeDuelo(true); S.view = 'equipo'; S.sub = 'xi'; render(); window.scrollTo(0, 0); },
+  durev: () => { const d = DU && DU.d; closeDuelo(true); if (!d) return; S.due = { riv: duRiv(d), ap: d.ap, hora: 'ya' }; S.view = 'due'; S.dueTop = false; render(); document.getElementById('du-f')?.scrollIntoView({ block: 'center' }); },
   mini: k => { S.view = 'mini'; S.mini = k || 'pen'; S.sel = null; S.modal = null; render(); window.scrollTo(0, 0); },
   retoopen: () => retoOpen(), libreopen: () => libreOpen(),
   rojastart: () => rojaStart(), rojapick: k => rojaPick(+k), rojacash: () => rojaCash(), rojapay: () => rojaPay(), rojaquit: () => rojaQuit(),
@@ -3266,7 +3516,7 @@ const ACT = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const fn = ACT[b.dataset.act]; if (fn) { if (b.dataset.act !== 'ovclose') e.stopPropagation(); fn(b.dataset.arg, b, e); } });
 document.addEventListener('submit', e => { if (e.target.id === 'newleague') createLeague(e); });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (LIBRE) libreClose(); else if (VW) closeViewer(); else if (S.modal) ACT.close(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (LIBRE) libreClose(); else if (DU) { const t = document.querySelector('.tacov'); if (t) t.remove(); else closeDuelo(); } else if (VW) closeViewer(); else if (S.modal) ACT.close(); });
 document.addEventListener('change', e => {
   const k = e.target.dataset.chg; if (!k) return; const v = e.target.value;
   if (k === 'form') return changeForm(v);
@@ -3274,6 +3524,7 @@ document.addEventListener('change', e => {
   if (k === 'price') { clearTimeout(ACT.pt); ACT.pt = setTimeout(() => saveTeam(D.my.id, { price: +v }), 300); return; }
   if (k === 'trot') { saveTeam(D.my.id, { rot: e.target.checked }); return; }
   if (k === 'tauto') { saveTeam(D.my.id, { tac: { ...(D.my.tac || {}), auto: e.target.checked } }); return; }
+  if (k === 'duehora') return duCambiaHora(v);
   if (k === 'fpos') S.fpos = v; if (k === 'sort') S.sort = v; if (k === 'mteam') S.otherTeam = v;
   render();
 });
@@ -3303,14 +3554,18 @@ function liveSig() {
   const mins = D.live.map(liveMinute).join(',') + (S.rp ? 'r' + Math.floor((now - S.rp.t0) / 400) : '');
   const due = !D.done && D.nextMd <= D.total && kickAt(D.nextMd) <= now ? 'd' : '';
   const fin = needFin(now) ? 'f' : ''; // en cuanto se puede cerrar un partido, se cierra (sin esperar al repaso de 20 s)
-  return [st, mins, due + fin];
+  const du = duList().filter(d => now - (d.fin || d.t) < 3 * DAY).map(d => { const e = duEst(d, now); return e + (e === 'vivo' && now < d.ini ? '-' : ''); }).join();
+  const dm = duVivos(true).map(d => { const x = duEst(d, now) === 'vivo' && duDoc(d.id); return x ? liveMinute(x) : ''; }).join();
+  return [st + du, mins + '|' + dm, due + fin];
 }
 setInterval(() => {
   document.querySelectorAll('[data-cd]').forEach(el => el.textContent = cdText(+el.dataset.cd));
+  document.querySelectorAll('[data-cs]').forEach(el => { const t = duSeg(+el.dataset.cs); if (el.textContent !== t) el.textContent = t; });
+  try { duSync(); duPop(); } catch (e) { console.warn('duelo', e); }
   try { pkCheck(); } catch (e) { console.warn('pk', e); }
   const [st, mins, due] = liveSig();
   if (st + due !== S.sig) { S.sig = st + due; derive(); render(); tick(); return; }
-  if (mins !== S.sigM) { S.sigM = mins; if (S.view === 'inicio' || S.modal?.type === 'match' || (S.view === 'liga' && S.lsub === 'jornadas')) render(); }
+  if (mins !== S.sigM) { S.sigM = mins; if (DU) return; if (S.view === 'inicio' || S.view === 'due' || S.modal?.type === 'match' || (S.view === 'liga' && S.lsub === 'jornadas')) render(); }
 }, 1000);
 setInterval(tick, 20000);
 
@@ -3336,6 +3591,7 @@ setInterval(tick, 20000);
   try { db.doc('ajustes/flags').onSnapshot(x => { S.flags = (x && x.exists && x.data && x.data()) || {}; }, e => console.warn(e)); } catch (e) { console.warn(e); }
   db.collection('sorteos').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && (x.groups || x.first)) o[d.id] = x; }); S.sorteos = o; if (D) { D._cls = D._clst = null; c2Reset(); } changed(); }, dataErr);
   db.collection('copa').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.m) o[d.id] = x; }); S.cupRaw = o; changed(); }, dataErr);
+  db.collection('duelos').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.t && x.ap) o[d.id] = { ...x, id: d.id }; }); duLlega(o); changed(); }, e => console.warn('duelos', e)); // si fallan, el resto del juego sigue
   db.collection('vivo').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.sl) o[d.id] = x; }); S.vivo = o; changed(); }, dataErr);
   db.collection('presencia').onSnapshot(q => { const o = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.t) o[d.id] = x; }); S.pres = o; }, e => console.warn(e));
   db.collection('ofertas').onSnapshot(q => { S.offers = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.pid) S.offers[d.id] = x; }); changed(); }, dataErr);

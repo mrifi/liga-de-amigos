@@ -156,6 +156,9 @@ function watch(code) {
       });
     }
   } catch (err) { if (err.code !== 'ENOENT') console.warn('encuestas.json', err.message); }
+  // duelos entre amigos: reto, respuesta y resultado (las fichas son las de dev/liga/app.js → «Duelos»)
+  lg.due = {};
+  col('duelos', q => q.docChanges().forEach(ch => { if (ch.type === 'removed') { delete lg.due[ch.doc.id]; return; } const d = dec(ch.doc.data()); if (!d || !d.t || !d.ap) return; lg.due[ch.doc.id] = d; dueloNews(lg, ch.doc.id, d); }));
   const store = (k, name) => col(name, q => {
     q.docs.forEach(d => { lg[k][d.id] = dec(d.data()); });
     q.docChanges().forEach(ch => { const d = lg[k][ch.doc.id]; if (d && d.fin) onFinal(lg, k, ch.doc.id, d); });
@@ -179,6 +182,16 @@ function watch(code) {
   }));
 }
 const chatOf = code => ST.leagues[code]?.chat;
+const tksN = n => n + (n === 1 ? ' token' : ' tokens'), DUE_ESPERA = 60 * 60000;
+function dueloNews(lg, id, d) {
+  const now = Date.now(), chat = chatOf(lg.code), k = lg.code + ':due:' + id + ':', A = who(lg, d.de), B = who(lg, d.a), rec = t => t && t > lg.boot - 60000 && now - t < 30 * 60000;
+  const cuando = t => { const h = madrid(now)[0], e = madrid(t)[0]; return (h === e ? 'hoy' : 'mañana') + ' a las ' + hhmm(t); };
+  if (d.st === 'pend' && rec(d.t) && now < (d.hora || d.t + DUE_ESPERA)) once(k + 'reto', () => send(chat, `🥊 ${A} reta a ${B} a un <b>duelo</b> ${d.hora ? cuando(d.hora) : 'ahora mismo'}.\nSe juegan <b>${tksN(d.ap)}</b> cada uno y el que gane se lleva los ${d.ap * 2}.\n${nick(lg, d.a)}, ¿aceptas o te escondes? ${SITE}`));
+  if (d.st === 'no' && rec(d.ta)) once(k + 'no', () => send(chat, `🐔 ${B} no acepta el duelo de ${A}.`));
+  if (d.st === 'ok' && !d.res && rec(d.ta)) once(k + 'ok', () => send(chat, `🔔 ¡Hay duelo! ${B} acepta el reto de ${A}.\n${d.hora ? 'Suben al ring ' + cuando(d.at) : 'Suben al ring <b>ahora mismo</b>'}. Podéis verlo todos en directo: ${SITE}`));
+  if (d.res && rec(d.fin)) once(k + 'fin', () => { const [x, y] = d.res, g = x > y ? A : B, p = x > y ? B : A; send(chat, x === y ? `🥊 <b>¡Doble K.O.!</b> ${A} ${x}-${y} ${B}. Cada uno recupera sus tokens.` : `🥊 <b>¡K.O.!</b> ${A} ${x}-${y} ${B}.\n${g} se lleva el cinturón y <b>${tksN(d.ap)}</b> de ${p}, que sigue en la lona.`); });
+}
+const dueloTick = (lg, now) => { for (const id in lg.due || {}) { const d = lg.due[id]; if (d.st !== 'ok' || d.ini || d.res || !d.hora) continue; const dt = d.at - now; if (dt <= 5 * 60000 && dt > 60000) once(lg.code + ':due:' + id + ':5m', () => send(chatOf(lg.code), `🥊 En ${Math.round(dt / 60000)} min, duelo: ${who(lg, d.de)} contra ${who(lg, d.a)}, por ${tksN(d.ap)} cada uno. ${SITE}`)); } };
 const fmtM = v => (v >= 1 ? (Math.round(v * 10) / 10).toString().replace('.', ',') + ' M€' : Math.round(v * 1000) + ' mil €');
 const teamsArr = lg => { const n = lg.cfg?.n || 0; return [...Array(n)].map((_, i) => lg.teams['t' + i]); };
 const teamName = (lg, id) => (typeof id === 'number' ? teamsArr(lg)[id]?.name : lg.teams[id]?.name);
@@ -323,6 +336,7 @@ function tick() {
   { const [dk0, hr0] = madrid(now); if (hr0 >= 4 && hr0 < 7) once('files:prune:' + dk0, pruneFiles); }
   for (const code in ST.leagues) {
     const lg = L[code], chat = chatOf(code); if (!lg || !lg.cfg || !lg.cfg.started || !chat) continue;
+    try { dueloTick(lg, now); } catch (e) { console.warn('duelo', e.message); }
     for (const ev of upcoming(lg)) {
       const store = lg[ev.k]; if (store[ev.id]?.fin) continue;
       const dt = ev.at - now;

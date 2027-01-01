@@ -1836,7 +1836,7 @@
     root.__mv = { get tl() { return tl; }, get m() { return m; }, get r() { return r; }, get mode() { return mode; }, seek(x) { r = x; snap = true; prevR = null; }, setSpeed(x) { speed = x; high = false; } };
     setView('2d');
     raf = requestAnimationFrame(frame);
-    return { update(nm2) { m = nm2; tl = build(m); mot = Motion(tl, mot.st); momV = momentum(tl); curBan = null; lastPanel = -1; prevR = r; ordsKey = ''; }, destroy() { dead = true; cancelAnimationFrame(raf); SND.quiet(); r2 && r2.destroy(); momR && momR.destroy(); root.innerHTML = ''; }, get r() { return r; }, seek(x) { if (mode !== 'live') { r = Math.max(0, x); snap = true; prevR = null; } }, hold(on) { paused = !!on; try { SND.quiet(); } catch (e) { } if (el.ctrl) rc(); } };
+    return { update(nm2) { m = nm2; tl = build(m); mot = Motion(tl, mot.st); momV = momentum(tl); curBan = null; lastPanel = -1; prevR = r; ordsKey = ''; }, destroy() { dead = true; cancelAnimationFrame(raf); SND.quiet(); r2 && r2.destroy(); momR && momR.destroy(); root.innerHTML = ''; }, get r() { return r; }, get tl() { return tl; }, speed(x) { speed = x; high = false; paused = false; rc(); }, sonido(v) { SND.init(); if (SND.on !== v) SND.toggle(); rc(); }, seek(x) { if (mode !== 'live') { r = Math.max(0, x); snap = true; prevR = null; } }, hold(on) { paused = !!on; try { SND.quiet(); } catch (e) { } if (el.ctrl) rc(); } };
   }
 
   G.MV = { build, sample, mount, LIVE_S, minuteAt, Motion };

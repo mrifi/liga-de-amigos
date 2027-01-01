@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { cargar } from './boxeador.js'; import { Ring, entorno, cinturon } from './ring.js';
 const lim = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, _v = new THREE.Vector3(), _w = new THREE.Vector3();
-class Duelo {
+export class Duelo {
   constructor(host, o) { this.host = host; this.o = o; this.lis = false; }
   async carga() {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; this.host.appendChild(r.domElement); r.domElement.style.cssText = 'display:block;position:absolute;inset:0;width:100%;height:100%';
@@ -11,10 +11,11 @@ class Duelo {
     this.cL = [-1, 1].map(k => { const p = new THREE.PointLight('#fff', 16, 9, 1.8); p.position.set(k * 3.1, 2.3, -1.6); s.add(p); return p; });
     this.ring = new Ring(s, this.o.img); this.cin = cinturon(); this.cin.visible = false; s.add(this.cin); this.haz = new THREE.PointLight('#ffd070', 0, 4, 1.6); s.add(this.haz);
     const [c0, c1, m0, m1] = await Promise.all(['cresta', 'bigote', 'mister', 'mister'].map(n => cargar(this.o.base, n))), P = [c0, c1]; this.f = P.map((b, i) => { s.add(b.root); return { b, i, d: i ? -1 : 1, x: 0, tx: 0, z: 0, tz: 0, ry: 0, try: 0, caido: false }; }); P[1].espejo(); this.mi = [m0, m1].map((b, i) => { s.add(b.root); b.root.visible = false; return { b, i, x: 0, z: 0, tx: 0, tz: 0, v: 0, ry: 0 }; }); this.rin = [0, 1].map(() => this.ring.rincon('#ffffff')); this.cabs = P.map(() => ({ p: new THREE.Vector3(), v: 0 }));
-    this.ca = { x: 0, y: 1.02, d: 1, a: 0, tx: 0, ty: 1.02, td: 1, ta: 0, tem: 0, acer: 0 }; this.T = 0; this.ev = []; this.vel = 1; this.lento = 0; this.cx = 0; this.reinicia(); this.mide(); new ResizeObserver(() => this.mide()).observe(this.host);
+    this.ca = { x: 0, y: 1.02, d: 1, a: 0, tx: 0, ty: 1.02, td: 1, ta: 0, tem: 0, acer: 0 }; this.T = 0; this.ev = []; this.vel = 1; this.lento = 0; this.cx = 0; this.reinicia(); this.mide(); this.ro = new ResizeObserver(() => this.mide()); this.ro.observe(this.host);
     this.ult = performance.now(); this.med = { n: 0, t: 0 }; const k = t => { if (this.muerto) return; requestAnimationFrame(k); if (document.hidden) { this.ult = t; return; } const dt = Math.min(.05, (t - this.ult) / 1000); this.ult = t; this.calidad(dt); this.paso(dt); r.render(s, this.cam); }; r.compile(s, this.cam); requestAnimationFrame(k); this.lis = true; return this;
   }
-  mide() { const w = this.host.clientWidth || 300, h = this.host.clientHeight || 300; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  destruye() { this.muerto = true; this.ro && this.ro.disconnect(); if (this.r) { this.r.dispose(); try { this.r.forceContextLoss(); } catch (e) {} this.r.domElement.remove(); } }
+  mide() { if (this.muerto) return; const w = this.host.clientWidth || 300, h = this.host.clientHeight || 300; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   calidad(dt) { const m = this.med; m.n++; m.t += dt; if (m.t > 2.5) { const f = m.n / m.t; m.n = m.t = 0; this.fps = Math.round(f); if (f < 38 && this.dpr > 1) { this.dpr = Math.max(1, this.dpr - .35); this.mide(); } } }
   equipos(A, B) { this.eq = [A, B]; this.f.forEach((f, i) => { const t = this.eq[i]; f.b.colores(t.colors[0], t.colors[1], i ? '#1c4fd0' : '#d01f2a'); }); this.mi.forEach((m, i) => { const t = this.eq[i]; m.b.colores(t.colors[0], t.colors[1], t.luz); this.rin[i].as.color.set(t.luz); this.ring.tela(this.rin[i], t.luz); }); this.ring.equipa(A, B); this.cL[0].color.set(A.luz); this.cL[1].color.set(B.luz); }
   reinicia() { this.ev = []; this.fase = 'pelea'; this.vel = 1; this.lento = 0; this.cx = 0; this.sep = 1.22; this.oc = 0; this.cola = []; this.ring.limpia(); this.ring.go = []; this.cin.visible = false; this.cin.parent !== this.s && this.s.add(this.cin); this.haz.intensity = 0; this.g = [0, 0]; this.px = 0; this.de = null; this.ca.tz = 0; this.mi.forEach((m, i) => { m.b.root.visible = false; this.ring.verRin(this.rin[i], 0); }); Object.assign(this.ca, { tx: 0, ty: 1.02, td: 1, ta: 0 });
@@ -94,4 +95,4 @@ class Duelo {
     const asp = this.cam.aspect, an = this.fase === 'fin' ? 2.9 : 2.75, al = this.fase === 'fin' && this.cin.visible ? 2.95 : 2.28, tg = Math.tan(this.cam.fov * Math.PI / 360), d = Math.max(al / 2 / tg, an / 2 / tg / asp) * c.d, s = c.tem * c.tem * .07, y = this.fase === 'fin' && this.cin.visible ? c.y + .24 : c.y; if (this.fase !== 'fin') c.ta = Math.sin(T * .23) * .16; else c.ta = Math.sin(T * .4) * .12; if (this.fase === 'desc') c.ta = -Math.sign(c.tx) * .18;
     this.cam.position.set(c.x + Math.sin(c.a) * d + Math.sin(T * 61) * s, y + .42 + d * .05 + Math.sin(T * 73) * s, c.z + Math.cos(c.a) * d); this.cam.lookAt(c.x, y - .02 + Math.sin(T * 53) * s * .5, c.z); }
 }
-window.DUELO = { async crea(host, o) { return new Duelo(host, o).carga(); } };
+window.DUELO = Object.assign(window.DUELO || {}, { async crea(host, o) { return new Duelo(host, o).carga(); } });

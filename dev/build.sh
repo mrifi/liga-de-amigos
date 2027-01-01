@@ -26,7 +26,7 @@ sed "s#src=\"main.js\"#src=\"main.js?v=$V\"#" "$D/penaltis/index.html" > "$OUT/p
 cp "$D/penaltis/demo.html" "$OUT/penaltis/demo.html"
 mkdir -p "$OUT/dado"; cp "$D/dado/reglas.js" "$OUT/dado/reglas.js"; sed "s#src=\"reglas.js\"#src=\"reglas.js?v=$V\"#" "$D/dado/demo.html" > "$OUT/dado/demo.html"
 # Duelo (demo): los estilos del visor salen de dev/liga/index.html
-if [ -n "$DUELO" ]; then (cd "$D/duelo" && NODE_PATH="$D/penaltis/node_modules" "$D/penaltis/node_modules/.bin/esbuild" src/main.js --bundle --minify --target=es2020 --outfile="$OUT/duelo/main.js" --log-level=warning); fi
+if [ -n "$DUELO" ]; then (cd "$D/duelo" && NODE_PATH="$D/penaltis/node_modules" "$D/penaltis/node_modules/.bin/esbuild" src/pelea.js --bundle --minify --target=es2020 --outfile="$OUT/duelo/main.js" --log-level=warning); fi
 mkdir -p "$OUT/duelo"; python3 - "$D/liga/index.html" "$D/duelo/demo.html" "$OUT/duelo/demo.html" "$V" <<'PY'
 import sys, re
 mv='\n'.join(l for l in open(sys.argv[1]).read().split('\n') if re.match(r'\.mv-|@keyframes (pop|pulse)', l)); s=open(sys.argv[2]).read().replace('/*MV*/', mv, 1)
