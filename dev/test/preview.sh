@@ -3,7 +3,7 @@
 # Uso, desde la raíz del repo:  sh dev/test/preview.sh   (repetir tras cada cambio en dev/liga)
 set -e
 R=$(cd "$(dirname "$0")/../.." && pwd); G=/tmp/gt; mkdir -p $G
-cp -r "$R/public/img" "$R/public/lib" "$R/public/palco" "$R/public/penaltis" "$R/public/dado" $G/ 2>/dev/null || true
+cp -r "$R/public/img" "$R/public/lib" "$R/public/palco" "$R/public/penaltis" "$R/public/dado" "$R/public/duelo" $G/ 2>/dev/null || true
 cp "$R/dev/liga/"*.js "$R/dev/liga/index.html" "$R/dev/test/fake.js" $G/
 # gancho de pruebas: expone el estado interno de app.js como window.__t
 python3 - <<'PY'
