@@ -1,10 +1,11 @@
 # Texturas de los boxeadores: la tela (camiseta verde, pantalón azul, guantes magenta) pasa a gris y una máscara (R camiseta, G pantalón, B guantes) dice qué se tiñe.
+# El entrenador: R chándal, G pantalón, B gorra.
 # Uso: python3 tex.py <carpeta con los glb de Meshy> <carpeta de salida>
 import sys,json,struct,io,numpy as np
 from PIL import Image,ImageFilter
 from scipy import ndimage as nd
 IN,OUT=sys.argv[1:3]
-for n in('cresta','bigote'):
+for n in('cresta','bigote','mister'):
     b=open(f'{IN}/{n}.glb','rb').read();l=struct.unpack('<I',b[12:16])[0];j=json.loads(b[20:20+l]);v=j['bufferViews'][j['images'][0]['bufferView']];o=28+l+v.get('byteOffset',0)
     im=Image.open(io.BytesIO(b[o:o+v['byteLength']])).convert('RGB');a=np.asarray(im).astype(float)/255;print(n,im.size)
     r,g,bl=a[...,0],a[...,1],a[...,2];mx=a.max(2);mn=a.min(2);s=(mx-mn)/np.maximum(mx,.02)

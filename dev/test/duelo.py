@@ -14,5 +14,8 @@ with sync_playwright() as p:
     if gs:
         g.evaluate(f"__d.V.seek({gs[0][0]}-4)"); g.wait_for_timeout(200)
         for k in range(5): g.wait_for_timeout(1100); f()
+    # descanso: a la esquina con el entrenador, y vuelta
+    g.evaluate("__d.V.seek(__d.M.tl.banners.find(b=>b.type==='half').t-.6)"); g.wait_for_function("__d.duelo.fase==='desc'",timeout=60000); g.wait_for_timeout(5000); f(); g.wait_for_timeout(6500); f()
+    g.wait_for_function("!__d.M.pausa&&__d.duelo.fase==='pelea'",timeout=60000); print('tras el descanso',g.inner_text('#min'),g.inner_text('#gol'),g.inner_text('#sal')); g.wait_for_timeout(3000); f()
     g.click('#sal'); g.wait_for_timeout(1500); f(); g.wait_for_selector('#rev',timeout=90000); g.wait_for_timeout(1500); f(); print('tokens',g.evaluate('__d.D.tok'),'marcador',g.inner_text('#gol'),'fps',g.evaluate('__d.duelo.fps'))
     g.click('#rev'); g.wait_for_timeout(500); g.click('#no'); g.wait_for_timeout(500); print('vuelve',g.is_visible('#re')); print('ok',not errs,'errs',errs); b.close()

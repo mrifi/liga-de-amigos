@@ -4,12 +4,13 @@ import fs from 'node:fs'; import { NodeIO } from '@gltf-transform/core'; import 
 import { resample, prune, dedup, meshopt } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'; import * as T from 'three';
 await MeshoptEncoder.ready; await MeshoptDecoder.ready; const [, , IN, OUT] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-const Q = a => new T.Quaternion(...a), CL = { guardia: ['a87', 4.6, 6.6], directos: ['a200', .2, 1.9], gancho: ['a198', .3, 2.1], cara: ['a174', .35, 2.7], cae: ['a187', 0, 2.5], baile: ['a593', 0, 6.0], brazos: ['a_cheer', 0, 99] };
+const Q = a => new T.Quaternion(...a), CL = { guardia: ['a87', 4.6, 6.6], directos: ['a200', .2, 1.9], gancho: ['a198', .3, 2.1], cara: ['a174', .35, 2.7], cae: ['a187', 0, 2.5], baile: ['a593', 0, 6.0], brazos: ['a_cheer', 0, 99], quieto: ['a_idle', 0, 5] };
 function esq(d) { const n = {}, par = {}, ord = []; const rec = (x, p) => { n[x.getName()] = x; par[x.getName()] = p; ord.push(x.getName()); x.listChildren().forEach(c => rec(c, x.getName())); }; d.getRoot().listScenes()[0].listChildren().forEach(x => rec(x, null));
   const rl = {}, rw = {}; ord.forEach(k => { rl[k] = Q(n[k].getRotation()); rw[k] = (par[k] ? rw[par[k]].clone() : new T.Quaternion()).multiply(rl[k]); }); return { n, par, ord, rl, rw }; }
-for (const nom of ['cresta', 'bigote']) {
+for (const nom of ['cresta', 'bigote', 'mister']) {
   const d = await io.read(`${IN}/${nom}.glb`), D = esq(d), buf = d.getRoot().listBuffers()[0], H = 'mixamorig:Hips', acc = (t, a) => d.createAccessor().setType(t).setArray(a).setBuffer(buf); d.getRoot().listAnimations().forEach(a => a.dispose());
   for (const [cn, [f, t0, t1]] of Object.entries(CL)) {
+    if (nom === 'mister' && !['quieto', 'brazos'].includes(cn)) continue;
     const s = await io.read(`${IN}/${f}.glb`), S = esq(s), a = s.getRoot().listAnimations()[0], ch = {}; let dur = 0;
     for (const c of a.listChannels()) { const k = c.getTargetNode().getName(), p = c.getTargetPath(); if (p === 'scale') continue; const ti = c.getSampler().getInput().getArray(), v = c.getSampler().getOutput().getArray(); dur = Math.max(dur, ti[ti.length - 1]); (ch[k] ||= {})[p] = { ti, v }; }
     const fin = Math.min(t1, dur), N = Math.round((fin - t0) * 30) + 1, tt = new Float32Array(N).map((_, i) => i / 30), rot = {}, pos = new Float32Array(N * 3), esc = D.n[H].getTranslation()[1] / S.n[H].getTranslation()[1];
