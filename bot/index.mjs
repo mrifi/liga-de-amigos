@@ -183,13 +183,37 @@ function watch(code) {
 }
 const chatOf = code => ST.leagues[code]?.chat;
 const tksN = n => n + (n === 1 ? ' token' : ' tokens'), DUE_ESPERA = 60 * 60000;
+// foto (o álbum) con texto; si algo falla al dibujar o al enviar, sale el texto solo. En fila por grupo, para que el resultado no llegue antes que el reto
+const dueFila = {};
+function dueloMsg(chat, txt, fotos) {
+  dueFila[chat] = (dueFila[chat] || Promise.resolve()).then(async () => {
+    if (fotos) try {
+      const bufs = []; for (const [k, d] of fotos()) bufs.push(await renderNews(k, d)); let r;
+      if (bufs.length === 1) r = await sendPhoto(chat, bufs[0], txt);
+      else { const fd = new FormData(); fd.append('chat_id', String(chat)); fd.append('media', JSON.stringify(bufs.map((_, i) => ({ type: 'photo', media: 'attach://f' + i, ...(i ? {} : { caption: txt, parse_mode: 'HTML' }) })))); bufs.forEach((b, i) => fd.append('f' + i, new Blob([b], { type: 'image/jpeg' }), `duelo${i}.jpg`)); r = await (await fetch(`https://api.telegram.org/bot${TOKEN}/sendMediaGroup`, { method: 'POST', body: fd })).json(); }
+      if (r && r.ok) return; console.warn('duelo foto', r && r.description);
+    } catch (e) { console.warn('duelo foto', e.message); }
+    await send(chat, txt);
+  }).catch(e => console.warn('duelo', e.message));
+}
+// la misma cuenta que «Quién manda en el ring» (duTabla en dev/liga/app.js)
+function dueloTabla(lg) {
+  const f = Object.values(lg.due || {}).filter(d => d.st === 'ok' && d.res).sort((a, b) => a.fin - b.fin);
+  return humansIdx(lg).map(i => { const r = { i, t: teamsArr(lg)[i], v: 0, e: 0, d: 0, net: 0, rac: 0 };
+    for (const d of f) { if (d.de !== i && d.a !== i) continue; const k = d.de === i ? 0 : 1, x = Math.sign(d.res[k] - d.res[1 - k]); r.net += x * d.ap; if (x > 0) { r.v++; r.rac = Math.max(0, r.rac) + 1; } else if (x < 0) { r.d++; r.rac = Math.min(0, r.rac) - 1; } else { r.e++; r.rac = 0; } }
+    return r; }).sort((a, b) => b.v - a.v || a.d - b.d || b.net - a.net || a.i - b.i);
+}
 function dueloNews(lg, id, d) {
-  const now = Date.now(), chat = chatOf(lg.code), k = lg.code + ':due:' + id + ':', A = who(lg, d.de), B = who(lg, d.a), rec = t => t && t > lg.boot - 60000 && now - t < 30 * 60000;
+  const now = Date.now(), chat = chatOf(lg.code), k = lg.code + ':due:' + id + ':', A = who(lg, d.de), B = who(lg, d.a), tA = () => teamsArr(lg)[d.de], tB = () => teamsArr(lg)[d.a], rec = t => t && t > lg.boot - 60000 && now - t < 30 * 60000;
   const cuando = t => { const h = madrid(now)[0], e = madrid(t)[0]; return (h === e ? 'hoy' : 'mañana') + ' a las ' + hhmm(t); };
-  if (d.st === 'pend' && rec(d.t) && now < (d.hora || d.t + DUE_ESPERA)) once(k + 'reto', () => send(chat, `🥊 ${A} reta a ${B} a un <b>duelo</b> ${d.hora ? cuando(d.hora) : 'ahora mismo'}.\nSe juegan <b>${tksN(d.ap)}</b> cada uno y el que gane se lleva los ${d.ap * 2}.\n${nick(lg, d.a)}, ¿aceptas o te escondes? ${SITE}`));
-  if (d.st === 'no' && rec(d.ta)) once(k + 'no', () => send(chat, `🐔 ${B} no acepta el duelo de ${A}.`));
-  if (d.st === 'ok' && !d.res && rec(d.ta)) once(k + 'ok', () => send(chat, `🔔 ¡Hay duelo! ${B} acepta el reto de ${A}.\n${d.hora ? 'Suben al ring ' + cuando(d.at) : 'Suben al ring <b>ahora mismo</b>'}. Podéis verlo todos en directo: ${SITE}`));
-  if (d.res && rec(d.fin)) once(k + 'fin', () => { const [x, y] = d.res, g = x > y ? A : B, p = x > y ? B : A; send(chat, x === y ? `🥊 <b>¡Doble K.O.!</b> ${A} ${x}-${y} ${B}. Cada uno recupera sus tokens.` : `🥊 <b>¡K.O.!</b> ${A} ${x}-${y} ${B}.\n${g} se lleva el cinturón y <b>${tksN(d.ap)}</b> de ${p}, que sigue en la lona.`); });
+  if (d.st === 'pend' && rec(d.t) && now < (d.hora || d.t + DUE_ESPERA)) once(k + 'reto', () => dueloMsg(chat, `🥊 ${A} reta a ${B} a un <b>duelo</b> ${d.hora ? cuando(d.hora) : 'ahora mismo'}.\nSe juegan <b>${tksN(d.ap)}</b> cada uno y el que gane se lleva los ${d.ap * 2}.\n${nick(lg, d.a)}, ¿aceptas o te escondes? ${SITE}`, () => [['dueloReto', { A: tA(), B: tB(), ap: d.ap, cuando: d.hora ? cuando(d.hora) : 'ahora mismo' }]]));
+  if (d.st === 'no' && rec(d.ta)) once(k + 'no', () => dueloMsg(chat, `🐔 ${B} no acepta el duelo de ${A}.`));
+  if (d.st === 'ok' && !d.res && rec(d.ta)) once(k + 'ok', () => dueloMsg(chat, `🔔 ¡Hay duelo! ${B} acepta el reto de ${A}.\n${d.hora ? 'Suben al ring ' + cuando(d.at) : 'Suben al ring <b>ahora mismo</b>'}. Podéis verlo todos en directo: ${SITE}`));
+  if (d.res && rec(d.fin)) once(k + 'fin', () => setTimeout(() => {
+    const [x, y] = d.res, g = x > y ? A : B, p = x > y ? B : A, F = dueloTabla(lg), rey = F[0] && F[0].v ? F[0] : null, txt = x === y ? `🥊 <b>¡Doble K.O.!</b> ${A} ${x}-${y} ${B}. Cada uno recupera sus tokens.` : `🥊 <b>¡K.O.!</b> ${A} ${x}-${y} ${B}.\n${g} se lleva <b>${tksN(d.ap)}</b> de ${p}, que sigue en la lona.`;
+    const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), tabla = `\n\n🏆 <b>Quién manda en el ring</b>\n${F.filter(r => r.v + r.e + r.d).map((r, i) => `${i + 1}. ${esc(r.t.name)}: ${pl(r.v, 'ganado')}, ${pl(r.e, 'empate')}, ${pl(r.d, 'perdido')} (${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}${Math.abs(r.net)} 💎)`).join('\n')}`;
+    dueloMsg(chat, txt + tabla, () => [['dueloFin', { A: tA(), B: tB(), res: d.res, ap: d.ap }], ['dueloTabla', { filas: F, rey: rey && rey.t.name, racha: rey ? rey.rac : 0 }]]);
+  }, 1500)); // espera a tener todas las fichas cargadas
 }
 const dueloTick = (lg, now) => { for (const id in lg.due || {}) { const d = lg.due[id]; if (d.st !== 'ok' || d.ini || d.res || !d.hora) continue; const dt = d.at - now; if (dt <= 5 * 60000 && dt > 60000) once(lg.code + ':due:' + id + ':5m', () => send(chatOf(lg.code), `🥊 En ${Math.round(dt / 60000)} min, duelo: ${who(lg, d.de)} contra ${who(lg, d.a)}, por ${tksN(d.ap)} cada uno. ${SITE}`)); } };
 const fmtM = v => (v >= 1 ? (Math.round(v * 10) / 10).toString().replace('.', ',') + ' M€' : Math.round(v * 1000) + ' mil €');
